@@ -190,6 +190,18 @@ const SPONSOR_FIELDS = `
   }
 `
 
+const PARTNER_FIELDS = `
+  title
+  featuredImage {
+    node {
+      ${IMAGE_FRAGMENT}
+    }
+  }
+  partnerFields {
+    partnerUrl
+  }
+`
+
 // ─── Page fields ─────────────────────────────────────────────────────
 // Shared by the public slug query (under `translation`) and the by-id
 // preview query, so both render through the same PageRenderer pipeline.
@@ -509,6 +521,18 @@ export const GET_SPONSORS = `
     sponsors(where: { language: $language }, first: 100) {
       nodes {
         ${SPONSOR_FIELDS}
+      }
+    }
+  }
+`
+
+// ─── Partners query ──────────────────────────────────────────────────
+
+export const GET_PARTNERS = `
+  query GetPartners($language: LanguageCodeFilterEnum) {
+    partners(where: { language: $language }, first: 100) {
+      nodes {
+        ${PARTNER_FIELDS}
       }
     }
   }

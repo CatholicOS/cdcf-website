@@ -82,6 +82,14 @@ export interface WPSponsor {
   }
 }
 
+export interface WPPartner {
+  title: string
+  featuredImage: WPFeaturedImage | null
+  partnerFields: {
+    partnerUrl: string | null
+  }
+}
+
 export interface WPCommunityChannel {
   title: string
   channelFields: {

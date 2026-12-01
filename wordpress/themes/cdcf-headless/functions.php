@@ -148,6 +148,24 @@ add_action('init', function () {
         'has_archive'  => false,
     ]);
 
+    // Partner: an organization that supports the mission in ways other than
+    // donations (collaboration, services, outreach). Shown on the homepage
+    // under the sponsors.
+    register_post_type('partner', [
+        'labels' => [
+            'name'          => __('Partners', 'cdcf-headless'),
+            'singular_name' => __('Partner', 'cdcf-headless'),
+        ],
+        'public'       => true,
+        'show_in_rest'  => true,
+        'show_in_graphql' => true,
+        'graphql_single_name' => 'partner',
+        'graphql_plural_name' => 'partners',
+        'supports'     => ['title', 'thumbnail', 'custom-fields'],
+        'menu_icon'    => 'dashicons-networking',
+        'has_archive'  => false,
+    ]);
+
     // Community Channel
     register_post_type('community_channel', [
         'labels' => [
@@ -1513,6 +1531,26 @@ add_action('acf/init', function () {
         'graphql_field_name' => 'sponsorFields',
     ]);
 
+    acf_add_local_field_group([
+        'key'   => 'group_partner',
+        'title' => 'Partner Details',
+        'fields' => [
+            [
+                'key'   => 'field_partner_url',
+                'label' => 'Website URL',
+                'name'  => 'partner_url',
+                'type'  => 'url',
+                'show_in_graphql' => true,
+                'show_in_rest' => true,
+            ],
+        ],
+        'location' => [
+            [['param' => 'post_type', 'operator' => '==', 'value' => 'partner']],
+        ],
+        'show_in_graphql' => true,
+        'graphql_field_name' => 'partnerFields',
+    ]);
+
     // ── Community Channel CPT Fields ──
 
     acf_add_local_field_group([
@@ -2112,6 +2150,7 @@ add_filter('pll_get_post_types', function ($post_types) {
     $post_types['project']           = 'project';
     $post_types['team_member']       = 'team_member';
     $post_types['sponsor']           = 'sponsor';
+    $post_types['partner']           = 'partner';
     $post_types['community_channel'] = 'community_channel';
     $post_types['local_group']       = 'local_group';
     $post_types['stat_item']         = 'stat_item';

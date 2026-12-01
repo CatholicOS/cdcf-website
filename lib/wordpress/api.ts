@@ -20,6 +20,7 @@ import {
   GET_PROJECT_BY_ID,
   GET_PROJECT_BY_SLUG,
   GET_SPONSORS,
+  GET_PARTNERS,
   GET_DONATABLE_PROJECTS,
   GET_LOCALIZED_PAGE_PATHS,
 } from './queries'
@@ -31,6 +32,7 @@ import type {
   WPPost,
   WPProject,
   WPSponsor,
+  WPPartner,
   WPTeamMember,
 } from './types'
 import {
@@ -625,6 +627,23 @@ export async function getSponsors(locale: string): Promise<WPSponsor[]> {
     return data.sponsors.nodes
   } catch (error) {
     console.error('Failed to fetch sponsors:', error)
+    return []
+  }
+}
+
+/**
+ * Organizations that support the mission in ways other than donations,
+ * shown on the homepage under the sponsors.
+ */
+export async function getPartners(locale: string): Promise<WPPartner[]> {
+  try {
+    const data = await wpQuery<{
+      partners: { nodes: WPPartner[] }
+    }>(GET_PARTNERS, { language: langCode(locale) })
+
+    return data.partners.nodes
+  } catch (error) {
+    console.error('Failed to fetch partners:', error)
     return []
   }
 }

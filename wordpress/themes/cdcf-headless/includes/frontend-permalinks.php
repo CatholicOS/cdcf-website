@@ -18,8 +18,8 @@
  *             acad_collab → "academic-collaborations"), so this tracks WP.
  *   - post  → /blog/<slug>. The built-in post type's base is the site-wide
  *             permalink structure (not /blog/), so this one prefix is explicit.
- * Other CPTs (team_member, sponsor, community_*, stat_item) have no standalone
- * frontend page, so they keep their default permalink.
+ * Other CPTs (team_member, sponsor, partner, community_*, stat_item) have no
+ * standalone frontend page, so they keep their default permalink.
  *
  * A non-default Polylang locale gets an /<lang> path prefix; the default locale
  * (en) gets none, matching the frontend's `localePrefix: 'as-needed'` routing.

@@ -7,6 +7,9 @@ vi.mock('next-intl/server', () => ({
 }))
 // Only the Home template reads stats; stub it so the module loads offline.
 vi.mock('@/lib/stats', () => ({ getStats: vi.fn(async () => []) }))
+// StatsBar is an async server component, which a client test root cannot
+// mount (it suspends); the Home tests are about the logo bands.
+vi.mock('./StatsBar', () => ({ default: () => null }))
 // Other templates' sections import the locale-aware Link, which needs Next.
 vi.mock('@/src/i18n/navigation', () => ({
   Link: ({ href, children }: { href: string; children: ReactNode }) => (
@@ -90,5 +93,63 @@ describe('PageRenderer About page bio anchors', () => {
 
     const allIds = [...r.container.querySelectorAll('[id]')].map((e) => e.id)
     expect(new Set(allIds).size).toBe(allIds.length)
+  })
+})
+
+describe('PageRenderer Home sponsors and partners', () => {
+  const home = {
+    title: 'Home',
+    content: null,
+    template: { templateName: 'Home' },
+  } as unknown as WPPage
+
+  it('shows a sponsors band and a partners band, each titled, linking out when there is a URL', async () => {
+    const view = await renderDom(
+      await PageRenderer({
+        page: home,
+        sponsors: [
+          {
+            title: 'Sophia Institute Press',
+            featuredImage: null,
+            sponsorFields: {
+              sponsorTier: ['bronze'],
+              sponsorUrl: 'https://sophiainstitute.com/',
+            },
+          },
+          {
+            title: 'Council #8365',
+            featuredImage: null,
+            sponsorFields: { sponsorTier: ['bronze'], sponsorUrl: null },
+          },
+        ],
+        partners: [
+          {
+            title: 'A Partner',
+            featuredImage: null,
+            partnerFields: { partnerUrl: 'https://partner.example/' },
+          },
+        ],
+      })
+    )
+    unmount = view.unmount
+    const headings = [...view.container.querySelectorAll('h2')].map(
+      (h) => h.textContent
+    )
+    expect(headings).toEqual(['title', 'title'])
+
+    const links = [...view.container.querySelectorAll('a[target=_blank]')]
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      'https://sophiainstitute.com/',
+      'https://partner.example/',
+    ])
+    expect(view.container.textContent).toContain('Council #8365')
+  })
+
+  it('leaves out a band with nobody in it', async () => {
+    const view = await renderDom(
+      await PageRenderer({ page: home, sponsors: [], partners: [] })
+    )
+    unmount = view.unmount
+    expect(view.container.querySelector('h2')).toBeNull()
   })
 })

@@ -1,19 +1,35 @@
 import Image from 'next/image'
-import type { WPSponsor } from '@/lib/wordpress/types'
+import clsx from 'clsx'
+import type { WPImage } from '@/lib/wordpress/types'
 
-interface SponsorGridProps {
-  sponsors: WPSponsor[]
-  title?: string
-  description?: string
+/** One organization in a logo grid: a sponsor or a partner. */
+export interface LogoGridItem {
+  title: string
+  image: WPImage | null
+  url: string | null
 }
 
-export default function SponsorGrid({
-  sponsors,
+interface LogoGridProps {
+  items: LogoGridItem[]
+  title?: string
+  description?: string
+  /** Section background, so adjacent grids can alternate. */
+  className?: string
+}
+
+/**
+ * A titled band of organization logos, each with its name underneath and
+ * linked to the organization's website when it has one. Used on the
+ * homepage for sponsors and for partners.
+ */
+export default function LogoGrid({
+  items,
   title,
   description,
-}: SponsorGridProps) {
+  className = 'bg-gray-50',
+}: LogoGridProps) {
   return (
-    <section className="bg-gray-50 py-16 sm:py-20">
+    <section className={clsx('py-16 sm:py-20', className)}>
       <div className="cdcf-section">
         {(title || description) && (
           <div className="text-center">
@@ -28,18 +44,18 @@ export default function SponsorGrid({
           </div>
         )}
 
-        {/* Centered rows, so a handful of sponsors don't sit flush left. */}
+        {/* Centered rows, so a handful of logos don't sit flush left. */}
         <div className="mt-12 flex flex-wrap justify-center gap-8">
-          {sponsors.map((sponsor, i) => {
+          {items.map((item, i) => {
             const className =
-              'flex w-40 flex-col items-center gap-3 rounded-lg p-6 transition-shadow hover:shadow-md sm:w-52'
+              'flex w-40 flex-col items-center gap-3 rounded-lg p-6 text-center transition-shadow hover:shadow-md sm:w-52'
             const content = (
               <>
-                {sponsor.featuredImage?.node && (
+                {item.image && (
                   <div className="h-20 w-full">
                     <Image
-                      src={sponsor.featuredImage.node.sourceUrl}
-                      alt={sponsor.featuredImage.node.altText || sponsor.title}
+                      src={item.image.sourceUrl}
+                      alt={item.image.altText || item.title}
                       width={256}
                       height={128}
                       className="h-full w-full object-contain"
@@ -47,15 +63,15 @@ export default function SponsorGrid({
                   </div>
                 )}
                 <span className="text-sm font-medium text-gray-700">
-                  {sponsor.title}
+                  {item.title}
                 </span>
               </>
             )
 
-            return sponsor.sponsorFields.sponsorUrl ? (
+            return item.url ? (
               <a
                 key={i}
-                href={sponsor.sponsorFields.sponsorUrl}
+                href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={className}

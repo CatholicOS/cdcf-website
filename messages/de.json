@@ -293,6 +293,10 @@
     "title": "Unsere Sponsoren",
     "description": "Danke an die Organisationen, deren Großzügigkeit die Arbeit der Stiftung trägt."
   },
+  "partners": {
+    "title": "Unsere Partner",
+    "description": "Organisationen, die unsere Mission durch Zusammenarbeit, Dienstleistungen und Öffentlichkeitsarbeit unterstützen."
+  },
   "Auth": {
     "signIn": "Anmelden",
     "signOut": "Abmelden",

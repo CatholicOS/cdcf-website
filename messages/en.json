@@ -293,6 +293,10 @@
     "title": "Our Sponsors",
     "description": "Thank you to the organizations whose generosity sustains the Foundation's work."
   },
+  "partners": {
+    "title": "Our Partners",
+    "description": "Organizations that support our mission through collaboration, services and outreach."
+  },
   "Auth": {
     "signIn": "Sign in",
     "signOut": "Sign out",

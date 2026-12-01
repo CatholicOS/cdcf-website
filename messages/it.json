@@ -293,6 +293,10 @@
     "title": "I nostri sponsor",
     "description": "Grazie alle organizzazioni la cui generosità sostiene il lavoro della Fondazione."
   },
+  "partners": {
+    "title": "I nostri partner",
+    "description": "Organizzazioni che sostengono la nostra missione con la collaborazione, i servizi e la diffusione."
+  },
   "Auth": {
     "signIn": "Accedi",
     "signOut": "Esci",

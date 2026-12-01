@@ -49,7 +49,7 @@ Headless CMS: Next.js 15 (App Router) frontend fetches content from WordPress vi
 1. **Request** hits `app/[lang]/[[...slug]]/page.tsx` (catch-all route)
 2. `getPage(slug, locale)` fetches the page from WordPress GraphQL
 3. The page's `template.templateName` (Home, About, Projects, Community, Blog, Contact) determines which sections render
-4. Additional data (posts, projects, sponsors) is fetched in parallel based on template
+4. Additional data (posts, projects, sponsors, partners) is fetched in parallel based on template
 5. `PageRenderer` dispatches to template-specific render functions, each producing a fixed section order (Hero → template sections → CTA)
 
 ### Data Flow
@@ -70,7 +70,7 @@ Headless CMS: Next.js 15 (App Router) frontend fetches content from WordPress vi
 
 `functions.php` registers everything programmatically:
 
-- **CPTs:** project, team_member, sponsor, community_channel, local_group, stat_item (all with `show_in_graphql: true`, `has_archive: false`)
+- **CPTs:** project, team_member, sponsor, partner, community_channel, local_group, stat_item (all with `show_in_graphql: true`, `has_archive: false`)
 - **ACF field groups:** Shared (hero, cta) + per-template (homeFields, aboutFields, etc.) + per-CPT
 - **Page templates:** Home, About, Projects, Community, Blog, Contact
 - **CORS headers** for GraphQL, **preview URL rewriting** to Next.js draft mode, **AI translation** via OpenAI

@@ -97,7 +97,7 @@ python scripts/cdcf_api.py update-meta --post-id 702 --post-type team_member \
   --fields '{"member_title": "AI Governance Specialist"}'
 ```
 
-**Supported `--post-type` values (REST API slugs):** `posts`, `pages`, `project`, `team_member`, `community_channel`, `local_group`, `acad_collab`, `sponsor`, `stat_item`, `community_project`
+**Supported `--post-type` values (REST API slugs):** `posts`, `pages`, `project`, `team_member`, `community_channel`, `local_group`, `acad_collab`, `sponsor`, `partner`, `stat_item`, `community_project`
 
 #### Content Creation (with auto-translation)
 
@@ -232,7 +232,7 @@ python scripts/cdcf_api.py graphql \
   --variables '{"id": 5}'
 ```
 
-**Supported `--post-type` values:** the WordPress slug **or** the WPGraphQL single name is accepted (they're normalized internally): `page`, `post`, `project`, `team_member`/`teamMember`, `community_channel`/`communityChannel`, `local_group`/`localGroup`, `acad_collab`/`academicCollaboration`, `community_project`/`communityProject`, `sponsor`, `stat_item`/`statItem`. An unknown id for the given type raises a clear error rather than returning empty.
+**Supported `--post-type` values:** the WordPress slug **or** the WPGraphQL single name is accepted (they're normalized internally): `page`, `post`, `project`, `team_member`/`teamMember`, `community_channel`/`communityChannel`, `local_group`/`localGroup`, `acad_collab`/`academicCollaboration`, `community_project`/`communityProject`, `sponsor`, `partner`, `stat_item`/`statItem`. An unknown id for the given type raises a clear error rather than returning empty.
 
 #### Cache Revalidation
 

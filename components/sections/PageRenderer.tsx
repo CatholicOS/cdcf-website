@@ -3,6 +3,7 @@ import type {
   WPPage,
   WPPost,
   WPProject,
+  WPPartner,
   WPSponsor,
 } from '@/lib/wordpress/types'
 import type { DonatableProject, WPChildPage } from '@/lib/wordpress/api'
@@ -11,7 +12,7 @@ import HeroBanner from './HeroBanner'
 import StatsBar from './StatsBar'
 import ProjectGrid from './ProjectGrid'
 import BlogFeed from './BlogFeed'
-import SponsorGrid from './SponsorGrid'
+import LogoGrid from './LogoGrid'
 import CommunitySection from './CommunitySection'
 import LocalGroupsSection from './LocalGroupsSection'
 import AcademicCollaborationsSection from './AcademicCollaborationsSection'
@@ -28,6 +29,8 @@ interface PageRendererProps {
   posts?: WPPost[]
   projects?: WPProject[]
   sponsors?: WPSponsor[]
+  /** Organizations that support the mission other than by donating. */
+  partners?: WPPartner[]
   isLogoSymbolism?: boolean
   fishExplanationHtml?: string
   childPages?: WPChildPage[]
@@ -43,6 +46,7 @@ export default async function PageRenderer({
   posts = [],
   projects = [],
   sponsors = [],
+  partners = [],
   isLogoSymbolism,
   fishExplanationHtml,
   childPages = [],
@@ -63,7 +67,7 @@ export default async function PageRenderer({
           page.hero.heroSecondaryBtnLabel) && <HeroBanner hero={page.hero} />}
 
       {/* Template-specific sections */}
-      {template === 'Home' && (await renderHome(page, sponsors))}
+      {template === 'Home' && (await renderHome(page, sponsors, partners))}
       {template === 'About' && renderAbout(page, t)}
       {template === 'Projects' &&
         renderProjects(page, projects, await getTranslations('projects'))}
@@ -89,20 +93,42 @@ export default async function PageRenderer({
   )
 }
 
-async function renderHome(_page: WPPage, sponsors: WPSponsor[]) {
-  const [stats, t] = await Promise.all([
+async function renderHome(
+  _page: WPPage,
+  sponsors: WPSponsor[],
+  partners: WPPartner[]
+) {
+  const [stats, tSponsors, tPartners] = await Promise.all([
     getStats(),
     getTranslations('sponsors'),
+    getTranslations('partners'),
   ])
   return (
     <>
       <StatsBar stats={stats} />
 
       {sponsors.length > 0 && (
-        <SponsorGrid
-          sponsors={sponsors}
-          title={t('title')}
-          description={t('description')}
+        <LogoGrid
+          items={sponsors.map((sponsor) => ({
+            title: sponsor.title,
+            image: sponsor.featuredImage?.node ?? null,
+            url: sponsor.sponsorFields?.sponsorUrl ?? null,
+          }))}
+          title={tSponsors('title')}
+          description={tSponsors('description')}
+        />
+      )}
+
+      {partners.length > 0 && (
+        <LogoGrid
+          items={partners.map((partner) => ({
+            title: partner.title,
+            image: partner.featuredImage?.node ?? null,
+            url: partner.partnerFields?.partnerUrl ?? null,
+          }))}
+          title={tPartners('title')}
+          description={tPartners('description')}
+          className="bg-white"
         />
       )}
     </>

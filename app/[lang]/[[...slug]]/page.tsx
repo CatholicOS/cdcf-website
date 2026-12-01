@@ -8,6 +8,7 @@ import {
   getPosts,
   getProjects,
   getSponsors,
+  getPartners,
   getChildPages,
   getDonatableProjects,
 } from '@/lib/wordpress/api'
@@ -97,6 +98,7 @@ export default async function CatchAllPage({ params }: PageProps) {
     posts,
     projects,
     sponsors,
+    partners,
     fishExplanation,
     childPages,
     donatableProjects,
@@ -106,6 +108,7 @@ export default async function CatchAllPage({ params }: PageProps) {
       : Promise.resolve([]),
     template === 'Projects' ? getProjects(lang) : Promise.resolve([]),
     template === 'Home' ? getSponsors(lang) : Promise.resolve([]),
+    template === 'Home' ? getPartners(lang) : Promise.resolve([]),
     isLogoSymbolism
       ? getPostBySlug('symbolism-of-24', lang)
       : Promise.resolve(null),
@@ -121,6 +124,7 @@ export default async function CatchAllPage({ params }: PageProps) {
       posts={posts}
       projects={projects}
       sponsors={sponsors}
+      partners={partners}
       isLogoSymbolism={isLogoSymbolism}
       fishExplanationHtml={fishExplanation?.content ?? undefined}
       childPages={childPages}
