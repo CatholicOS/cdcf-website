@@ -2288,6 +2288,11 @@ add_action('after_setup_theme', function () {
 // to the AI.
 define('CDCF_TRANSLATABLE_ACF_TYPES', ['text', 'textarea', 'wysiwyg']);
 
+// Text fields that hold the same value in every language (an event's postal
+// address). They are never sent to the AI, nor overwritten by a translation;
+// they copy over from the source like any non-translatable field.
+define('CDCF_NON_TRANSLATABLE_ACF_FIELDS', ['event_street_address', 'event_postal_code', 'event_region']);
+
 // Locale code → human-readable language name for the AI prompt.
 define('CDCF_LOCALE_NAMES', [
     'en' => 'English',

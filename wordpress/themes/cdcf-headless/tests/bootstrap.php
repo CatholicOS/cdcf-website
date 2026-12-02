@@ -221,6 +221,9 @@ if (!defined('CDCF_FUNCTIONS_FILE')) {
 if (!defined('CDCF_TRANSLATABLE_ACF_TYPES')) {
     define('CDCF_TRANSLATABLE_ACF_TYPES', ['text', 'textarea', 'wysiwyg']);
 }
+if (!defined('CDCF_NON_TRANSLATABLE_ACF_FIELDS')) {
+    define('CDCF_NON_TRANSLATABLE_ACF_FIELDS', ['event_street_address', 'event_postal_code', 'event_region']);
+}
 if (!defined('CDCF_LOCALE_NAMES')) {
     define('CDCF_LOCALE_NAMES', [
         'en' => 'English', 'it' => 'Italian', 'es' => 'Spanish',
