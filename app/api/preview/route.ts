@@ -14,6 +14,8 @@ const PREVIEW_ROUTE_BASE: Record<string, string> = {
   page: '',
   project: '/projects',
   acad_collab: '/academic-collaborations',
+  event: '/events',
+  event_series: '/events/series',
 }
 
 export async function GET(request: NextRequest) {
