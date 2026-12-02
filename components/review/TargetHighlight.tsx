@@ -6,6 +6,7 @@ import {
   REVIEW_TARGET_EVENT,
   type ReviewTargetDetail,
 } from '@/lib/review-inbox'
+import { SHOW_TAB_EVENT } from './WorkspaceTabs'
 
 const ATTRIBUTE = 'data-target-highlight'
 /** Matches the cdcf-target-flash animation in css/globals.css. */
@@ -31,7 +32,8 @@ function hashTarget(hash: string): string | null {
  * on load, on hashchange, and when the bell opens a notification for this
  * same workspace (REVIEW_TARGET_EVENT). A bell notification can be about an
  * entry posted after the workspace loaded: then the workspace is refreshed
- * and the target revealed once it renders.
+ * and the target revealed once it renders. A target in a tab that is not
+ * showing has its tab opened first (WorkspaceTabs, SHOW_TAB_EVENT).
  */
 export function TargetHighlight({ projectId }: { projectId: number }) {
   const router = useRouter()
@@ -49,7 +51,29 @@ export function TargetHighlight({ projectId }: { projectId: number }) {
         if (refreshIfMissing) awaitRender(id)
         return
       }
+      const panel = target.closest<HTMLElement>('[role="tabpanel"][hidden]')
+      if (panel) {
+        // Open the tab, then scroll once its panel is showing.
+        const observer = new MutationObserver(() => {
+          if (panel.hidden) return
+          observer.disconnect()
+          cleanup = null
+          scrollAndFlash(target)
+        })
+        observer.observe(panel, {
+          attributes: true,
+          attributeFilter: ['hidden'],
+        })
+        cleanup = () => observer.disconnect()
+        window.dispatchEvent(
+          new CustomEvent<string>(SHOW_TAB_EVENT, { detail: panel.id })
+        )
+        return
+      }
+      scrollAndFlash(target)
+    }
 
+    const scrollAndFlash = (target: HTMLElement) => {
       let fallback = 0
       let unflash = 0
       const flash = () => {

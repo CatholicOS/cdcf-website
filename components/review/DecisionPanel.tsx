@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react'
 import clsx from 'clsx'
+import { ChevronDownIcon } from '@heroicons/react/24/outline'
 import { useLocale, useTranslations } from 'next-intl'
 import { jsonInit, reviewFetch } from '@/lib/review-client'
 import {
@@ -32,7 +33,8 @@ function languageName(locale: string, code: string): string {
 }
 
 /**
- * Board members record the final decision here. The decision is final and
+ * Board members record the final decision here, in a section that starts
+ * collapsed. The decision is final and
  * the submitter is emailed, so the button asks for a second click and the
  * email is previewed exactly as WordPress will fill it in.
  */
@@ -138,98 +140,107 @@ export function DecisionPanel({
     )
   }
 
+  // Collapsed by default: it is long, and most visits are not to decide.
   return (
-    <form onSubmit={onSubmit} className="cdcf-card space-y-4">
-      <h2 className="cdcf-heading text-xl">{t('decision.panelHeading')}</h2>
-      <p className="text-sm text-gray-700">
-        {plurality
-          ? t('decision.plurality', {
-              vote: t(voteLabelKey(kind, plurality)),
-            })
-          : t('decision.noPlurality')}
-      </p>
+    <details className="cdcf-card group">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 [&::-webkit-details-marker]:hidden">
+        <h2 className="cdcf-heading text-xl">{t('decision.panelHeading')}</h2>
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="h-5 w-5 shrink-0 text-gray-500 transition-transform group-open:rotate-180"
+        />
+      </summary>
+      <form onSubmit={onSubmit} className="mt-4 space-y-4">
+        <p className="text-sm text-gray-700">
+          {plurality
+            ? t('decision.plurality', {
+                vote: t(voteLabelKey(kind, plurality)),
+              })
+            : t('decision.noPlurality')}
+        </p>
 
-      <fieldset className="space-y-1" disabled={busy}>
-        <legend className={labelClass}>{t('decision.outcomeLabel')}</legend>
-        {votesFor(kind).map((v) => (
-          <label key={v} className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name={`${id}-outcome`}
-              value={v}
-              checked={selected === v}
-              onChange={() => edited(setSelected)(v)}
-            />
-            {t(voteLabelKey(kind, v))}
+        <fieldset className="space-y-1" disabled={busy}>
+          <legend className={labelClass}>{t('decision.outcomeLabel')}</legend>
+          {votesFor(kind).map((v) => (
+            <label key={v} className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name={`${id}-outcome`}
+                value={v}
+                checked={selected === v}
+                onChange={() => edited(setSelected)(v)}
+              />
+              {t(voteLabelKey(kind, v))}
+            </label>
+          ))}
+        </fieldset>
+
+        <div className="space-y-1">
+          <label htmlFor={`${id}-rationale`} className={labelClass}>
+            {t('decision.rationaleLabel')}
+            <span className="normal-case tracking-normal">
+              {' — '}
+              {!rationaleNeeded
+                ? t('decision.rationaleOptional')
+                : plurality === null
+                  ? t('decision.rationaleRequiredNoLeader')
+                  : t('decision.rationaleRequired')}
+            </span>
           </label>
-        ))}
-      </fieldset>
+          <textarea
+            id={`${id}-rationale`}
+            maxLength={50000}
+            rows={4}
+            value={rationale}
+            onChange={(e) => edited(setRationale)(e.target.value)}
+            disabled={busy}
+            className={textareaClass}
+          />
+        </div>
 
-      <div className="space-y-1">
-        <label htmlFor={`${id}-rationale`} className={labelClass}>
-          {t('decision.rationaleLabel')}
-          <span className="normal-case tracking-normal">
-            {' — '}
-            {!rationaleNeeded
-              ? t('decision.rationaleOptional')
-              : plurality === null
-                ? t('decision.rationaleRequiredNoLeader')
-                : t('decision.rationaleRequired')}
-          </span>
-        </label>
-        <textarea
-          id={`${id}-rationale`}
-          maxLength={50000}
-          rows={4}
-          value={rationale}
-          onChange={(e) => edited(setRationale)(e.target.value)}
-          disabled={busy}
-          className={textareaClass}
-        />
-      </div>
+        <div className="space-y-1">
+          <label htmlFor={`${id}-summary`} className={labelClass}>
+            {t('decision.summaryLabel', {
+              language: languageName(locale, email.language),
+            })}
+          </label>
+          <textarea
+            id={`${id}-summary`}
+            maxLength={DECISION_SUMMARY_MAX}
+            rows={5}
+            required
+            value={summary}
+            onChange={(e) => edited(setSummary)(e.target.value)}
+            disabled={busy}
+            className={textareaClass}
+          />
+        </div>
 
-      <div className="space-y-1">
-        <label htmlFor={`${id}-summary`} className={labelClass}>
-          {t('decision.summaryLabel', {
-            language: languageName(locale, email.language),
-          })}
-        </label>
-        <textarea
-          id={`${id}-summary`}
-          maxLength={DECISION_SUMMARY_MAX}
-          rows={5}
-          required
-          value={summary}
-          onChange={(e) => edited(setSummary)(e.target.value)}
-          disabled={busy}
-          className={textareaClass}
-        />
-      </div>
+        <details open className="rounded-md border border-gray-200 p-3">
+          <summary className="cursor-pointer text-sm font-medium">
+            {t('decision.preview')}
+          </summary>
+          <pre className="mt-2 whitespace-pre-wrap font-sans text-sm text-gray-700">
+            {preview}
+          </pre>
+        </details>
 
-      <details open className="rounded-md border border-gray-200 p-3">
-        <summary className="cursor-pointer text-sm font-medium">
-          {t('decision.preview')}
-        </summary>
-        <pre className="mt-2 whitespace-pre-wrap font-sans text-sm text-gray-700">
-          {preview}
-        </pre>
-      </details>
-
-      <button
-        type="submit"
-        disabled={disabled}
-        className={clsx(
-          'cdcf-btn-primary px-4 py-2 text-sm',
-          disabled && 'cursor-not-allowed opacity-60'
-        )}
-      >
-        {busy
-          ? t('decision.submitting')
-          : confirming
-            ? t('decision.confirm')
-            : t('decision.submit')}
-      </button>
-      <ComposerStatus errorKey={errorKey} failed={[]} />
-    </form>
+        <button
+          type="submit"
+          disabled={disabled}
+          className={clsx(
+            'cdcf-btn-primary px-4 py-2 text-sm',
+            disabled && 'cursor-not-allowed opacity-60'
+          )}
+        >
+          {busy
+            ? t('decision.submitting')
+            : confirming
+              ? t('decision.confirm')
+              : t('decision.submit')}
+        </button>
+        <ComposerStatus errorKey={errorKey} failed={[]} />
+      </form>
+    </details>
   )
 }

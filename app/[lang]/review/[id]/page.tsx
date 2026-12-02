@@ -19,6 +19,7 @@ import { EntryComposer } from '@/components/review/EntryComposer'
 import { MyReviewComposer } from '@/components/review/MyReviewComposer'
 import { QuestionsList } from '@/components/review/QuestionsList'
 import { TargetHighlight } from '@/components/review/TargetHighlight'
+import { WorkspaceTabs } from '@/components/review/WorkspaceTabs'
 import { ReviewCard } from '@/components/review/ReviewCard'
 import { ReviewNotice } from '@/components/review/ReviewNotice'
 import { SignInAgain } from '@/components/review/SignInAgain'
@@ -101,70 +102,93 @@ export default async function ReviewProjectPage({
           />
         )}
 
-        {project.me.can_vote && !locked && (
-          <MyReviewComposer
-            projectId={project.id}
-            kind={project.kind}
-            existing={
-              myReview?.vote
-                ? {
-                    vote: myReview.vote,
-                    body_md: myReview.body_md,
-                    version: myReview.version,
-                  }
-                : null
-            }
-          />
-        )}
-
-        <section className="space-y-4">
-          <h2 className="cdcf-heading text-2xl">{t('reviews.heading')}</h2>
-          {project.reviews.length === 0 ? (
-            <p className="text-sm text-gray-500">{t('reviews.none')}</p>
-          ) : (
-            <ul className="space-y-4">
-              {project.reviews.map((review) => (
-                <ReviewCard
-                  key={review.id}
-                  review={review}
-                  kind={project.kind}
-                  projectId={project.id}
-                  currentUserId={me.user_id}
-                  locked={locked}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="space-y-4">
-          <h2 className="cdcf-heading text-2xl">{t('discussion.heading')}</h2>
-          {project.discussion.length === 0 ? (
-            <p className="text-sm text-gray-500">{t('discussion.none')}</p>
-          ) : (
-            <ul className="space-y-4">
-              {project.discussion.map((entry) => (
-                <li key={entry.id} className="cdcf-card">
-                  <EntryCard
-                    entry={entry}
-                    currentUserId={me.user_id}
-                    locked={locked}
-                    allowEdit
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          {!locked && (
-            <EntryComposer projectId={project.id} kind="discussion" />
-          )}
-        </section>
-
-        <section className="space-y-4">
-          <h2 className="cdcf-heading text-2xl">{t('questions.heading')}</h2>
-          <QuestionsList questions={project.questions} />
-          {me.can.discuss && !locked && <AskSubmitter projectId={project.id} />}
-        </section>
+        <WorkspaceTabs
+          tabs={[
+            {
+              key: 'discussion',
+              label: t('discussion.heading'),
+              count: project.discussion.length,
+              panel: (
+                <>
+                  {project.discussion.length === 0 ? (
+                    <p className="text-sm text-gray-500">
+                      {t('discussion.none')}
+                    </p>
+                  ) : (
+                    <ul className="space-y-4">
+                      {project.discussion.map((entry) => (
+                        <li key={entry.id} className="cdcf-card">
+                          <EntryCard
+                            entry={entry}
+                            currentUserId={me.user_id}
+                            locked={locked}
+                            allowEdit
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {!locked && (
+                    <EntryComposer projectId={project.id} kind="discussion" />
+                  )}
+                </>
+              ),
+            },
+            {
+              key: 'questions',
+              label: t('questions.heading'),
+              count: project.questions.length,
+              panel: (
+                <>
+                  <QuestionsList questions={project.questions} />
+                  {me.can.discuss && !locked && (
+                    <AskSubmitter projectId={project.id} />
+                  )}
+                </>
+              ),
+            },
+            {
+              key: 'reviews',
+              label: t('reviews.heading'),
+              count: project.reviews.length,
+              panel: (
+                <>
+                  {project.me.can_vote && !locked && (
+                    <MyReviewComposer
+                      projectId={project.id}
+                      kind={project.kind}
+                      existing={
+                        myReview?.vote
+                          ? {
+                              vote: myReview.vote,
+                              body_md: myReview.body_md,
+                              version: myReview.version,
+                            }
+                          : null
+                      }
+                    />
+                  )}
+                  {project.reviews.length === 0 ? (
+                    <p className="text-sm text-gray-500">{t('reviews.none')}</p>
+                  ) : (
+                    <ul className="space-y-4">
+                      {project.reviews.map((review) => (
+                        <ReviewCard
+                          key={review.id}
+                          review={review}
+                          kind={project.kind}
+                          projectId={project.id}
+                          currentUserId={me.user_id}
+                          locked={locked}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
       </div>
       <AttachmentPanel index={buildAttachmentIndex(project)} />
       <TargetHighlight projectId={project.id} />
