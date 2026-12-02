@@ -151,6 +151,12 @@ describe('DonationForm', () => {
     expect(body.amountCents).toBe(500_000)
   })
 
+  it('leaves amount checks to the form, so its own messages show', () => {
+    const c = mount()
+
+    expect(q<HTMLFormElement>(c, 'form').noValidate).toBe(true)
+  })
+
   it("refuses an amount above Stripe's ceiling without calling the server", async () => {
     const c = mount()
     typeInto(q<HTMLInputElement>(c, 'input'), '1000000')

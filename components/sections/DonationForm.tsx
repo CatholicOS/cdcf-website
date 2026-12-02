@@ -134,6 +134,9 @@ export default function DonationForm({
     <form
       ref={formRef}
       onSubmit={handleSubmit}
+      // The form shows its own localized messages for the floor, the ceiling
+      // and whole dollars; native range validation would pre-empt them.
+      noValidate
       className="mx-auto max-w-lg scroll-mt-24 space-y-6"
     >
       <div className="flex gap-2">
