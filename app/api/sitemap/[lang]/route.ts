@@ -86,6 +86,43 @@ ${buildAlternateLinksByLocale(pathByLocale)}
   </url>`
 }
 
+interface TranslatedItem {
+  slug: string
+  modified: string
+  translations: { code: string; slug: string }[]
+}
+
+const knownLocales = new Set<string>(locales)
+
+/**
+ * One <url> per item at `${prefix}/${slug}`, with hreflang alternates for
+ * each translation in a known locale (posts, projects, collaborations,
+ * events, series).
+ */
+function translatedEntries(
+  items: readonly TranslatedItem[],
+  lang: string,
+  prefix: string,
+  changefreq: string
+): string[] {
+  return items.map((item) => {
+    const ownPath = `${prefix}/${item.slug}`
+    const pathByLocale = new Map<string, string>([[lang, ownPath]])
+    for (const t of item.translations) {
+      if (knownLocales.has(t.code)) {
+        pathByLocale.set(t.code, `${prefix}/${t.slug}`)
+      }
+    }
+    return urlEntryByLocale(
+      buildUrl(lang, ownPath),
+      item.modified,
+      changefreq,
+      0.6,
+      pathByLocale
+    )
+  })
+}
+
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ lang: string }> }
@@ -129,102 +166,18 @@ export async function GET(
     )
   }
 
-  const knownLocales = new Set<string>(locales)
-
-  for (const post of posts) {
-    const ownPath = `/blog/${post.slug}`
-    const pathByLocale = new Map<string, string>([[lang, ownPath]])
-    for (const t of post.translations) {
-      if (knownLocales.has(t.code)) {
-        pathByLocale.set(t.code, `/blog/${t.slug}`)
-      }
-    }
-    entries.push(
-      urlEntryByLocale(
-        buildUrl(lang, ownPath),
-        post.modified,
-        'daily',
-        0.6,
-        pathByLocale
-      )
-    )
-  }
-
-  for (const project of projects) {
-    const ownPath = `/projects/${project.slug}`
-    const pathByLocale = new Map<string, string>([[lang, ownPath]])
-    for (const t of project.translations) {
-      if (knownLocales.has(t.code)) {
-        pathByLocale.set(t.code, `/projects/${t.slug}`)
-      }
-    }
-    entries.push(
-      urlEntryByLocale(
-        buildUrl(lang, ownPath),
-        project.modified,
-        'weekly',
-        0.6,
-        pathByLocale
-      )
-    )
-  }
-
-  for (const collaboration of collaborations) {
-    const ownPath = `/academic-collaborations/${collaboration.slug}`
-    const pathByLocale = new Map<string, string>([[lang, ownPath]])
-    for (const t of collaboration.translations) {
-      if (knownLocales.has(t.code)) {
-        pathByLocale.set(t.code, `/academic-collaborations/${t.slug}`)
-      }
-    }
-    entries.push(
-      urlEntryByLocale(
-        buildUrl(lang, ownPath),
-        collaboration.modified,
-        'weekly',
-        0.6,
-        pathByLocale
-      )
-    )
-  }
-
-  for (const event of events) {
-    const ownPath = `/events/${event.slug}`
-    const pathByLocale = new Map<string, string>([[lang, ownPath]])
-    for (const t of event.translations) {
-      if (knownLocales.has(t.code)) {
-        pathByLocale.set(t.code, `/events/${t.slug}`)
-      }
-    }
-    entries.push(
-      urlEntryByLocale(
-        buildUrl(lang, ownPath),
-        event.modified,
-        'weekly',
-        0.6,
-        pathByLocale
-      )
-    )
-  }
-
-  for (const series of eventSeries) {
-    const ownPath = `/events/series/${series.slug}`
-    const pathByLocale = new Map<string, string>([[lang, ownPath]])
-    for (const t of series.translations) {
-      if (knownLocales.has(t.code)) {
-        pathByLocale.set(t.code, `/events/series/${t.slug}`)
-      }
-    }
-    entries.push(
-      urlEntryByLocale(
-        buildUrl(lang, ownPath),
-        series.modified,
-        'weekly',
-        0.6,
-        pathByLocale
-      )
-    )
-  }
+  entries.push(
+    ...translatedEntries(posts, lang, '/blog', 'daily'),
+    ...translatedEntries(projects, lang, '/projects', 'weekly'),
+    ...translatedEntries(
+      collaborations,
+      lang,
+      '/academic-collaborations',
+      'weekly'
+    ),
+    ...translatedEntries(events, lang, '/events', 'weekly'),
+    ...translatedEntries(eventSeries, lang, '/events/series', 'weekly')
+  )
 
   // Blog authors: the index page plus one page per author with published
   // posts. The derived author slug is identical across locales, so each page
