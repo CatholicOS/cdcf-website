@@ -284,4 +284,13 @@ describe('buildEventJsonLd', () => {
     const j = buildEventJsonLd({ ...base, excerpt: '<p> </p>' }, opts)
     expect(j).not.toHaveProperty('description')
   })
+
+  it('leaves no markup when the excerpt holds encoded tags', () => {
+    const j = buildEventJsonLd(
+      { ...base, excerpt: '<p>&lt;script&gt;alert(1)&lt;/script&gt;Hi</p>' },
+      opts
+    )
+    expect(j.description).not.toContain('<script')
+    expect(j.description).toBe('alert(1)Hi')
+  })
 })

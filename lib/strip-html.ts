@@ -10,8 +10,9 @@ export function stripHtml(html: string): string {
 
 /**
  * HTML to plain text for descriptions (meta tags, structured data): tags
- * stripped, then entities such as `&#8217;` decoded.
+ * stripped, entities such as `&#8217;` decoded, then tags stripped again so
+ * encoded markup (`&lt;script&gt;`) does not come back as literal tags.
  */
 export function htmlToPlainText(html: string): string {
-  return decodeEntities(striptags(html)).trim()
+  return striptags(decodeEntities(striptags(html))).trim()
 }
