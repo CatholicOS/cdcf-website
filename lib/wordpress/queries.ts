@@ -178,6 +178,7 @@ const COMMUNITY_PROJECT_FIELDS = `
 `
 
 const SPONSOR_FIELDS = `
+  databaseId
   title
   featuredImage {
     node {
@@ -191,6 +192,7 @@ const SPONSOR_FIELDS = `
 `
 
 const PARTNER_FIELDS = `
+  databaseId
   title
   featuredImage {
     node {

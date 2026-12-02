@@ -110,6 +110,7 @@ async function renderHome(
       {sponsors.length > 0 && (
         <LogoGrid
           items={sponsors.map((sponsor) => ({
+            id: sponsor.databaseId,
             title: sponsor.title,
             image: sponsor.featuredImage?.node ?? null,
             url: sponsor.sponsorFields?.sponsorUrl ?? null,
@@ -122,6 +123,7 @@ async function renderHome(
       {partners.length > 0 && (
         <LogoGrid
           items={partners.map((partner) => ({
+            id: partner.databaseId,
             title: partner.title,
             image: partner.featuredImage?.node ?? null,
             url: partner.partnerFields?.partnerUrl ?? null,

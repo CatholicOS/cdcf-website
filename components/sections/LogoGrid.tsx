@@ -4,6 +4,8 @@ import type { WPImage } from '@/lib/wordpress/types'
 
 /** One organization in a logo grid: a sponsor or a partner. */
 export interface LogoGridItem {
+  /** The post's database id: a stable React key within one grid. */
+  id: number
   title: string
   image: WPImage | null
   url: string | null
@@ -46,7 +48,7 @@ export default function LogoGrid({
 
         {/* Centered rows, so a handful of logos don't sit flush left. */}
         <div className="mt-12 flex flex-wrap justify-center gap-8">
-          {items.map((item, i) => {
+          {items.map((item) => {
             const className =
               'flex w-40 flex-col items-center gap-3 rounded-lg p-6 text-center transition-shadow hover:shadow-md sm:w-52'
             const content = (
@@ -70,7 +72,7 @@ export default function LogoGrid({
 
             return item.url ? (
               <a
-                key={i}
+                key={item.id}
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -79,7 +81,7 @@ export default function LogoGrid({
                 {content}
               </a>
             ) : (
-              <div key={i} className={className}>
+              <div key={item.id} className={className}>
                 {content}
               </div>
             )

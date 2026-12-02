@@ -109,6 +109,7 @@ describe('PageRenderer Home sponsors and partners', () => {
         page: home,
         sponsors: [
           {
+            databaseId: 1683,
             title: 'Sophia Institute Press',
             featuredImage: null,
             sponsorFields: {
@@ -117,6 +118,7 @@ describe('PageRenderer Home sponsors and partners', () => {
             },
           },
           {
+            databaseId: 1692,
             title: 'Council #8365',
             featuredImage: null,
             sponsorFields: { sponsorTier: ['bronze'], sponsorUrl: null },
@@ -124,6 +126,7 @@ describe('PageRenderer Home sponsors and partners', () => {
         ],
         partners: [
           {
+            databaseId: 1700,
             title: 'A Partner',
             featuredImage: null,
             partnerFields: { partnerUrl: 'https://partner.example/' },

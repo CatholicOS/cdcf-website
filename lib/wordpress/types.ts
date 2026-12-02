@@ -74,6 +74,7 @@ export interface WPTeamMember {
 }
 
 export interface WPSponsor {
+  databaseId: number
   title: string
   featuredImage: WPFeaturedImage | null
   sponsorFields: {
@@ -83,6 +84,7 @@ export interface WPSponsor {
 }
 
 export interface WPPartner {
+  databaseId: number
   title: string
   featuredImage: WPFeaturedImage | null
   partnerFields: {
