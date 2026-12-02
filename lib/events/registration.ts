@@ -1,5 +1,38 @@
 export type RegistrationPlatform = 'luma' | 'eventbrite' | 'other'
 
+/** Eventbrite's country sites; a host must be one of these or a subdomain. */
+const EVENTBRITE_DOMAINS: readonly string[] = [
+  'eventbrite.com',
+  'eventbrite.it',
+  'eventbrite.co.uk',
+  'eventbrite.ca',
+  'eventbrite.com.au',
+  'eventbrite.de',
+  'eventbrite.fr',
+  'eventbrite.es',
+  'eventbrite.ie',
+  'eventbrite.nl',
+  'eventbrite.pt',
+  'eventbrite.com.br',
+  'eventbrite.com.mx',
+  'eventbrite.co.nz',
+  'eventbrite.be',
+  'eventbrite.ch',
+  'eventbrite.at',
+  'eventbrite.se',
+  'eventbrite.dk',
+  'eventbrite.fi',
+  'eventbrite.hk',
+  'eventbrite.sg',
+  'eventbrite.com.ar',
+  'eventbrite.cl',
+  'eventbrite.co',
+]
+
+function isOnDomain(host: string, domains: readonly string[]): boolean {
+  return domains.some((d) => host === d || host.endsWith(`.${d}`))
+}
+
 /** Whether a string is an absolute http(s) URL. */
 export function isHttpUrl(url: string | null | undefined): url is string {
   if (!url) return false
@@ -20,14 +53,7 @@ export function registrationPlatform(
 ): RegistrationPlatform | null {
   if (!isHttpUrl(url)) return null
   const host = new URL(url).hostname.toLowerCase()
-  if (
-    host === 'luma.com' ||
-    host.endsWith('.luma.com') ||
-    host === 'lu.ma' ||
-    host.endsWith('.lu.ma')
-  ) {
-    return 'luma'
-  }
-  if (/(^|\.)eventbrite\.[a-z.]+$/.test(host)) return 'eventbrite'
+  if (isOnDomain(host, ['luma.com', 'lu.ma'])) return 'luma'
+  if (isOnDomain(host, EVENTBRITE_DOMAINS)) return 'eventbrite'
   return 'other'
 }
