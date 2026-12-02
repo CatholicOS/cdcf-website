@@ -61,16 +61,17 @@ export function wallTimeToInstant(wall: string, timeZone: string): Date {
   ) {
     throw new RangeError(`Invalid wall time: ${wall}`)
   }
-  const off1 = offsetMs(new Date(guess), timeZone)
-  const first = guess - off1
-  const off2 = offsetMs(new Date(first), timeZone)
-  if (off2 === off1) return new Date(first)
-  // Offsets differ at a DST edge. Use the second offset when it holds at the
-  // result; otherwise the time falls in a gap and maps forward.
-  const second = guess - off2
-  return new Date(
-    offsetMs(new Date(second), timeZone) === off2 ? second : first
-  )
+  const day = 24 * 60 * 60 * 1000
+  const offBefore = offsetMs(new Date(guess - day), timeZone)
+  const offAfter = offsetMs(new Date(guess + day), timeZone)
+  // Candidate instants under each offset; keep those whose real offset
+  // matches. Overlap yields two (take the earlier); a gap yields none, so
+  // shift forward using the pre-transition offset ("compatible").
+  const valid = [offBefore, offAfter]
+    .map((off) => ({ off, t: guess - off }))
+    .filter(({ off, t }) => offsetMs(new Date(t), timeZone) === off)
+    .map(({ t }) => t)
+  return new Date(valid.length ? Math.min(...valid) : guess - offBefore)
 }
 
 /** e.g. 2026-11-07T09:00:00+01:00 */

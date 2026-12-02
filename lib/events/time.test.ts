@@ -36,6 +36,35 @@ describe('wallTimeToInstant', () => {
       wallTimeToInstant('2027-03-14 02:30', 'America/Denver').toISOString()
     ).toBe('2027-03-14T09:30:00.000Z')
   })
+  it.each([
+    ['Rome gap', '2027-03-28 02:30', 'Europe/Rome', '2027-03-28T01:30:00.000Z'],
+    [
+      'Rome overlap',
+      '2026-10-25 02:30',
+      'Europe/Rome',
+      '2026-10-25T00:30:00.000Z',
+    ],
+    [
+      'Sydney gap',
+      '2026-10-04 02:30',
+      'Australia/Sydney',
+      '2026-10-03T16:30:00.000Z',
+    ],
+    [
+      'Sydney overlap',
+      '2026-04-05 02:30',
+      'Australia/Sydney',
+      '2026-04-04T15:30:00.000Z',
+    ],
+    [
+      'Denver overlap',
+      '2026-11-01 01:30',
+      'America/Denver',
+      '2026-11-01T07:30:00.000Z',
+    ],
+  ])('resolves DST edge: %s', (_n, wall, zone, iso) => {
+    expect(wallTimeToInstant(wall, zone).toISOString()).toBe(iso)
+  })
   it('throws on an unknown zone or malformed value', () => {
     expect(() => wallTimeToInstant('2026-11-07 09:00', 'Mars/Olympus')).toThrow(
       RangeError
