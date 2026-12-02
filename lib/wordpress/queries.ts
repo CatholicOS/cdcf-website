@@ -518,9 +518,17 @@ export const GET_PROJECT_BY_SLUG = `
 
 // ─── Sponsors query ──────────────────────────────────────────────────
 
+// Sponsors and partners appear in their "Order" (page attributes) in
+// wp-admin, lowest first; equal orders fall back to oldest first.
 export const GET_SPONSORS = `
   query GetSponsors($language: LanguageCodeFilterEnum) {
-    sponsors(where: { language: $language }, first: 100) {
+    sponsors(
+      where: {
+        language: $language
+        orderby: [{ field: MENU_ORDER, order: ASC }, { field: DATE, order: ASC }]
+      }
+      first: 100
+    ) {
       nodes {
         ${SPONSOR_FIELDS}
       }
@@ -532,7 +540,13 @@ export const GET_SPONSORS = `
 
 export const GET_PARTNERS = `
   query GetPartners($language: LanguageCodeFilterEnum) {
-    partners(where: { language: $language }, first: 100) {
+    partners(
+      where: {
+        language: $language
+        orderby: [{ field: MENU_ORDER, order: ASC }, { field: DATE, order: ASC }]
+      }
+      first: 100
+    ) {
       nodes {
         ${PARTNER_FIELDS}
       }

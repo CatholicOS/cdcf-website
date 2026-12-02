@@ -143,7 +143,7 @@ add_action('init', function () {
         'show_in_graphql' => true,
         'graphql_single_name' => 'sponsor',
         'graphql_plural_name' => 'sponsors',
-        'supports'     => ['title', 'thumbnail', 'custom-fields'],
+        'supports'     => ['title', 'thumbnail', 'custom-fields', 'page-attributes'],
         'menu_icon'    => 'dashicons-star-filled',
         'has_archive'  => false,
     ]);
@@ -161,7 +161,7 @@ add_action('init', function () {
         'show_in_graphql' => true,
         'graphql_single_name' => 'partner',
         'graphql_plural_name' => 'partners',
-        'supports'     => ['title', 'thumbnail', 'custom-fields'],
+        'supports'     => ['title', 'thumbnail', 'custom-fields', 'page-attributes'],
         'menu_icon'    => 'dashicons-networking',
         'has_archive'  => false,
     ]);
