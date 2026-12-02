@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+const refresh = vi.fn()
+vi.mock('@/src/i18n/navigation', () => ({ useRouter: () => ({ refresh }) }))
+
 import { TargetHighlight } from './TargetHighlight'
 import { renderDom } from '@/components/testing/renderDom'
 import { REVIEW_TARGET_EVENT } from '@/lib/review-inbox'
@@ -8,6 +11,7 @@ import { REVIEW_TARGET_EVENT } from '@/lib/review-inbox'
 let unmount = () => {}
 let entry: HTMLElement
 beforeEach(() => {
+  refresh.mockReset()
   vi.useFakeTimers()
   entry = document.createElement('li')
   entry.id = 'entry-22'
@@ -77,5 +81,40 @@ describe('TargetHighlight', () => {
       vi.advanceTimersByTime(1000)
     })
     expect(entry.scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('ignores a malformed hash instead of throwing', () => {
+    window.location.hash = '#%E0'
+    expect(() => {
+      unmount = renderDom(<TargetHighlight projectId={40} />).unmount
+    }).not.toThrow()
+    expect(entry.scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('refreshes for a bell notification whose entry is not rendered yet', async () => {
+    unmount = renderDom(<TargetHighlight projectId={40} />).unmount
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(REVIEW_TARGET_EVENT, {
+          detail: { projectId: 40, hash: '#entry-30' },
+        })
+      )
+    })
+    expect(refresh).toHaveBeenCalledTimes(1)
+
+    // The refreshed workspace renders the new answer.
+    const answer = document.createElement('div')
+    answer.id = 'entry-30'
+    answer.scrollIntoView = vi.fn()
+    await act(async () => {
+      document.body.append(answer)
+      await Promise.resolve()
+    })
+    expect(answer.scrollIntoView).toHaveBeenCalled()
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(answer.hasAttribute('data-target-highlight')).toBe(true)
+    answer.remove()
   })
 })
