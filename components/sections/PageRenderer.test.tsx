@@ -145,7 +145,42 @@ describe('PageRenderer Home sponsors and partners', () => {
       'https://sophiainstitute.com/',
       'https://partner.example/',
     ])
+    // With no logo to show, the name is printed; it is always the tooltip.
     expect(view.container.textContent).toContain('Council #8365')
+    expect(
+      view.container.querySelector('[title="Council #8365"]')
+    ).not.toBeNull()
+  })
+
+  it('shows a logo in place of the name, which becomes its alt text and tooltip', async () => {
+    const view = await renderDom(
+      await PageRenderer({
+        page: home,
+        sponsors: [
+          {
+            databaseId: 1683,
+            title: 'Sophia Institute Press',
+            featuredImage: {
+              node: {
+                sourceUrl: 'https://cms.example/sophia.webp',
+                altText: '',
+                mediaDetails: { width: 467, height: 250 },
+              },
+            },
+            sponsorFields: { sponsorTier: ['bronze'], sponsorUrl: null },
+          },
+        ],
+      })
+    )
+    unmount = view.unmount
+    const img = view.container.querySelector('img')
+    expect(img?.getAttribute('alt')).toBe('Sophia Institute Press')
+    expect(img?.getAttribute('width')).toBe('467')
+    expect(img?.getAttribute('height')).toBe('250')
+    expect(img?.parentElement?.getAttribute('title')).toBe(
+      'Sophia Institute Press'
+    )
+    expect(view.container.textContent).not.toContain('Sophia Institute Press')
   })
 
   it('leaves out a band with nobody in it', async () => {

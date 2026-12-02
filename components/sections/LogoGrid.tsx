@@ -20,8 +20,8 @@ interface LogoGridProps {
 }
 
 /**
- * A titled band of organization logos, each with its name underneath and
- * linked to the organization's website when it has one. Used on the
+ * A titled band of organization logos, each linked to the organization's
+ * website when it has one. The name is the logo's alt text and tooltip. Used on the
  * homepage for sponsors and for partners.
  */
 export default function LogoGrid({
@@ -46,48 +46,59 @@ export default function LogoGrid({
           </div>
         )}
 
-        {/* Centered rows, so a handful of logos don't sit flush left. */}
-        <div className="mt-12 flex flex-wrap justify-center gap-8">
-          {items.map((item) => {
-            const className =
-              'flex w-40 flex-col items-center gap-3 rounded-lg p-6 text-center transition-shadow hover:shadow-md sm:w-52'
-            const content = (
-              <>
-                {item.image && (
-                  <div className="h-20 w-full">
-                    <Image
-                      src={item.image.sourceUrl}
-                      alt={item.image.altText || item.title}
-                      width={256}
-                      height={128}
-                      className="h-full w-full object-contain"
-                    />
-                  </div>
-                )}
-                <span className="text-sm font-medium text-gray-700">
-                  {item.title}
-                </span>
-              </>
-            )
-
-            return item.url ? (
-              <a
-                key={item.id}
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={className}
-              >
-                {content}
-              </a>
-            ) : (
-              <div key={item.id} className={className}>
-                {content}
-              </div>
-            )
-          })}
+        {/* Centered rows, logos aligned on a common horizontal midline. Each
+            logo keeps its own proportions inside the bounds, so a wide
+            wordmark and a square crest both read at a useful size. */}
+        <div className="mt-12 flex flex-wrap items-center justify-center gap-x-12 gap-y-10">
+          {items.map((item) => (
+            <LogoCard key={item.id} item={item} />
+          ))}
         </div>
       </div>
     </section>
+  )
+}
+
+// A white card for every logo: most logo files carry their own white
+// background, which would otherwise show as uneven boxes on a tinted band.
+const CARD_CLASS =
+  'flex items-center justify-center rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-200 transition-shadow hover:shadow-md'
+
+/**
+ * One organization's card: its logo, linked to its website when it has
+ * one. The logo carries the name (alt text, plus a hover tooltip on the
+ * card); the name is printed only when there is no logo to show.
+ */
+function LogoCard({ item }: { item: LogoGridItem }) {
+  const content = item.image ? (
+    <Image
+      src={item.image.sourceUrl}
+      alt={item.image.altText || item.title}
+      width={item.image.mediaDetails?.width || 256}
+      height={item.image.mediaDetails?.height || 128}
+      sizes="(min-width: 640px) 288px, 224px"
+      className="h-auto max-h-40 w-auto max-w-56 object-contain sm:max-h-48 sm:max-w-72"
+    />
+  ) : (
+    <span className="text-lg font-medium text-gray-700">{item.title}</span>
+  )
+
+  if (!item.url) {
+    return (
+      <div title={item.title} className={CARD_CLASS}>
+        {content}
+      </div>
+    )
+  }
+  return (
+    <a
+      href={item.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={item.title}
+      className={CARD_CLASS}
+    >
+      {content}
+    </a>
   )
 }
