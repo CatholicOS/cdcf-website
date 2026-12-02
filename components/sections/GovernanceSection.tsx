@@ -3,6 +3,11 @@ import clsx from 'clsx'
 import type { WPTeamMember } from '@/lib/wordpress/types'
 import { allocateMemberAnchors } from '@/lib/member-anchors'
 
+// Screen-reader labels for a member's profile icons: brand names, the same
+// in every language.
+const LINKEDIN_LABEL = 'LinkedIn'
+const GITHUB_LABEL = 'GitHub'
+
 interface GovernanceSectionProps {
   members: WPTeamMember[]
   title?: string
@@ -141,7 +146,7 @@ export default function GovernanceSection({
                       rel="noopener noreferrer"
                       className="text-gray-400 transition-colors hover:text-cdcf-navy"
                     >
-                      <span className="sr-only">LinkedIn</span>
+                      <span className="sr-only">{LINKEDIN_LABEL}</span>
                       <svg
                         aria-hidden="true"
                         className="h-5 w-5"
@@ -159,7 +164,7 @@ export default function GovernanceSection({
                       rel="noopener noreferrer"
                       className="text-gray-400 transition-colors hover:text-cdcf-navy"
                     >
-                      <span className="sr-only">GitHub</span>
+                      <span className="sr-only">{GITHUB_LABEL}</span>
                       <svg
                         aria-hidden="true"
                         className="h-5 w-5"
