@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "lint:biome": "bash scripts/biome-changed.sh",
     "lint:api": "redocly lint --config .redocly.yaml",
     "lint:md": "markdownlint-cli2 \"**/*.md\" \"#node_modules\" \"#wordpress/**/vendor\" \"#.next\" \"#coverage\" \"#.claude\" \"#scripts/tests/bats\"",
     "lint:md:fix": "markdownlint-cli2 \"**/*.md\" \"#node_modules\" \"#wordpress/**/vendor\" \"#.next\" \"#coverage\" \"#.claude\" \"#scripts/tests/bats\" --fix",
@@ -39,6 +40,7 @@
     "striptags": "^3.2.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.5.14",
     "@redocly/cli": "^2.83.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
