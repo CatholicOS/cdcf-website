@@ -8,5 +8,16 @@
         "noReactSpecificProps": "off"
       }
     }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!scripts/tests/bats"
+    ]
   }
 }

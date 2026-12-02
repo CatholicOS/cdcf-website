@@ -133,6 +133,28 @@ final class ReviewMemberEmailsTest extends TestCase
         $this->assertStringContainsString($this->base() . '/it/review/40#entry-5', $this->mails[0]['body']);
     }
 
+    public function test_answer_link_points_at_the_answer(): void
+    {
+        $this->event = ['id' => 3, 'project_id' => 40, 'type' => 'submitter_answered', 'actor_user_id' => null, 'entry_id' => 22, 'data' => [], 'created_at' => 'x'];
+
+        $this->assertSame('sent', cdcf_review_deliver_member_email(7, 3));
+        $this->assertStringContainsString($this->base() . '/it/review/40#entry-22', $this->mails[0]['body']);
+    }
+
+    public function test_decision_link_points_at_the_decision(): void
+    {
+        $this->assertSame('sent', cdcf_review_deliver_member_email(7, 3));
+        $this->assertStringContainsString($this->base() . '/it/review/40#decision', $this->mails[0]['body']);
+    }
+
+    public function test_new_submission_link_opens_the_workspace(): void
+    {
+        $this->event = ['id' => 3, 'project_id' => 40, 'type' => 'submission_received', 'actor_user_id' => null, 'entry_id' => null, 'data' => [], 'created_at' => 'x'];
+
+        $this->assertSame('sent', cdcf_review_deliver_member_email(7, 3));
+        $this->assertMatchesRegularExpression('#/it/review/40\s#', $this->mails[0]['body']);
+    }
+
     public function test_send_time_checks_skip_without_failing(): void
     {
         $this->assertSame('skipped', cdcf_review_deliver_member_email(7, 999), 'event gone');
