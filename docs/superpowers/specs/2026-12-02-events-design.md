@@ -172,10 +172,11 @@ of field, and each is read from a different post:
   `event_city`, `event_highlights`) are read from the page-language post.
   - **How they're translated:** the existing AI queue translates them, since
     it picks fields by ACF type (`CDCF_TRANSLATABLE_ACF_TYPES`).
-  - **Missing translation:** when a language has no translation, the page
-    falls back to the English post. The page then renders the English text
-    in that locale's chrome, as other content types do; confirm the existing
-    behavior and match it.
+  - **Missing translation:** an event with no translation in a language
+    returns 404 at that language's URL and is absent from that language's
+    listing, as projects and academic collaborations do: `getEvent` asks for
+    the `translation(language:)` of the slug and gets `null`, and the
+    listings query by language. There is no fallback to the English post.
 - **Shared fields** are read **only from the English post**, whatever
   language the page is in. They are:
   - the start, end, time zone and attendance mode;
