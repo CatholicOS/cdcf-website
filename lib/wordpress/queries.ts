@@ -842,9 +842,18 @@ const EVENT_SERIES_FIELDS = `
 `
 
 export const GET_EVENTS = `
-  query GetEvents($language: LanguageCodeFilterEnum, $lang: LanguageCodeEnum!) {
-    # WPGraphQL caps a page at 100 nodes by default (graphql_connection_max_query_amount).
-    events(where: { language: $language }, first: 100) {
+  query GetEvents(
+    $language: LanguageCodeFilterEnum
+    $lang: LanguageCodeEnum!
+    $after: String
+  ) {
+    # WPGraphQL caps a page at 100 nodes by default (graphql_connection_max_query_amount);
+    # getEvents() follows pageInfo for the rest.
+    events(where: { language: $language }, first: 100, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         ${EVENT_FIELDS}
       }
@@ -889,9 +898,14 @@ export const GET_EVENT_SERIES_BY_ID = `
 `
 
 export const GET_EVENTS_FOR_SITEMAP = `
-  query GetEventsForSitemap($language: LanguageCodeFilterEnum) {
-    # WPGraphQL caps a page at 100 nodes by default (graphql_connection_max_query_amount).
-    events(where: { language: $language }, first: 100) {
+  query GetEventsForSitemap($language: LanguageCodeFilterEnum, $after: String) {
+    # WPGraphQL caps a page at 100 nodes by default (graphql_connection_max_query_amount);
+    # the getter follows pageInfo for the rest.
+    events(where: { language: $language }, first: 100, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         slug
         dateGmt
@@ -906,9 +920,14 @@ export const GET_EVENTS_FOR_SITEMAP = `
 `
 
 export const GET_EVENT_SERIES_FOR_SITEMAP = `
-  query GetEventSeriesForSitemap($language: LanguageCodeFilterEnum) {
-    # WPGraphQL caps a page at 100 nodes by default (graphql_connection_max_query_amount).
-    eventSeriesItems(where: { language: $language }, first: 100) {
+  query GetEventSeriesForSitemap($language: LanguageCodeFilterEnum, $after: String) {
+    # WPGraphQL caps a page at 100 nodes by default (graphql_connection_max_query_amount);
+    # the getter follows pageInfo for the rest.
+    eventSeriesItems(where: { language: $language }, first: 100, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         slug
         dateGmt

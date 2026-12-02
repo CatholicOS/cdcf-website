@@ -797,17 +797,52 @@ export async function getLocalizedPagePathsOrNull(
 
 // ─── Events ──────────────────────────────────────────────────────────
 
+interface Connection<N> {
+  nodes: N[]
+  pageInfo?: { hasNextPage: boolean; endCursor: string | null } | null
+}
+
+/** Upper bound on pages fetched, so a cursor that never ends can't loop. */
+const MAX_PAGES = 20
+
+/**
+ * Fetch every node of a cursor-paginated connection (100 per page, the
+ * WPGraphQL maximum), following `pageInfo` until there is no next page, no
+ * cursor, or MAX_PAGES pages have been read. `pick` returns the connection
+ * from a page's data; the query must take an `$after` variable.
+ */
+async function wpQueryAllNodes<T, N>(
+  query: string,
+  variables: Record<string, unknown>,
+  pick: (data: T) => Connection<N>,
+  options?: FetchOptions
+): Promise<N[]> {
+  const nodes: N[] = []
+  let after: string | null = null
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const vars = { ...variables, after }
+    const data: T = options
+      ? await wpQuery<T>(query, vars, options)
+      : await wpQuery<T>(query, vars)
+    const connection = pick(data)
+    nodes.push(...connection.nodes)
+    const next = connection.pageInfo
+    if (!next?.hasNextPage || !next.endCursor) break
+    after = next.endCursor
+  }
+  return nodes
+}
+
 /** Every event in the page language, as views; unusable events dropped. */
 export async function getEvents(locale: string): Promise<EventView[]> {
   try {
     const lang = langCode(locale)
-    const data = await wpQuery<{ events: { nodes: WPEventNode[] } }>(
+    const nodes = await wpQueryAllNodes(
       GET_EVENTS,
-      { language: lang, lang }
+      { language: lang, lang },
+      (data: { events: Connection<WPEventNode> }) => data.events
     )
-    return data.events.nodes
-      .map(toEventView)
-      .filter((e): e is EventView => e !== null)
+    return nodes.map(toEventView).filter((e): e is EventView => e !== null)
   } catch (error) {
     console.error('Failed to fetch events:', error)
     return []
@@ -918,12 +953,13 @@ export async function getEventsForSitemap(
   options?: FetchOptions
 ): Promise<WPSitemapProject[]> {
   try {
-    const data = await wpQuery<{ events: { nodes: RawSitemapProject[] } }>(
+    const nodes = await wpQueryAllNodes(
       GET_EVENTS_FOR_SITEMAP,
       { language: langCode(locale) },
+      (data: { events: Connection<RawSitemapProject> }) => data.events,
       options
     )
-    return toSitemapEntries(data.events.nodes)
+    return toSitemapEntries(nodes)
   } catch (error) {
     console.error('Failed to fetch events for sitemap:', error)
     return []
@@ -935,10 +971,14 @@ export async function getEventSeriesForSitemap(
   options?: FetchOptions
 ): Promise<WPSitemapProject[]> {
   try {
-    const data = await wpQuery<{
-      eventSeriesItems: { nodes: RawSitemapProject[] }
-    }>(GET_EVENT_SERIES_FOR_SITEMAP, { language: langCode(locale) }, options)
-    return toSitemapEntries(data.eventSeriesItems.nodes)
+    const nodes = await wpQueryAllNodes(
+      GET_EVENT_SERIES_FOR_SITEMAP,
+      { language: langCode(locale) },
+      (data: { eventSeriesItems: Connection<RawSitemapProject> }) =>
+        data.eventSeriesItems,
+      options
+    )
+    return toSitemapEntries(nodes)
   } catch (error) {
     console.error('Failed to fetch event series for sitemap:', error)
     return []
