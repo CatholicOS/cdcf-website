@@ -52,6 +52,12 @@ a non-English event are ignored; a notice on those edit screens says so
 6. Check the translated titles. AI translation sometimes translates proper
    nouns, so reset any name that should stay as it is.
 
+Events written through the REST API (scripts, `cdcf_api.py`) get the same
+checks as the editor: dates in `meta` or `acf` must be `YYYY-MM-DD HH:MM:SS`,
+the end cannot be before the start, and a write that sets the attendance or
+country cannot leave an event that is not online without a country. A
+refused write returns HTTP 400.
+
 ### Cover image
 
 Use an image at least **1920 px wide** (Google's minimum is 720 px, but wide

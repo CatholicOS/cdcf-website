@@ -465,9 +465,68 @@ function cdcf_event_rest_value(WP_REST_Request $request, int $post_id, string $n
 }
 
 /**
- * Refuse a REST write that leaves an event ending before it starts
+ * Whether a REST write sets event field `$name` in its `meta` or `acf`.
+ */
+function cdcf_event_rest_sets(WP_REST_Request $request, string $name): bool
+{
+    foreach (['meta', 'acf'] as $param) {
+        $values = $request->get_param($param);
+        if (is_array($values) && array_key_exists($name, $values)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Whether `$value` is a wall time as ACF stores it (`Y-m-d H:i:s`).
+ */
+function cdcf_event_is_wall_time(string $value): bool
+{
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new DateTimeZone('UTC'));
+    return $parsed !== false && $parsed->format('Y-m-d H:i:s') === $value;
+}
+
+/**
+ * The error message when a REST write sets a start or end that is not a wall
+ * time, else null. An empty end is allowed (the event has no set end).
+ */
+function cdcf_event_rest_time_error(WP_REST_Request $request): ?string
+{
+    foreach (['event_start', 'event_end'] as $name) {
+        if (!cdcf_event_rest_sets($request, $name)) {
+            continue;
+        }
+        $value = cdcf_event_rest_value($request, 0, $name);
+        if (($value !== '' || $name === 'event_start') && !cdcf_event_is_wall_time($value)) {
+            return __('Dates must be given as YYYY-MM-DD HH:MM:SS.', 'cdcf-headless');
+        }
+    }
+    return null;
+}
+
+/**
+ * The error message when a REST write that sets the attendance or country
+ * leaves an event that is not online without a country, else null. Writes
+ * that set neither are not checked, so unrelated updates still go through.
+ */
+function cdcf_event_rest_country_error(WP_REST_Request $request, int $post_id): ?string
+{
+    if (!cdcf_event_rest_sets($request, 'event_attendance') && !cdcf_event_rest_sets($request, 'event_country')) {
+        return null;
+    }
+    if (cdcf_event_rest_value($request, $post_id, 'event_attendance') === 'online'
+        || cdcf_event_rest_value($request, $post_id, 'event_country') !== '') {
+        return null;
+    }
+    return __('Choose a country, or set the attendance to Online.', 'cdcf-headless');
+}
+
+/**
+ * Refuse a REST write that leaves an event with a malformed date, ending
+ * before it starts, or away from home without a country
  * (hooked on rest_pre_insert_event). REST writes go through the meta bridge,
- * not ACF's form validation, so the ACF check above does not see them.
+ * not ACF's form validation, so the ACF checks above do not see them.
  *
  * @param stdClass|WP_Error $prepared_post
  * @return stdClass|WP_Error
@@ -478,14 +537,21 @@ function cdcf_event_rest_pre_insert($prepared_post, WP_REST_Request $request)
         return $prepared_post;
     }
     $post_id = (int) ($request->get_param('id') ?? 0);
-    $error   = cdcf_event_end_error(
-        cdcf_event_rest_value($request, $post_id, 'event_start'),
-        cdcf_event_rest_value($request, $post_id, 'event_end')
-    );
-    if ($error === null) {
-        return $prepared_post;
+    $checks  = [
+        'cdcf_event_bad_date'         => fn () => cdcf_event_rest_time_error($request),
+        'cdcf_event_end_before_start' => fn () => cdcf_event_end_error(
+            cdcf_event_rest_value($request, $post_id, 'event_start'),
+            cdcf_event_rest_value($request, $post_id, 'event_end')
+        ),
+        'cdcf_event_country_required' => fn () => cdcf_event_rest_country_error($request, $post_id),
+    ];
+    foreach ($checks as $code => $check) {
+        $error = $check();
+        if ($error !== null) {
+            return new WP_Error($code, $error, ['status' => 400]);
+        }
     }
-    return new WP_Error('cdcf_event_end_before_start', $error, ['status' => 400]);
+    return $prepared_post;
 }
 
 /**

@@ -13,7 +13,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class EventsValidationTest extends TestCase
 {
+    private stdClass $post;
+
     private const END_FIELD     = ['key' => 'field_event_event_end', 'name' => 'event_end', '_name' => 'event_end'];
+    private const START         = '2026-11-07 09:00:00';
     private const COUNTRY_FIELD = ['key' => 'field_event_event_country', 'name' => 'event_country', '_name' => 'event_country'];
 
     protected function setUp(): void
@@ -24,7 +27,8 @@ final class EventsValidationTest extends TestCase
         Functions\when('wp_unslash')->returnArg(1);
         Functions\when('sanitize_text_field')->returnArg(1);
         Functions\when('is_wp_error')->alias(fn ($v) => $v instanceof WP_Error);
-        $_POST = [];
+        $_POST      = [];
+        $this->post = (object) ['post_type' => 'event'];
     }
 
     protected function tearDown(): void
@@ -129,5 +133,74 @@ final class EventsValidationTest extends TestCase
     {
         $error = new WP_Error('earlier', 'Earlier');
         $this->assertSame($error, cdcf_event_rest_pre_insert($error, new WP_REST_Request()));
+    }
+
+    /**
+     * Run the REST hook on a write setting these meta values on event `$id`
+     * (0: a new event); the prepared post comes back when the write is let through.
+     *
+     * @return stdClass|WP_Error
+     */
+    private function write(array $meta, int $id = 0)
+    {
+        $request = new WP_REST_Request();
+        if ($id > 0) {
+            $request->set_param('id', $id);
+        }
+        $request->set_param('meta', $meta);
+        return cdcf_event_rest_pre_insert($this->post, $request);
+    }
+
+    private function assertRefused(string $code, array $meta, int $id = 0): void
+    {
+        $result = $this->write($meta, $id);
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame($code, $result->get_error_code());
+        $this->assertSame(400, $result->get_error_data()['status']);
+    }
+
+    private function assertAccepted(array $meta, int $id = 0): void
+    {
+        $this->assertSame($this->post, $this->write($meta, $id));
+    }
+
+    public function test_rest_rejects_a_start_or_end_that_is_not_a_wall_time(): void
+    {
+        $bad = ['not a date', '2026-11-07', '2026-02-30 09:00:00', '2026-11-07T09:00:00', ''];
+        foreach ($bad as $start) {
+            $this->assertRefused('cdcf_event_bad_date', ['event_start' => $start]);
+        }
+        $this->assertRefused('cdcf_event_bad_date', ['event_start' => self::START, 'event_end' => 'tomorrow']);
+    }
+
+    public function test_rest_accepts_an_empty_end(): void
+    {
+        $this->assertAccepted(['event_start' => self::START, 'event_end' => '']);
+    }
+
+    public function test_rest_requires_a_country_unless_online(): void
+    {
+        $this->assertRefused('cdcf_event_country_required', ['event_attendance' => 'in_person']);
+        $this->assertRefused('cdcf_event_country_required', ['event_attendance' => 'hybrid', 'event_country' => '']);
+        $this->assertAccepted(['event_attendance' => 'online']);
+        $this->assertAccepted(['event_attendance' => 'in_person', 'event_country' => 'IT']);
+    }
+
+    public function test_rest_country_check_reads_the_stored_value_the_request_omits(): void
+    {
+        Functions\when('get_post_meta')->alias(fn ($id, $key) => $key === 'event_country' ? 'IT' : '');
+        $this->assertAccepted(['event_attendance' => 'hybrid'], 42);
+
+        Functions\when('get_post_meta')->alias(fn ($id, $key) => $key === 'event_attendance' ? 'in_person' : '');
+        $this->assertRefused('cdcf_event_country_required', ['event_country' => ''], 42);
+    }
+
+    public function test_rest_country_check_skips_writes_that_set_neither_field(): void
+    {
+        Functions\when('get_post_meta')->justReturn('');
+        $request = new WP_REST_Request();
+        $request->set_param('id', 42);
+        $request->set_param('title', 'Only a title');
+        $this->assertSame($this->post, cdcf_event_rest_pre_insert($this->post, $request));
     }
 }
