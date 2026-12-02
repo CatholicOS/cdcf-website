@@ -34,7 +34,8 @@
     "govTrustedData": "Trusted Data Infrastructure",
     "govStandards": "Standards",
     "govStandardsOverview": "Standards Overview",
-    "govStandardsCommittees": "Standards Committees"
+    "govStandardsCommittees": "Standards Committees",
+    "events": "Events"
   },
   "footer": {
     "about": {
@@ -609,5 +610,25 @@
     "manageSubmit": "Email me a link",
     "manageSent": "If this address has a monthly gift with us, we have emailed it a link. It may take a few minutes to arrive.",
     "manageFailed": "We could not send the link right now. Please try again later."
+  },
+  "events": {
+    "upcomingHeading": "Upcoming events",
+    "pastHeading": "Past events",
+    "noUpcoming": "No upcoming events right now.",
+    "seeAll": "See all events",
+    "register": "Register",
+    "registerOn": "Register on {platform}",
+    "readWhatHappened": "Read what happened",
+    "eventDetails": "Event details",
+    "online": "Online",
+    "alsoOnline": "Also online",
+    "convenedWith": "Convened by the Catholic Digital Commons Foundation with",
+    "partOfSeries": "Part of {series}",
+    "pressCoverage": "Press coverage",
+    "statusCancelled": "Cancelled",
+    "statusPostponed": "Postponed",
+    "statusRescheduled": "Rescheduled — originally {date}",
+    "showMorePast": "Show more past events",
+    "seriesEvents": "Events in this series"
   }
 }

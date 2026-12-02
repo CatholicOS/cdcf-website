@@ -34,7 +34,8 @@
     "govTrustedData": "Infraestrutura de dados confiável",
     "govStandards": "Padrões",
     "govStandardsOverview": "Visão geral dos padrões",
-    "govStandardsCommittees": "Comitês de padrões"
+    "govStandardsCommittees": "Comitês de padrões",
+    "events": "Eventos"
   },
   "footer": {
     "about": {
@@ -609,5 +610,25 @@
     "manageSubmit": "Enviar-me uma ligação",
     "manageSent": "Se este endereço tiver uma doação mensal connosco, enviámos-lhe uma ligação. Pode demorar alguns minutos a chegar.",
     "manageFailed": "Não foi possível enviar a ligação. Tente novamente mais tarde."
+  },
+  "events": {
+    "upcomingHeading": "Próximos eventos",
+    "pastHeading": "Eventos passados",
+    "noUpcoming": "Não há eventos próximos neste momento.",
+    "seeAll": "Ver todos os eventos",
+    "register": "Inscreva-se",
+    "registerOn": "Inscreva-se na {platform}",
+    "readWhatHappened": "Leia o que aconteceu",
+    "eventDetails": "Detalhes do evento",
+    "online": "Online",
+    "alsoOnline": "Também online",
+    "convenedWith": "Convocado pela Catholic Digital Commons Foundation com",
+    "partOfSeries": "Parte de {series}",
+    "pressCoverage": "Cobertura da imprensa",
+    "statusCancelled": "Cancelado",
+    "statusPostponed": "Adiado",
+    "statusRescheduled": "Reagendado — originalmente {date}",
+    "showMorePast": "Mostrar mais eventos passados",
+    "seriesEvents": "Eventos desta série"
   }
 }
