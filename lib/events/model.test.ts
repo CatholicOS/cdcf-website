@@ -128,6 +128,34 @@ describe('toEventView', () => {
     expect(v.end.toISOString()).toBe('2026-11-07T16:00:00.000Z')
   })
 
+  it('clamps an end before the start to the start, warning once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const v = view(
+      node({
+        english: {
+          start: '2026-11-07T17:00:00+00:00',
+          end: '2026-11-07T09:00:00+00:00',
+        },
+      })
+    )
+    expect(v.start.toISOString()).toBe('2026-11-07T16:00:00.000Z')
+    expect(v.end.getTime()).toBe(v.start.getTime())
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not warn when the end equals the start', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    view(
+      node({
+        english: {
+          start: '2026-11-07T09:00:00+00:00',
+          end: '2026-11-07T09:00:00+00:00',
+        },
+      })
+    )
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('drops an event whose time cannot be computed', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(toEventView(node({ english: { tz: 'Bad/Zone' } }))).toBeNull()

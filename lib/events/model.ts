@@ -2,7 +2,9 @@ import type {
   WPEventNode,
   WPEventOrganizerNode,
   WPEventSeriesNode,
+  WPEventShared,
   WPImage,
+  WPPressArticle,
 } from '../wordpress/types'
 import { isUpcoming, wallTimeToInstant } from './time'
 
@@ -108,6 +110,108 @@ function toOrganizers(
   return out
 }
 
+type EventLocalFields = NonNullable<WPEventNode['eventFields']>
+
+/**
+ * The start and end instants. Throws when the start is missing or a time
+ * cannot be computed. An end before the start (an editing mistake WordPress
+ * also rejects) is replaced by the start, so the event never shows a
+ * reversed range or counts as past too early.
+ */
+function eventTiming(
+  node: WPEventNode,
+  shared: WPEventShared | null,
+  timeZone: string
+): { start: Date; end: Date } {
+  if (!shared?.eventStart) throw new RangeError('Missing event start')
+  const start = wallTimeToInstant(shared.eventStart, timeZone)
+  const end = shared.eventEnd
+    ? wallTimeToInstant(shared.eventEnd, timeZone)
+    : start
+  if (end.getTime() < start.getTime()) {
+    console.warn('Event ends before it starts; using the start as the end', {
+      id: node.databaseId,
+      slug: node.slug,
+    })
+    return { start, end: start }
+  }
+  return { start, end }
+}
+
+/** The earlier start of a rescheduled event; a bad value only loses the badge text. */
+function previousStartOf(
+  shared: WPEventShared | null,
+  timeZone: string
+): Date | null {
+  if (!shared?.eventPreviousStart) return null
+  try {
+    return wallTimeToInstant(shared.eventPreviousStart, timeZone)
+  } catch {
+    return null
+  }
+}
+
+function toPress(nodes: WPPressArticle[] | undefined): EventPressItem[] {
+  return (nodes ?? []).map((p) => {
+    const f = p.pressArticleFields
+    return {
+      id: p.databaseId,
+      headline: p.title,
+      outlet: f?.pressOutlet ?? '',
+      url: f?.pressUrl ?? '',
+      language: f?.pressLanguage?.[0] ?? '',
+      date: (f?.pressDate ?? '').slice(0, 10),
+    }
+  })
+}
+
+/** Location: names (venue, city) are translated, the rest shared. */
+function toLocation(
+  local: EventLocalFields | null,
+  shared: WPEventShared | null
+): Pick<
+  EventView,
+  'venueName' | 'streetAddress' | 'postalCode' | 'city' | 'region' | 'country'
+> {
+  return {
+    venueName: local?.eventVenueName || null,
+    streetAddress: shared?.eventStreetAddress || null,
+    postalCode: shared?.eventPostalCode || null,
+    city: local?.eventCity || null,
+    region: shared?.eventRegion || null,
+    country: shared?.eventCountry?.[0] || null,
+  }
+}
+
+/** The shared, language-independent details other than time and place. */
+function toSharedDetails(
+  shared: WPEventShared | null
+): Pick<
+  EventView,
+  | 'attendance'
+  | 'status'
+  | 'registrationUrl'
+  | 'price'
+  | 'currency'
+  | 'hasWriteup'
+  | 'series'
+  | 'organizers'
+  | 'press'
+> {
+  const series = shared?.eventSeries?.nodes?.[0]?.translation ?? null
+  return {
+    attendance: oneOf(shared?.eventAttendance?.[0], ATTENDANCE, 'in_person'),
+    status: oneOf(shared?.eventStatus?.[0], STATUSES, 'scheduled'),
+    registrationUrl: shared?.eventRegistrationUrl || null,
+    price: shared?.eventPrice ?? 0,
+    currency: shared?.eventPriceCurrency?.[0] || 'USD',
+    hasWriteup: shared?.eventHasWriteup === true,
+    series: series ? { slug: series.slug, title: series.title } : null,
+    organizers: toOrganizers(shared?.eventOrganizers?.nodes),
+    press: toPress(shared?.eventPress?.nodes),
+  }
+}
+
 /**
  * Build the view of one event. Translated text comes from the page-language
  * post; shared fields from its English sibling (or, without one, from the
@@ -119,27 +223,13 @@ export function toEventView(node: WPEventNode): EventView | null {
   const shared = node.english?.eventFields ?? local
   const timeZone = shared?.eventTimezone?.[0] ?? ''
 
-  let start: Date
-  let end: Date
+  let timing: { start: Date; end: Date }
   try {
-    if (!shared?.eventStart) throw new RangeError('Missing event start')
-    start = wallTimeToInstant(shared.eventStart, timeZone)
-    end = shared.eventEnd ? wallTimeToInstant(shared.eventEnd, timeZone) : start
+    timing = eventTiming(node, shared, timeZone)
   } catch (error) {
-    console.error(`Dropping event ${node.databaseId} (${node.slug}):`, error)
+    console.error('Dropping event', node.databaseId, node.slug, error)
     return null
   }
-
-  let previousStart: Date | null = null
-  if (shared?.eventPreviousStart) {
-    try {
-      previousStart = wallTimeToInstant(shared.eventPreviousStart, timeZone)
-    } catch {
-      // A bad previous start only loses the "was …" badge text.
-    }
-  }
-
-  const series = shared?.eventSeries?.nodes?.[0]?.translation ?? null
 
   return {
     id: node.databaseId,
@@ -148,36 +238,12 @@ export function toEventView(node: WPEventNode): EventView | null {
     excerpt: node.excerpt ?? '',
     contentHtml: node.content ?? '',
     image: node.featuredImage?.node ?? null,
-    start,
-    end,
+    ...timing,
     timeZone,
-    previousStart,
-    attendance: oneOf(shared?.eventAttendance?.[0], ATTENDANCE, 'in_person'),
-    status: oneOf(shared?.eventStatus?.[0], STATUSES, 'scheduled'),
-    venueName: local?.eventVenueName || null,
-    streetAddress: shared?.eventStreetAddress || null,
-    postalCode: shared?.eventPostalCode || null,
-    city: local?.eventCity || null,
-    region: shared?.eventRegion || null,
-    country: shared?.eventCountry?.[0] || null,
-    registrationUrl: shared?.eventRegistrationUrl || null,
-    price: shared?.eventPrice ?? 0,
-    currency: shared?.eventPriceCurrency?.[0] || 'USD',
-    hasWriteup: shared?.eventHasWriteup === true,
+    previousStart: previousStartOf(shared, timeZone),
+    ...toLocation(local, shared),
     highlights: local?.eventHighlights || null,
-    series: series ? { slug: series.slug, title: series.title } : null,
-    organizers: toOrganizers(shared?.eventOrganizers?.nodes),
-    press: (shared?.eventPress?.nodes ?? []).map((p) => {
-      const f = p.pressArticleFields
-      return {
-        id: p.databaseId,
-        headline: p.title,
-        outlet: f?.pressOutlet ?? '',
-        url: f?.pressUrl ?? '',
-        language: f?.pressLanguage?.[0] ?? '',
-        date: (f?.pressDate ?? '').slice(0, 10),
-      }
-    }),
+    ...toSharedDetails(shared),
   }
 }
 
