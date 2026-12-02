@@ -2101,15 +2101,6 @@ add_action('acf/init', function () {
                 'show_in_rest' => true,
             ],
             [
-                'key'   => 'field_donate_above_cap_body',
-                'label' => 'Above-Cap Body',
-                'name'  => 'donate_above_cap_body',
-                'type'  => 'wysiwyg',
-                'instructions' => 'Shown instead of the checkout button when a donor enters more than $200. Include how to reach the administrative offices.',
-                'show_in_graphql' => true,
-                'show_in_rest' => true,
-            ],
-            [
                 'key'   => 'field_donate_thank_you_body',
                 'label' => 'Thank You Body',
                 'name'  => 'donate_thank_you_body',
