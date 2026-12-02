@@ -9,7 +9,8 @@ import StatusBadge from './StatusBadge'
 /**
  * One event in a list: cover, status, title linked to the event page,
  * date in the event's time zone, and where. An upcoming card offers
- * registration; a past one links to the write-up or the event details.
+ * registration; a past one shows its highlights line, if any, and links to
+ * the write-up or the event details.
  */
 export default async function EventCard({
   event,
@@ -62,6 +63,11 @@ export default async function EventCard({
           {formatEventWhen(event, locale)}
         </p>
         {where && <p className="text-sm text-gray-600">{where}</p>}
+        {!upcoming && event.highlights && (
+          <p data-highlights="" className="text-sm font-medium text-cdcf-navy">
+            {event.highlights}
+          </p>
+        )}
         <div className="mt-auto pt-4">
           {upcoming ? (
             register

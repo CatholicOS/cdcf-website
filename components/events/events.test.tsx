@@ -180,6 +180,34 @@ describe('EventCard', () => {
     expect(linkTexts(without)).not.toContain('Read what happened')
   })
 
+  it('shows the highlights line on a past card only', async () => {
+    const highlights = '60+ participants · 15+ projects'
+    const past = mount(
+      await EventCard({
+        event: event(-5, { highlights }),
+        locale: 'en',
+        now: NOW,
+      })
+    )
+    expect(past.textContent).toContain(highlights)
+    unmount()
+
+    const upcoming = mount(
+      await EventCard({
+        event: event(4, { highlights }),
+        locale: 'en',
+        now: NOW,
+      })
+    )
+    expect(upcoming.textContent).not.toContain(highlights)
+    unmount()
+
+    const none = mount(
+      await EventCard({ event: event(-5), locale: 'en', now: NOW })
+    )
+    expect(none.querySelector('[data-highlights]')).toBeNull()
+  })
+
   it('links an upcoming card to its page and offers registration', async () => {
     const c = mount(
       await EventCard({ event: event(4), locale: 'en', now: NOW })
