@@ -51,6 +51,7 @@ export default function CallToAction({ cta }: CallToActionProps) {
                   ? 'text-gray-200'
                   : 'text-gray-600'
               )}
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
               dangerouslySetInnerHTML={{ __html: cta.ctaDescription }}
             />
           )}

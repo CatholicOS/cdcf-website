@@ -33,9 +33,9 @@ export default function AcademicCollaborationsSection({
         )}
 
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {collaborations.map((collab, i) => (
+          {collaborations.map((collab) => (
             <Link
-              key={i}
+              key={collab.slug}
               href={`/academic-collaborations/${collab.slug}`}
               className="cdcf-card group flex flex-col items-center text-center"
             >
@@ -66,6 +66,7 @@ export default function AcademicCollaborationsSection({
               {collab.collaborationFields.collabLocation && (
                 <span className="mt-1 flex items-center gap-1 text-xs text-gray-500">
                   <svg
+                    aria-hidden="true"
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 20 20"
                     fill="currentColor"

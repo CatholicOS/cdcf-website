@@ -108,6 +108,7 @@ export default function FishBackground({
     >
       {fish.map((f, i) => (
         <svg
+          // biome-ignore lint/suspicious/noArrayIndexKey: a decorative list generated once per mount and never reordered; the fish have no identity of their own.
           key={i}
           viewBox="0 0 100 50"
           width={f.size}
@@ -121,6 +122,7 @@ export default function FishBackground({
             color: '#B8860B',
             fill: 'currentColor',
           }}
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: fixed SVG path markup defined in this file, not external input.
           dangerouslySetInnerHTML={{ __html: fishPaths[f.pathIndex] }}
         />
       ))}

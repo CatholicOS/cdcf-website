@@ -32,7 +32,7 @@ export default function DisqusComments({ slug, title }: DisqusCommentsProps) {
 
     const script = document.createElement('script')
     script.src = `https://${SHORTNAME}.disqus.com/embed.js`
-    script.setAttribute('data-timestamp', String(+new Date()))
+    script.setAttribute('data-timestamp', String(Date.now()))
     script.async = true
     containerRef.current?.appendChild(script)
 

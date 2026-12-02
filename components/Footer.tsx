@@ -16,7 +16,7 @@ export default function Footer() {
   return (
     <footer className="bg-cdcf-navy text-white">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {/* Brand column */}
           <div className="lg:col-span-2">
             <Link href="/" className="flex items-center gap-3">
@@ -36,9 +36,10 @@ export default function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-gray-400 transition-colors hover:text-cdcf-gold"
-                aria-label="GitHub"
               >
+                <span className="sr-only">GitHub</span>
                 <svg
+                  aria-hidden="true"
                   className="h-5 w-5"
                   fill="currentColor"
                   viewBox="0 0 24 24"
@@ -51,9 +52,10 @@ export default function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-gray-400 transition-colors hover:text-cdcf-gold"
-                aria-label="Discord"
               >
+                <span className="sr-only">Discord</span>
                 <svg
+                  aria-hidden="true"
                   className="h-5 w-5"
                   fill="currentColor"
                   viewBox="0 0 24 24"
@@ -66,9 +68,10 @@ export default function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-gray-400 transition-colors hover:text-cdcf-gold"
-                aria-label="LinkedIn"
               >
+                <span className="sr-only">LinkedIn</span>
                 <svg
+                  aria-hidden="true"
                   className="h-5 w-5"
                   fill="currentColor"
                   viewBox="0 0 24 24"
@@ -81,9 +84,10 @@ export default function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-gray-400 transition-colors hover:text-cdcf-gold"
-                aria-label="Slack"
               >
+                <span className="sr-only">Slack</span>
                 <svg
+                  aria-hidden="true"
                   className="h-5 w-5"
                   fill="currentColor"
                   viewBox="0 0 24 24"
@@ -96,9 +100,10 @@ export default function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-gray-400 transition-colors hover:text-cdcf-gold"
-                aria-label="Vinly"
               >
+                <span className="sr-only">Vinly</span>
                 <svg
+                  aria-hidden="true"
                   className="h-5 w-5"
                   fill="currentColor"
                   viewBox="0 0 24 24"
@@ -178,57 +183,14 @@ export default function Footer() {
                   {t('resources.blog')}
                 </Link>
               </li>
-              <li>
-                <a
-                  href="#"
-                  className="text-sm text-gray-300 transition-colors hover:text-white"
-                >
-                  {t('resources.events')}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#"
-                  className="text-sm text-gray-300 transition-colors hover:text-white"
-                >
-                  {t('resources.newsletter')}
-                </a>
-              </li>
+              {/* Events and Newsletter (resources.events / .newsletter)
+                  return here once those pages exist. */}
             </ul>
           </div>
 
-          {/* Legal column */}
-          <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-cdcf-gold">
-              {t('legal.title')}
-            </h3>
-            <ul className="mt-4 space-y-3">
-              <li>
-                <a
-                  href="#"
-                  className="text-sm text-gray-300 transition-colors hover:text-white"
-                >
-                  {t('legal.privacy')}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#"
-                  className="text-sm text-gray-300 transition-colors hover:text-white"
-                >
-                  {t('legal.terms')}
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#"
-                  className="text-sm text-gray-300 transition-colors hover:text-white"
-                >
-                  {t('legal.licenses')}
-                </a>
-              </li>
-            </ul>
-          </div>
+          {/* Legal column (privacy policy, terms, licenses: legal.*
+              messages) returns once those pages exist; with it the grid
+              goes back to lg:grid-cols-5. */}
         </div>
 
         {/* Bottom bar */}

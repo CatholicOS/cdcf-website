@@ -39,8 +39,8 @@ export default async function StatsBar({ stats }: StatsBarProps) {
   return (
     <section className="bg-cdcf-navy py-16 sm:py-20">
       <div className="cdcf-section grid grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-4">
-        {items.map((item, i) => (
-          <div key={i} className="flex flex-col items-center">
+        {items.map((item) => (
+          <div key={item.label} className="flex flex-col items-center">
             <item.Icon className="mb-2 size-8 text-white" />
             <span className="text-4xl font-bold text-cdcf-gold sm:text-5xl">
               {item.value}+

@@ -91,6 +91,7 @@ export default function ProjectGrid({
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             {/* Status filter pills */}
             <button
+              type="button"
               onClick={() => setStatusFilter('all')}
               className={clsx(
                 'rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
@@ -105,6 +106,7 @@ export default function ProjectGrid({
               const style = statusStyles[s]
               return (
                 <button
+                  type="button"
                   key={s}
                   onClick={() => setStatusFilter(s)}
                   className={clsx(
@@ -203,6 +205,7 @@ export default function ProjectGrid({
                 {project.excerpt && (
                   <div
                     className="cdcf-content mt-3 flex-1 text-sm leading-relaxed text-gray-600"
+                    // biome-ignore lint/security/noDangerouslySetInnerHtml: WordPress excerpt; a public submission's description reaches it only as plain text (sanitize_textarea_field at REST registration).
                     dangerouslySetInnerHTML={{ __html: project.excerpt }}
                   />
                 )}

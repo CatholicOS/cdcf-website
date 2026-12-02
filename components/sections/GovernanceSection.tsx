@@ -128,6 +128,7 @@ export default function GovernanceSection({
                 {member.content && (
                   <div
                     className="cdcf-content mt-3 text-justify text-sm leading-relaxed text-gray-600"
+                    // biome-ignore lint/security/noDangerouslySetInnerHtml: bio HTML from WordPress, filtered by wp_kses_post, including members' own edits through /my-team-member.
                     dangerouslySetInnerHTML={{ __html: member.content }}
                   />
                 )}
@@ -139,9 +140,10 @@ export default function GovernanceSection({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-gray-400 transition-colors hover:text-cdcf-navy"
-                      aria-label="LinkedIn"
                     >
+                      <span className="sr-only">LinkedIn</span>
                       <svg
+                        aria-hidden="true"
                         className="h-5 w-5"
                         fill="currentColor"
                         viewBox="0 0 24 24"
@@ -156,9 +158,10 @@ export default function GovernanceSection({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-gray-400 transition-colors hover:text-cdcf-navy"
-                      aria-label="GitHub"
                     >
+                      <span className="sr-only">GitHub</span>
                       <svg
+                        aria-hidden="true"
                         className="h-5 w-5"
                         fill="currentColor"
                         viewBox="0 0 24 24"

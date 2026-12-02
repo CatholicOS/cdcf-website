@@ -164,10 +164,12 @@ export default function ReferLocalGroupModal({
   return (
     <>
       <button
+        type="button"
         onClick={openDialog}
         className="cdcf-btn-primary inline-flex items-center gap-2 rounded-lg px-6 py-3"
       >
         <svg
+          aria-hidden="true"
           className="h-5 w-5"
           fill="none"
           stroke="currentColor"
@@ -192,11 +194,13 @@ export default function ReferLocalGroupModal({
             {t('referTitle')}
           </h2>
           <button
+            type="button"
             onClick={closeDialog}
             className="rounded-full p-1 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
             aria-label="Close"
           >
             <svg
+              aria-hidden="true"
               viewBox="0 0 24 24"
               width="24"
               height="24"
@@ -214,6 +218,7 @@ export default function ReferLocalGroupModal({
             <div className="text-center py-8">
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
                 <svg
+                  aria-hidden="true"
                   className="h-6 w-6 text-green-600"
                   fill="none"
                   stroke="currentColor"
@@ -232,6 +237,7 @@ export default function ReferLocalGroupModal({
               </h3>
               <p className="mt-2 text-gray-600">{t('successMessage')}</p>
               <button
+                type="button"
                 onClick={closeDialog}
                 className="cdcf-btn-primary mt-6 rounded-lg px-6 py-2"
               >
@@ -243,6 +249,7 @@ export default function ReferLocalGroupModal({
               <div className="mb-6 text-center">
                 <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
                   <svg
+                    aria-hidden="true"
                     className="h-6 w-6 text-blue-600"
                     fill="none"
                     stroke="currentColor"
@@ -294,6 +301,7 @@ export default function ReferLocalGroupModal({
               </div>
 
               <button
+                type="button"
                 onClick={handleVerifyAndSubmit}
                 disabled={
                   status === 'submitting' || verificationCode.length !== 6

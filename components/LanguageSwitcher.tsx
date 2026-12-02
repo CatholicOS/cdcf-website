@@ -36,6 +36,7 @@ export default function LanguageSwitcher() {
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
         onClick={() => setOpen(!open)}
         className={clsx(
           'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-cdcf-navy hover:bg-gray-100 transition-colors',
@@ -53,6 +54,7 @@ export default function LanguageSwitcher() {
         <div className="absolute right-0 top-full mt-1 w-40 rounded-md border border-gray-200 bg-white py-1 shadow-lg z-50">
           {locales.map((loc) => (
             <button
+              type="button"
               key={loc}
               onClick={() => switchLocale(loc)}
               className={clsx(

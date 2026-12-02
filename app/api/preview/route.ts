@@ -1,6 +1,6 @@
 import { cookies, draftMode } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { NextRequest } from 'next/server'
+import type { NextRequest } from 'next/server'
 import { secretMatches } from '@/lib/secret'
 import { PREVIEW_COOKIE, serializePreviewCookie } from '@/lib/wordpress/preview'
 import { locales } from '@/src/i18n/routing'

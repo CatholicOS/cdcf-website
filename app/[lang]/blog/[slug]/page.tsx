@@ -210,6 +210,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         {post.content && (
           <div
             className="prose prose-lg max-w-none cdcf-content"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
             dangerouslySetInnerHTML={{ __html: post.content }}
           />
         )}

@@ -47,6 +47,7 @@ export default async function DonationSection({
       {fields?.donateAppealBody && (
         <div
           className="prose mx-auto mb-8"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
           dangerouslySetInnerHTML={{ __html: fields.donateAppealBody }}
         />
       )}
@@ -61,6 +62,7 @@ export default async function DonationSection({
       {fields?.donateTaxDisclaimer && (
         <div
           className="prose mx-auto mt-8 text-sm"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
           dangerouslySetInnerHTML={{ __html: fields.donateTaxDisclaimer }}
         />
       )}

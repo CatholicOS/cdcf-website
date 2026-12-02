@@ -37,7 +37,7 @@ export default function FishEasterEgg({ explanationHtml }: FishEasterEggProps) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const num = parseInt(guess, 10)
-    if (isNaN(num) || num < 1) return
+    if (Number.isNaN(num) || num < 1) return
     if (num === CORRECT_ANSWER) {
       setSolved(true)
       setHint(null)
@@ -84,6 +84,7 @@ export default function FishEasterEgg({ explanationHtml }: FishEasterEggProps) {
             {t('correct', { count: CORRECT_ANSWER })}{' '}
             {explanationHtml && (
               <button
+                type="button"
                 onClick={openDialog}
                 className="text-cdcf-gold underline underline-offset-2 hover:text-cdcf-navy"
               >
@@ -105,11 +106,13 @@ export default function FishEasterEgg({ explanationHtml }: FishEasterEggProps) {
               {t('dialogTitle')}
             </h2>
             <button
+              type="button"
               onClick={closeDialog}
               className="rounded-full p-1 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
               aria-label="Close"
             >
               <svg
+                aria-hidden="true"
                 viewBox="0 0 24 24"
                 width="24"
                 height="24"
@@ -123,6 +126,7 @@ export default function FishEasterEgg({ explanationHtml }: FishEasterEggProps) {
           </div>
           <div
             className="prose prose-lg overflow-y-auto p-6 text-gray-700"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
             dangerouslySetInnerHTML={{ __html: explanationHtml }}
           />
         </dialog>

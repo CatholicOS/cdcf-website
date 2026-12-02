@@ -34,7 +34,12 @@ export default function SubmitProjectModal({
   const [status, setStatus] = useState<Status>('idle')
   const [verificationCode, setVerificationCode] = useState('')
   const [codeError, setCodeError] = useState('')
-  const [repoUrls, setRepoUrls] = useState<string[]>([''])
+  // Each repository URL row has a stable id, so removing a row from the
+  // middle keeps every other input attached to its own element.
+  const nextRepoRowId = useRef(1)
+  const [repoRows, setRepoRows] = useState<{ id: number; url: string }[]>([
+    { id: 0, url: '' },
+  ])
   const [tags, setTags] = useState<string[]>([])
   const [tagInput, setTagInput] = useState('')
 
@@ -42,7 +47,7 @@ export default function SubmitProjectModal({
     setStatus('idle')
     setVerificationCode('')
     setCodeError('')
-    setRepoUrls([''])
+    setRepoRows([{ id: nextRepoRowId.current++, url: '' }])
     setTags([])
     setTagInput('')
     setFormKey((k) => k + 1)
@@ -56,15 +61,18 @@ export default function SubmitProjectModal({
   }, [])
 
   function addRepoUrl() {
-    setRepoUrls((prev) => [...prev, ''])
+    const id = nextRepoRowId.current++
+    setRepoRows((prev) => [...prev, { id, url: '' }])
   }
 
-  function removeRepoUrl(index: number) {
-    setRepoUrls((prev) => prev.filter((_, i) => i !== index))
+  function removeRepoUrl(id: number) {
+    setRepoRows((prev) => prev.filter((row) => row.id !== id))
   }
 
-  function updateRepoUrl(index: number, value: string) {
-    setRepoUrls((prev) => prev.map((url, i) => (i === index ? value : url)))
+  function updateRepoUrl(id: number, url: string) {
+    setRepoRows((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, url } : row))
+    )
   }
 
   async function handleSendCode(e: React.FormEvent<HTMLFormElement>) {
@@ -85,7 +93,9 @@ export default function SubmitProjectModal({
       website: data.get('website') as string,
     }
 
-    const filteredRepoUrls = repoUrls.filter((u) => u.trim() !== '')
+    const filteredRepoUrls = repoRows
+      .map((row) => row.url)
+      .filter((u) => u.trim() !== '')
 
     setFormData({ fields, repoUrls: filteredRepoUrls, tags })
 
@@ -190,10 +200,12 @@ export default function SubmitProjectModal({
   return (
     <>
       <button
+        type="button"
         onClick={openDialog}
         className="cdcf-btn-primary inline-flex items-center gap-2 rounded-lg px-6 py-3"
       >
         <svg
+          aria-hidden="true"
           className="h-5 w-5"
           fill="none"
           stroke="currentColor"
@@ -218,11 +230,13 @@ export default function SubmitProjectModal({
             {t('submitTitle')}
           </h2>
           <button
+            type="button"
             onClick={closeDialog}
             className="rounded-full p-1 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
             aria-label="Close"
           >
             <svg
+              aria-hidden="true"
               viewBox="0 0 24 24"
               width="24"
               height="24"
@@ -240,6 +254,7 @@ export default function SubmitProjectModal({
             <div className="text-center py-8">
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
                 <svg
+                  aria-hidden="true"
                   className="h-6 w-6 text-green-600"
                   fill="none"
                   stroke="currentColor"
@@ -258,6 +273,7 @@ export default function SubmitProjectModal({
               </h3>
               <p className="mt-2 text-gray-600">{t('successMessage')}</p>
               <button
+                type="button"
                 onClick={closeDialog}
                 className="cdcf-btn-primary mt-6 rounded-lg px-6 py-2"
               >
@@ -269,6 +285,7 @@ export default function SubmitProjectModal({
               <div className="mb-6 text-center">
                 <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100">
                   <svg
+                    aria-hidden="true"
                     className="h-6 w-6 text-blue-600"
                     fill="none"
                     stroke="currentColor"
@@ -322,6 +339,7 @@ export default function SubmitProjectModal({
               </div>
 
               <button
+                type="button"
                 onClick={handleVerifyAndSubmit}
                 disabled={
                   status === 'submitting' || verificationCode.length !== 6
@@ -554,13 +572,15 @@ export default function SubmitProjectModal({
                   />
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">
+                {/* A group of inputs, so a fieldset and legend rather than
+                    one label. */}
+                <fieldset>
+                  <legend className="block text-sm font-medium text-gray-700">
                     {t('fieldRepoUrl')} <span className="text-red-500">*</span>
-                  </label>
-                  {repoUrls.map((url, index) => (
+                  </legend>
+                  {repoRows.map((row, index) => (
                     <div
-                      key={index}
+                      key={row.id}
                       className={
                         index > 0 ? 'mt-2 flex gap-2' : 'mt-1 flex gap-2'
                       }
@@ -568,15 +588,16 @@ export default function SubmitProjectModal({
                       <input
                         type="url"
                         required={index === 0}
-                        value={url}
-                        onChange={(e) => updateRepoUrl(index, e.target.value)}
+                        value={row.url}
+                        aria-label={t('fieldRepoUrl')}
+                        onChange={(e) => updateRepoUrl(row.id, e.target.value)}
                         placeholder={t('fieldRepoUrlPlaceholder')}
                         className="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-cdcf-gold focus:ring-1 focus:ring-cdcf-gold focus:outline-none"
                       />
                       {index > 0 && (
                         <button
                           type="button"
-                          onClick={() => removeRepoUrl(index)}
+                          onClick={() => removeRepoUrl(row.id)}
                           className="shrink-0 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-500 transition-colors hover:border-red-300 hover:text-red-600"
                         >
                           {t('removeRepo')}
@@ -591,7 +612,7 @@ export default function SubmitProjectModal({
                   >
                     + {t('addRepo')}
                   </button>
-                </div>
+                </fieldset>
 
                 <hr className="my-2 border-gray-200" />
 

@@ -137,6 +137,7 @@ export default function CommunityProjectsSection({
                 {project.excerpt && (
                   <div
                     className="cdcf-content mt-3 flex-1 text-sm leading-relaxed text-gray-600"
+                    // biome-ignore lint/security/noDangerouslySetInnerHtml: WordPress excerpt; a public referral's description reaches it only as plain text (sanitize_textarea_field at REST registration).
                     dangerouslySetInnerHTML={{ __html: project.excerpt }}
                   />
                 )}
@@ -163,6 +164,7 @@ export default function CommunityProjectsSection({
                         className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 transition-colors hover:text-cdcf-navy"
                       >
                         <svg
+                          aria-hidden="true"
                           className="h-4 w-4"
                           fill="currentColor"
                           viewBox="0 0 24 24"

@@ -38,6 +38,7 @@ export default function RichContent({
           {body && (
             <div
               className="prose mt-6 text-lg leading-relaxed text-gray-600"
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
               dangerouslySetInnerHTML={{ __html: body }}
             />
           )}

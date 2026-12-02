@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { type NextRequest, NextResponse } from 'next/server'
 import { forwardedClientIpHeaders } from '@/lib/forwarded-client-ip'
 import { clientIp, createIpRateLimiter } from '@/lib/ip-rate-limit'
 

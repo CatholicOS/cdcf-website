@@ -34,9 +34,9 @@ export default function LocalGroupsSection({
         )}
 
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {groups.map((group, i) => (
+          {groups.map((group) => (
             <a
-              key={i}
+              key={group.localGroupFields.groupUrl || group.title}
               href={group.localGroupFields.groupUrl || '#'}
               target="_blank"
               rel="noopener noreferrer"
@@ -44,6 +44,7 @@ export default function LocalGroupsSection({
             >
               <span className="text-cdcf-navy">
                 <svg
+                  aria-hidden="true"
                   className="h-8 w-8"
                   fill="none"
                   stroke="currentColor"

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { type NextRequest, NextResponse } from 'next/server'
 
 const REPO_SEGMENT_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/
 
