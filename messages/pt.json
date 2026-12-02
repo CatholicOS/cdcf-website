@@ -617,7 +617,7 @@
     "noUpcoming": "Não há eventos próximos neste momento.",
     "seeAll": "Ver todos os eventos",
     "register": "Inscreva-se",
-    "registerOn": "Inscreva-se na {platform}",
+    "registerOn": "Inscreva-se em {platform}",
     "readWhatHappened": "Leia o que aconteceu",
     "eventDetails": "Detalhes do evento",
     "online": "Online",
