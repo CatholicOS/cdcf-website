@@ -2129,6 +2129,15 @@ add_action('acf/init', function () {
     ]);
 });
 
+// ─── Events ──────────────────────────────────────────────────────────
+// Callbacks live in includes/events.php so they can be unit-tested.
+require_once __DIR__ . '/includes/events.php';
+
+add_action('init', 'cdcf_register_event_post_types');
+add_action('acf/init', 'cdcf_register_event_field_groups');
+add_action('admin_notices', 'cdcf_event_shared_fields_notice');
+add_filter('admin_post_thumbnail_html', 'cdcf_event_thumbnail_help', 10, 2);
+
 // ─── Page Templates ──────────────────────────────────────────────────
 
 // Register page templates for the headless theme
@@ -2141,6 +2150,7 @@ add_filter('theme_page_templates', function ($templates) {
     $templates['templates/contact.php']   = 'Contact';
     $templates['templates/governance-toc.php'] = 'Governance TOC';
     $templates['templates/donate.php']    = 'Donate';
+    $templates['templates/events.php']    = 'Events';
     return $templates;
 });
 
@@ -2156,6 +2166,8 @@ add_filter('pll_get_post_types', function ($post_types) {
     $post_types['stat_item']         = 'stat_item';
     $post_types['acad_collab'] = 'acad_collab';
     $post_types['community_project'] = 'community_project';
+    $post_types['event']             = 'event';
+    $post_types['event_series']      = 'event_series';
     return $post_types;
 }, 10, 2);
 
@@ -2216,7 +2228,7 @@ require_once __DIR__ . '/includes/frontend-permalinks.php';
 
 add_filter('post_link', 'cdcf_frontend_permalink', 10, 2);      // posts
 add_filter('page_link', 'cdcf_frontend_permalink', 10, 2);      // pages
-add_filter('post_type_link', 'cdcf_frontend_permalink', 10, 2); // project, acad_collab
+add_filter('post_type_link', 'cdcf_frontend_permalink', 10, 2); // project, acad_collab, event, event_series
 
 // ─── Preview URL → Next.js draft mode ────────────────────────────────
 
@@ -2970,7 +2982,7 @@ add_action('transition_post_status', function ($new_status, $old_status, $post) 
         return;
     }
 
-    $revalidatable_types    = ['page', 'post', 'project'];
+    $revalidatable_types    = ['page', 'post', 'project', 'event', 'event_series'];
     $revalidatable_statuses = ['publish', 'trash'];
 
     if (!in_array($post->post_type, $revalidatable_types, true)) {

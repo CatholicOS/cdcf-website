@@ -113,6 +113,23 @@ final class FrontendPostPermalinkTest extends TestCase
         );
     }
 
+    public function test_event_and_series_paths_use_their_rewrite_slugs(): void
+    {
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('get_post_type_object')->alias(
+            fn ($t) => (object) ['rewrite' => ['slug' => $t === 'event' ? 'events' : 'events/series']]
+        );
+
+        $this->assertSame(
+            '/events/rome-hackathon',
+            cdcf_frontend_path_for($this->makePost(['post_type' => 'event', 'post_name' => 'rome-hackathon']))
+        );
+        $this->assertSame(
+            '/events/series/v2s',
+            cdcf_frontend_path_for($this->makePost(['post_type' => 'event_series', 'post_name' => 'v2s']))
+        );
+    }
+
     // ─── opt-outs ─────────────────────────────────────────────────
 
     public function test_returns_null_for_unroutable_post_types(): void
@@ -299,6 +316,12 @@ final class FrontendPostPermalinkTest extends TestCase
         ));
         $this->assertTrue(cdcf_should_redirect_to_preview(
             $this->makePost(['post_type' => 'acad_collab', 'post_status' => 'draft'])
+        ));
+        $this->assertTrue(cdcf_should_redirect_to_preview(
+            $this->makePost(['post_type' => 'event', 'post_status' => 'draft'])
+        ));
+        $this->assertTrue(cdcf_should_redirect_to_preview(
+            $this->makePost(['post_type' => 'event_series', 'post_status' => 'draft'])
         ));
     }
 
