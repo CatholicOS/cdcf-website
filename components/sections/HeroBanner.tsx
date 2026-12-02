@@ -89,6 +89,7 @@ export default function HeroBanner({ hero }: HeroBannerProps) {
               'mt-6 max-w-2xl text-lg leading-relaxed sm:text-xl',
               textColor === 'text-white' ? 'text-gray-200' : 'text-gray-600'
             )}
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
             dangerouslySetInnerHTML={{ __html: hero.heroSubtitle }}
           />
         )}

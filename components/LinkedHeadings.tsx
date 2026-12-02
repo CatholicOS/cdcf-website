@@ -17,6 +17,7 @@ export default function LinkedHeadings({
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: html is not read here, but a new html replaces the headings, which then need their anchors again.
   useEffect(() => {
     if (!ref.current) return
     const headings = ref.current.querySelectorAll<HTMLElement>(
@@ -40,6 +41,7 @@ export default function LinkedHeadings({
       ref={ref}
       className={className}
       // nosemgrep: react-dangerouslysetinnerhtml -- trusted CMS content from WordPress
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )

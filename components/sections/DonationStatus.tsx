@@ -55,6 +55,7 @@ export default function DonationStatus({
       >
         <div
           className="prose mx-auto"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
           dangerouslySetInnerHTML={{ __html: thankYouHtml }}
         />
       </div>

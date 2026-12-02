@@ -4,11 +4,11 @@ import { useState, type FormEvent } from 'react'
 import clsx from 'clsx'
 import { useTranslations } from 'next-intl'
 import { jsonInit, reviewFetch } from '@/lib/review-client'
-import {
-  type PendingAttachment,
-  type ReviewEntry,
-  type ReviewKind,
-  type ReviewVote,
+import type {
+  PendingAttachment,
+  ReviewEntry,
+  ReviewKind,
+  ReviewVote,
 } from '@/lib/review-types'
 import { votesFor, voteLabelKey } from '@/lib/review-ui'
 import { AttachControl } from './AttachControl'

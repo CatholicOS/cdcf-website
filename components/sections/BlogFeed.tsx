@@ -67,6 +67,7 @@ export default function BlogFeed({ posts, title }: BlogFeedProps) {
                   {post.excerpt && (
                     <div
                       className="cdcf-content mt-2 flex-1 text-sm leading-relaxed text-gray-600"
+                      // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
                       dangerouslySetInnerHTML={{ __html: post.excerpt }}
                     />
                   )}

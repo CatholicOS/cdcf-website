@@ -135,6 +135,7 @@ export default async function AcademicCollaborationPage({
           {fields.collabLocation && (
             <p className="mt-2 flex items-center gap-1 text-sm text-gray-500">
               <svg
+                aria-hidden="true"
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 20 20"
                 fill="currentColor"
@@ -157,6 +158,7 @@ export default async function AcademicCollaborationPage({
         {collab.content && (
           <div
             className="prose prose-lg max-w-none cdcf-content"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
             dangerouslySetInnerHTML={{ __html: collab.content }}
           />
         )}
@@ -175,6 +177,7 @@ export default async function AcademicCollaborationPage({
             >
               {fields.collabWebsiteUrl}
               <svg
+                aria-hidden="true"
                 className="h-4 w-4"
                 fill="none"
                 viewBox="0 0 24 24"

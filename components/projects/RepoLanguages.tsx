@@ -60,8 +60,10 @@ export default function RepoLanguages({ repos, label }: RepoLanguagesProps) {
   const repoKey = repoIds.join(',')
   const loading = repoIds.length > 0 && fetchedKey !== repoKey
 
+  // Reads only repoKey (the ids joined), so it re-fetches exactly when the
+  // set of repositories changes, not on every render's new repoIds array.
   useEffect(() => {
-    if (repoIds.length === 0) {
+    if (!repoKey) {
       // Clear stale data via microtask to satisfy react-hooks/set-state-in-effect
       void Promise.resolve().then(() => {
         setLanguages(null)
@@ -71,7 +73,7 @@ export default function RepoLanguages({ repos, label }: RepoLanguagesProps) {
     }
 
     const controller = new AbortController()
-    fetch(`/api/github/languages?repos=${repoIds.join(',')}`, {
+    fetch(`/api/github/languages?repos=${repoKey}`, {
       signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -88,7 +90,6 @@ export default function RepoLanguages({ repos, label }: RepoLanguagesProps) {
     return () => {
       controller.abort()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoKey])
 
   if (loading) {

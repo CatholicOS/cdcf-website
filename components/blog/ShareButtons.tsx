@@ -48,6 +48,7 @@ export default function ShareButtons({
       <div className="mt-3 flex flex-wrap gap-2">
         {canShare && (
           <button
+            type="button"
             onClick={handleNativeShare}
             className="rounded-full border border-gray-300 px-4 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100"
           >

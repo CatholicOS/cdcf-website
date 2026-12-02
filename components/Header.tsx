@@ -291,45 +291,58 @@ export default function Header() {
           </span>
         </Link>
 
-        {/* Desktop nav */}
-        <nav className="hidden items-center gap-1 md:flex">
-          {navLinks.map((link) =>
-            link.children ? (
-              <div
-                key={link.href}
-                className="relative"
-                onMouseEnter={() => openDropdown(link.href)}
-                onMouseLeave={scheduleClose}
-              >
-                <Link
-                  href={link.href}
-                  className="inline-flex items-center gap-1 rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+        {/* Desktop nav. A dropdown opens on hover and on keyboard focus,
+            closes once focus leaves the item, and closes on Escape. */}
+        <nav className="hidden md:block">
+          <ul className="flex items-center gap-1">
+            {navLinks.map((link) =>
+              link.children ? (
+                <li
+                  key={link.href}
+                  className="relative"
+                  onMouseEnter={() => openDropdown(link.href)}
+                  onMouseLeave={scheduleClose}
+                  onFocus={() => openDropdown(link.href)}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      scheduleClose()
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setDesktopDropdown(null)
+                  }}
                 >
-                  {link.label}
-                  <ChevronDownIcon
-                    className={clsx(
-                      'h-3.5 w-3.5 transition-transform',
-                      desktopDropdown === link.href && 'rotate-180'
-                    )}
-                  />
-                </Link>
-                {desktopDropdown === link.href && (
-                  <DesktopDropdown
-                    items={link.children}
-                    onClose={() => setDesktopDropdown(null)}
-                  />
-                )}
-              </div>
-            ) : (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
-              >
-                {link.label}
-              </Link>
-            )
-          )}
+                  <Link
+                    href={link.href}
+                    className="inline-flex items-center gap-1 rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+                  >
+                    {link.label}
+                    <ChevronDownIcon
+                      className={clsx(
+                        'h-3.5 w-3.5 transition-transform',
+                        desktopDropdown === link.href && 'rotate-180'
+                      )}
+                    />
+                  </Link>
+                  {desktopDropdown === link.href && (
+                    <DesktopDropdown
+                      items={link.children}
+                      onClose={() => setDesktopDropdown(null)}
+                    />
+                  )}
+                </li>
+              ) : (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="block rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              )
+            )}
+          </ul>
         </nav>
 
         {/* Right side: language switcher + auth + donate CTA */}
@@ -345,6 +358,7 @@ export default function Header() {
 
           {/* Mobile hamburger */}
           <button
+            type="button"
             className="rounded-md p-2 text-gray-700 md:hidden"
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Toggle menu"
@@ -378,6 +392,7 @@ export default function Header() {
                     {link.label}
                   </Link>
                   <button
+                    type="button"
                     onClick={() => {
                       setMobileSubDropdown(null)
                       setMobileDropdown(
@@ -409,6 +424,7 @@ export default function Header() {
                               {child.label}
                             </Link>
                             <button
+                              type="button"
                               onClick={() =>
                                 setMobileSubDropdown(
                                   mobileSubDropdown === child.href

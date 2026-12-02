@@ -209,6 +209,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
         {project.content && (
           <div
             className="prose prose-lg max-w-none cdcf-content"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
             dangerouslySetInnerHTML={{ __html: project.content }}
           />
         )}
@@ -229,6 +230,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
               >
                 {project.projectFields.projectUrl}
                 <svg
+                  aria-hidden="true"
                   className="h-4 w-4"
                   fill="none"
                   viewBox="0 0 24 24"
@@ -274,6 +276,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
                     >
                       {/* GitHub icon */}
                       <svg
+                        aria-hidden="true"
                         className="h-5 w-5"
                         fill="currentColor"
                         viewBox="0 0 24 24"

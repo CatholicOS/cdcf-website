@@ -1,4 +1,4 @@
-import { NextRequest } from 'next/server'
+import type { NextRequest } from 'next/server'
 import { locales, defaultLocale } from '@/src/i18n/routing'
 import {
   getAllPages,
