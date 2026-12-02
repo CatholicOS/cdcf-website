@@ -9,14 +9,24 @@ import {
 import { click, renderDom } from '@/components/testing/renderDom'
 
 const tabs: WorkspaceTab[] = [
-  { key: 'discussion', label: 'General discussion', count: 2, panel: <p>D</p> },
+  {
+    key: 'discussion',
+    label: 'General discussion',
+    count: 2,
+    panel: <p data-panel="discussion" />,
+  },
   {
     key: 'questions',
     label: 'Questions',
     count: 1,
-    panel: <p id="entry-22">Q</p>,
+    panel: <p id="entry-22" />,
   },
-  { key: 'reviews', label: 'Reviews', count: 0, panel: <p>R</p> },
+  {
+    key: 'reviews',
+    label: 'Reviews',
+    count: 0,
+    panel: <p data-panel="reviews" />,
+  },
 ]
 
 let unmount = () => {}

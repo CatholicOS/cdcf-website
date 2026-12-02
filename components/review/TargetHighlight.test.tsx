@@ -128,15 +128,18 @@ describe('TargetHighlight', () => {
         ref={(el) => {
           if (el) el.scrollIntoView = vi.fn()
         }}
-      >
-        A
-      </p>
+      />
     )
     const r = renderDom(
       <>
         <WorkspaceTabs
           tabs={[
-            { key: 'discussion', label: 'D', count: 0, panel: <p>D</p> },
+            {
+              key: 'discussion',
+              label: 'D',
+              count: 0,
+              panel: <p data-panel="discussion" />,
+            },
             { key: 'questions', label: 'Q', count: 1, panel: answer },
           ]}
         />
