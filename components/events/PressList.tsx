@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server'
 import type { EventPressItem } from '@/lib/events/model'
+import { isHttpUrl } from '@/lib/events/registration'
 import { formatShortDate } from '@/lib/events/time'
 
 function languageName(names: Intl.DisplayNames, code: string): string {
@@ -22,7 +23,7 @@ const SEP = ' · '
 
 /**
  * "Press coverage": outlet · headline · language · date, newest first.
- * Nothing when there is no coverage.
+ * Items without an http(s) URL are left out; nothing when none remain.
  */
 export default async function PressList({
   items,
@@ -31,11 +32,12 @@ export default async function PressList({
   items: EventPressItem[]
   locale: string
 }) {
-  if (items.length === 0) return null
+  const linkable = items.filter((item) => isHttpUrl(item.url))
+  if (linkable.length === 0) return null
   const t = await getTranslations('events')
   const names = new Intl.DisplayNames(locale, { type: 'language' })
   // ISO dates sort as strings; the data layer keeps editor order.
-  const sorted = [...items].sort((a, b) => b.date.localeCompare(a.date))
+  const sorted = linkable.sort((a, b) => b.date.localeCompare(a.date))
   return (
     <section>
       <h2 className="cdcf-heading text-2xl">{t('pressCoverage')}</h2>

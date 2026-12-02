@@ -252,4 +252,36 @@ describe('buildEventJsonLd', () => {
       addressCountry: 'US',
     })
   })
+
+  it('omits the address when no part of it is known', () => {
+    const j = buildEventJsonLd(
+      {
+        ...denver,
+        streetAddress: null,
+        postalCode: null,
+        city: null,
+        region: null,
+        country: null,
+      },
+      opts
+    )
+    expect(j.location).not.toHaveProperty('address')
+    expect(j.location).toEqual({ '@type': 'Place', name: 'Denver Hall' })
+  })
+
+  it('decodes HTML entities in the description', () => {
+    const j = buildEventJsonLd(
+      {
+        ...base,
+        excerpt: '<p>Rome&#8217;s first &amp; best &#x2014; join us</p>',
+      },
+      opts
+    )
+    expect(j.description).toBe('Rome’s first & best — join us')
+  })
+
+  it('omits the description when the excerpt is empty', () => {
+    const j = buildEventJsonLd({ ...base, excerpt: '<p> </p>' }, opts)
+    expect(j).not.toHaveProperty('description')
+  })
 })

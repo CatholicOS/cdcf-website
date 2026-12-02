@@ -1,6 +1,8 @@
 import { getTranslations } from 'next-intl/server'
 import { Link } from '@/src/i18n/navigation'
 import { splitEvents, type EventView } from '@/lib/events/model'
+import { localizeHref } from '@/lib/localized-href'
+import { getLocalizedPagePaths } from '@/lib/wordpress/api'
 import EventCard from './EventCard'
 
 /**
@@ -18,8 +20,11 @@ export default async function UpcomingEventsStrip({
 }) {
   const soonest = splitEvents(events, now).upcoming.slice(0, 3)
   if (soonest.length === 0) return null
-  const [t, cards] = await Promise.all([
+  // The Events page's own path in this language, so the link does not go
+  // through the canonical redirect (as in the header and footer).
+  const [t, paths, cards] = await Promise.all([
     getTranslations('events'),
+    getLocalizedPagePaths(locale),
     Promise.all(soonest.map((event) => EventCard({ event, locale, now }))),
   ])
   return (
@@ -30,7 +35,7 @@ export default async function UpcomingEventsStrip({
             {t('upcomingHeading')}
           </h2>
           <Link
-            href="/events"
+            href={localizeHref('/events', paths)}
             className="font-semibold text-cdcf-gold hover:text-cdcf-navy"
           >
             {t('seeAll')} →

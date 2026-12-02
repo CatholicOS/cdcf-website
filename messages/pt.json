@@ -628,6 +628,7 @@
     "statusCancelled": "Cancelado",
     "statusPostponed": "Adiado",
     "statusRescheduled": "Reagendado — originalmente {date}",
+    "statusRescheduledNoDate": "Reagendado",
     "showMorePast": "Mostrar mais eventos passados",
     "seriesEvents": "Eventos desta série"
   }

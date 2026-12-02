@@ -38,7 +38,8 @@ a non-English event are ignored; a notice on those edit screens says so
 ## Adding an event
 
 1. Create the event in English. Fill in the title, description, excerpt, a
-   cover image and the fields in **Event Fields**.
+   cover image and the fields in **Event Fields**. Do not give an event the
+   slug `series`: `/events/series` is reserved for series pages.
 2. Set the start and end as the wall-clock time at the venue, and pick the
    **Time zone** of the venue. Do not convert to your own zone.
 3. Choose **Attendance**: in person, online or hybrid. Online events hide the
@@ -101,8 +102,8 @@ end time passes.
 
 ## Checking an event page
 
-Each event and series page carries structured data (JSON-LD). After
-publishing a new event, test its public URL with Google's
+Each event page carries structured data (JSON-LD); series pages carry none.
+After publishing a new event, test its public URL with Google's
 [Rich Results Test](https://search.google.com/test/rich-results) and fix any
 errors it reports, for example a missing address on an in-person event.
 Online-only events are valid but Google does not show them as rich results.

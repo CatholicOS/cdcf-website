@@ -3,8 +3,8 @@ import type { EventView } from '@/lib/events/model'
 
 /**
  * "Cancelled", "Postponed" or "Rescheduled — originally {date}", the date
- * shown in the event's own time zone. Nothing for a scheduled event, nor
- * for a rescheduled one whose original start is unknown.
+ * shown in the event's own time zone; plain "Rescheduled" when the original
+ * start is unknown. Nothing for a scheduled event.
  */
 export default async function StatusBadge({
   event,
@@ -23,7 +23,10 @@ export default async function StatusBadge({
       label = t('statusPostponed')
       break
     case 'rescheduled':
-      if (!event.previousStart) return null
+      if (!event.previousStart) {
+        label = t('statusRescheduledNoDate')
+        break
+      }
       label = t('statusRescheduled', {
         date: new Intl.DateTimeFormat(locale, {
           timeZone: event.timeZone,

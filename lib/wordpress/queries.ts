@@ -843,7 +843,8 @@ const EVENT_SERIES_FIELDS = `
 
 export const GET_EVENTS = `
   query GetEvents($language: LanguageCodeFilterEnum, $lang: LanguageCodeEnum!) {
-    events(where: { language: $language }, first: 200) {
+    # WPGraphQL caps a page at 100 nodes by default (graphql_connection_max_query_amount).
+    events(where: { language: $language }, first: 100) {
       nodes {
         ${EVENT_FIELDS}
       }
@@ -889,7 +890,8 @@ export const GET_EVENT_SERIES_BY_ID = `
 
 export const GET_EVENTS_FOR_SITEMAP = `
   query GetEventsForSitemap($language: LanguageCodeFilterEnum) {
-    events(where: { language: $language }, first: 200) {
+    # WPGraphQL caps a page at 100 nodes by default (graphql_connection_max_query_amount).
+    events(where: { language: $language }, first: 100) {
       nodes {
         slug
         dateGmt
@@ -905,7 +907,8 @@ export const GET_EVENTS_FOR_SITEMAP = `
 
 export const GET_EVENT_SERIES_FOR_SITEMAP = `
   query GetEventSeriesForSitemap($language: LanguageCodeFilterEnum) {
-    eventSeriesItems(where: { language: $language }, first: 200) {
+    # WPGraphQL caps a page at 100 nodes by default (graphql_connection_max_query_amount).
+    eventSeriesItems(where: { language: $language }, first: 100) {
       nodes {
         slug
         dateGmt

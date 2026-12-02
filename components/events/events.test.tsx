@@ -21,6 +21,16 @@ vi.mock('@/src/i18n/navigation', () => ({
   ),
 }))
 
+// The strip localizes its "See all events" link from the page-path map.
+const localizedPaths = vi.hoisted(() => ({
+  get: vi.fn<(locale: string) => Promise<Record<string, string>>>(
+    async () => ({})
+  ),
+}))
+vi.mock('@/lib/wordpress/api', () => ({
+  getLocalizedPagePaths: (locale: string) => localizedPaths.get(locale),
+}))
+
 import EventCard from './EventCard'
 import EventsListing from './EventsListing'
 import OrganizerList from './OrganizerList'
@@ -101,6 +111,18 @@ describe('UpcomingEventsStrip', () => {
       a.textContent?.includes('See all events')
     )
     expect(seeAll?.getAttribute('href')).toBe('/events')
+  })
+
+  it("links to the events page's localized path in another language", async () => {
+    localizedPaths.get.mockResolvedValueOnce({ '/events': '/eventi' })
+    const c = mount(
+      await UpcomingEventsStrip({ events: [event(2)], locale: 'it', now: NOW })
+    )
+    expect(localizedPaths.get).toHaveBeenLastCalledWith('it')
+    const seeAll = [...c.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('See all events')
+    )
+    expect(seeAll?.getAttribute('href')).toBe('/eventi')
   })
 })
 
@@ -343,6 +365,35 @@ describe('PressList', () => {
   it('renders nothing without items', async () => {
     expect(await PressList({ items: [], locale: 'en' })).toBeNull()
   })
+
+  it('drops items whose URL is not http(s)', async () => {
+    const item = (id: number, url: string) => ({
+      id,
+      headline: `Story ${id}`,
+      outlet: '',
+      url,
+      language: 'en',
+      date: '2026-11-01',
+    })
+    const c = mount(
+      await PressList({
+        locale: 'en',
+        items: [
+          item(1, 'javascript:alert(1)'),
+          item(2, 'https://example.org/ok'),
+          item(3, '/relative'),
+        ],
+      })
+    )
+    expect([...c.querySelectorAll('li a')].map((a) => a.textContent)).toEqual([
+      'Story 2',
+    ])
+    unmount()
+
+    expect(
+      await PressList({ locale: 'en', items: [item(4, 'ftp://x.org/a')] })
+    ).toBeNull()
+  })
 })
 
 describe('OrganizerList', () => {
@@ -411,6 +462,12 @@ describe('StatusBadge', () => {
         previousStart: new Date('2026-10-14T23:30:00Z'),
       })
     ).toBe('Rescheduled — originally October 15, 2026')
+  })
+
+  it('says just "Rescheduled" when the original date is unknown', async () => {
+    expect(await badge({ status: 'rescheduled', previousStart: null })).toBe(
+      'Rescheduled'
+    )
   })
 
   it('appears on the event card', async () => {

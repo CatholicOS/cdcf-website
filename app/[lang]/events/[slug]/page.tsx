@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { setRequestLocale, getTranslations } from 'next-intl/server'
 import { getEvent, getEventPreview } from '@/lib/wordpress/api'
 import { activePreviewId } from '@/lib/wordpress/preview'
-import { stripHtml } from '@/lib/strip-html'
+import { htmlToPlainText } from '@/lib/strip-html'
 import { buildEventJsonLd } from '@/lib/events/jsonld'
 import type { EventView } from '@/lib/events/model'
 import { formatEventWhen } from '@/lib/events/time'
@@ -58,7 +58,8 @@ export async function generateMetadata({
   const { event, previewId } = await loadEvent(lang, slug)
   if (!event) return {}
 
-  const text = stripHtml(event.excerpt) || stripHtml(event.contentHtml)
+  const text =
+    htmlToPlainText(event.excerpt) || htmlToPlainText(event.contentHtml)
   const description = text ? text.slice(0, 160) : undefined
   const image = event.image
 
@@ -114,13 +115,15 @@ export default async function EventPage({ params }: EventPageProps) {
     now,
   })
   const image = event.image
-  // Venue name, street, postal code and city, then the localized country.
+  // Venue name, street, then postal code, city and region ("00186 Rome, RM",
+  // "Denver, CO"), then the localized country.
+  const locality = [event.postalCode, event.city].filter(Boolean).join(' ')
   const addressLines: { part: string; text: string }[] = [
     { part: 'venue', text: event.venueName ?? '' },
     { part: 'street', text: event.streetAddress ?? '' },
     {
       part: 'city',
-      text: [event.postalCode, event.city].filter(Boolean).join(' '),
+      text: [locality, event.region].filter(Boolean).join(', '),
     },
     {
       part: 'country',

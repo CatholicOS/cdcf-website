@@ -44,6 +44,13 @@ function shared(o: SharedOpts = {}): WPEventShared {
   }
 }
 
+/** toEventView for a node the test expects to convert. */
+function view(n: Parameters<typeof toEventView>[0]): EventView {
+  const v = toEventView(n)
+  if (!v) throw new Error('expected an event view')
+  return v
+}
+
 function node(
   opts: {
     local?: { title?: string; city?: string; slug?: string }
@@ -83,13 +90,13 @@ afterEach(() => {
 
 describe('toEventView', () => {
   it('takes shared fields from the English sibling and text from the local post', () => {
-    const v = toEventView(
+    const v = view(
       node({
         local: { title: 'Hackathon a Roma', city: 'Roma' },
         own: { start: '2026-11-07 09:00:00', tz: 'Europe/Rome' },
         english: { start: '2026-11-07 10:00:00', tz: 'Europe/Rome' },
       })
-    )!
+    )
     expect(v.title).toBe('Hackathon a Roma')
     expect(v.city).toBe('Roma')
     expect(v.start.toISOString()).toBe('2026-11-07T09:00:00.000Z') // from English 10:00 CET
@@ -101,25 +108,23 @@ describe('toEventView', () => {
   })
 
   it('falls back to its own shared fields without an English sibling', () => {
-    const v = toEventView(
+    const v = view(
       node({
         own: { start: '2026-11-07T10:00:00+00:00', tz: 'America/Denver' },
         english: null,
       })
-    )!
+    )
     expect(v.start.toISOString()).toBe('2026-11-07T17:00:00.000Z')
     expect(v.timeZone).toBe('America/Denver')
   })
 
   it('defaults end to start', () => {
-    const v = toEventView(node({ english: { end: null } }))!
+    const v = view(node({ english: { end: null } }))
     expect(v.end.getTime()).toBe(v.start.getTime())
   })
 
   it('reads the end from the English sibling when set', () => {
-    const v = toEventView(
-      node({ english: { end: '2026-11-07T17:00:00+00:00' } })
-    )!
+    const v = view(node({ english: { end: '2026-11-07T17:00:00+00:00' } }))
     expect(v.end.toISOString()).toBe('2026-11-07T16:00:00.000Z')
   })
 
@@ -130,7 +135,7 @@ describe('toEventView', () => {
   })
 
   it('names an academic organizer "{department}, {university}"', () => {
-    const v = toEventView(
+    const v = view(
       node({
         english: {
           organizers: [
@@ -148,7 +153,7 @@ describe('toEventView', () => {
           ],
         },
       })
-    )!
+    )
     expect(v.organizers).toEqual([
       {
         kind: 'academic',
@@ -160,7 +165,7 @@ describe('toEventView', () => {
   })
 
   it('names an academic organizer without a department by its university', () => {
-    const v = toEventView(
+    const v = view(
       node({
         english: {
           organizers: [
@@ -178,7 +183,7 @@ describe('toEventView', () => {
           ],
         },
       })
-    )!
+    )
     expect(v.organizers[0]).toMatchObject({ name: 'Pontifical University' })
   })
 
@@ -193,7 +198,7 @@ describe('toEventView', () => {
         pressDate: date,
       },
     })
-    const v = toEventView(
+    const v = view(
       node({
         english: {
           organizers: [
@@ -208,7 +213,7 @@ describe('toEventView', () => {
           ],
         },
       })
-    )!
+    )
     expect(v.organizers).toEqual([
       {
         kind: 'partner',
@@ -244,11 +249,11 @@ describe('toEventView', () => {
   })
 
   it('reads the page-language series from the English sibling', () => {
-    const v = toEventView(
+    const v = view(
       node({ english: { series: { slug: 'serie', title: 'Serie' } } })
-    )!
+    )
     expect(v.series).toEqual({ slug: 'serie', title: 'Serie' })
-    expect(toEventView(node())!.series).toBeNull()
+    expect(view(node()).series).toBeNull()
   })
 })
 
@@ -281,7 +286,7 @@ describe('toEventSeriesView', () => {
         eventSeriesFields: { seriesOrganizers: { nodes: [partner('En')] } },
       },
     }
-    const events = [toEventView(node())!]
+    const events = [view(node())]
     const v = toEventSeriesView(series, events)
     expect(v).toMatchObject({
       id: 900,

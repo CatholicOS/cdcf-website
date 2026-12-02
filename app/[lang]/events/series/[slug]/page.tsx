@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { setRequestLocale, getTranslations } from 'next-intl/server'
 import { getEventSeries, getEventSeriesPreview } from '@/lib/wordpress/api'
 import { activePreviewId } from '@/lib/wordpress/preview'
-import { stripHtml } from '@/lib/strip-html'
+import { htmlToPlainText } from '@/lib/strip-html'
 import type { EventSeriesView } from '@/lib/events/model'
 import { defaultLocale } from '@/src/i18n/routing'
 import EventsListing from '@/components/events/EventsListing'
@@ -38,7 +38,8 @@ export async function generateMetadata({
   const { series, previewId } = await loadSeries(lang, slug)
   if (!series) return {}
 
-  const text = stripHtml(series.excerpt) || stripHtml(series.contentHtml)
+  const text =
+    htmlToPlainText(series.excerpt) || htmlToPlainText(series.contentHtml)
   const description = text ? text.slice(0, 160) : undefined
   const image = series.image
   const prefix = lang === defaultLocale ? '' : `/${lang}`
@@ -130,16 +131,18 @@ export default async function EventSeriesPage({
         )}
       </div>
 
-      <section>
-        <h2 className="cdcf-heading mx-auto max-w-7xl px-4 text-3xl sm:px-6 lg:px-8">
-          {t('seriesEvents')}
-        </h2>
-        <EventsListing
-          events={series.events}
-          locale={lang}
-          showEmptyNotice={false}
-        />
-      </section>
+      {series.events.length > 0 && (
+        <section>
+          <h2 className="cdcf-heading mx-auto max-w-7xl px-4 text-3xl sm:px-6 lg:px-8">
+            {t('seriesEvents')}
+          </h2>
+          <EventsListing
+            events={series.events}
+            locale={lang}
+            showEmptyNotice={false}
+          />
+        </section>
+      )}
     </article>
   )
 }

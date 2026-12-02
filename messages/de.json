@@ -628,6 +628,7 @@
     "statusCancelled": "Abgesagt",
     "statusPostponed": "Verschoben",
     "statusRescheduled": "Neu angesetzt — ursprünglich am {date}",
+    "statusRescheduledNoDate": "Neu angesetzt",
     "showMorePast": "Weitere vergangene Veranstaltungen anzeigen",
     "seriesEvents": "Veranstaltungen dieser Serie"
   }

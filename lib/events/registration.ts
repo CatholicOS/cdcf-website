@@ -1,5 +1,16 @@
 export type RegistrationPlatform = 'luma' | 'eventbrite' | 'other'
 
+/** Whether a string is an absolute http(s) URL. */
+export function isHttpUrl(url: string | null | undefined): url is string {
+  if (!url) return false
+  try {
+    const { protocol } = new URL(url)
+    return protocol === 'https:' || protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 /**
  * Classify a registration URL by host. Only absolute http(s) URLs are
  * accepted; anything else (relative, javascript:, empty) yields null.
@@ -7,15 +18,8 @@ export type RegistrationPlatform = 'luma' | 'eventbrite' | 'other'
 export function registrationPlatform(
   url: string | null | undefined
 ): RegistrationPlatform | null {
-  if (!url) return null
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return null
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
-  const host = parsed.hostname.toLowerCase()
+  if (!isHttpUrl(url)) return null
+  const host = new URL(url).hostname.toLowerCase()
   if (
     host === 'luma.com' ||
     host.endsWith('.luma.com') ||

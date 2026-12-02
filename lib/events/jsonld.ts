@@ -1,4 +1,4 @@
-import { stripHtml } from '../strip-html'
+import { htmlToPlainText } from '../strip-html'
 import type { EventView } from './model'
 import { registrationPlatform } from './registration'
 import { isoWithOffset, isUpcoming } from './time'
@@ -35,16 +35,19 @@ export function buildEventJsonLd(
   const registrationOk = registrationPlatform(event.registrationUrl) !== null
   const localePrefix = locale === 'en' ? '' : `/${locale}`
 
+  const addressParts = compact({
+    streetAddress: event.streetAddress,
+    postalCode: event.postalCode,
+    addressLocality: event.city,
+    addressRegion: event.region,
+    addressCountry: event.country,
+  })
   const place = {
     '@type': 'Place',
     name: event.venueName ?? undefined,
-    address: compact({
-      '@type': 'PostalAddress',
-      streetAddress: event.streetAddress,
-      postalCode: event.postalCode,
-      addressLocality: event.city,
-      addressRegion: event.region,
-      addressCountry: event.country,
+    // No PostalAddress at all rather than an empty one.
+    ...(Object.keys(addressParts).length > 0 && {
+      address: { '@type': 'PostalAddress', ...addressParts },
     }),
   }
   const virtual = {
@@ -75,6 +78,7 @@ export function buildEventJsonLd(
     })),
   ]
 
+  const description = htmlToPlainText(event.excerpt)
   const json: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Event',
@@ -85,7 +89,7 @@ export function buildEventJsonLd(
     eventStatus: STATUS_URL[event.status],
     eventAttendanceMode: ATTENDANCE_URL[event.attendance],
     inLanguage: locale,
-    description: stripHtml(event.excerpt),
+    ...(description && { description }),
     organizer,
   }
 
