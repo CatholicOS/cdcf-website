@@ -235,3 +235,96 @@ export interface WPPage {
     donateThankYouBody: string | null
   } | null
 }
+
+// ─── Events ──────────────────────────────────────────────────────────
+// Raw WPGraphQL shapes. Organizer and series nodes are resolved to the
+// page language with `translation(language: $lang)`, aliased per type, so
+// an organizer node carries exactly one of `partner` / `academic` (null
+// when that post has no translation in the page language).
+
+export interface WPEventOrganizerNode {
+  partner?: {
+    title: string
+    featuredImage: WPFeaturedImage | null
+    partnerFields: { partnerUrl: string | null } | null
+  } | null
+  academic?: {
+    title: string
+    slug: string
+    collaborationFields: {
+      collabUniversity: string | null
+      collabDepartment: string | null
+      collabWebsiteUrl: string | null
+    } | null
+  } | null
+}
+
+export interface WPPressArticle {
+  databaseId: number
+  title: string
+  pressArticleFields: {
+    pressOutlet: string | null
+    pressUrl: string | null
+    pressLanguage: string[] | null
+    pressDate: string | null
+  } | null
+}
+
+/** Fields read only from the English event (see the events design spec). */
+export interface WPEventShared {
+  eventStart: string | null
+  eventEnd: string | null
+  eventTimezone: string[] | null
+  eventAttendance: string[] | null
+  eventHasWriteup: boolean | null
+  eventStreetAddress: string | null
+  eventPostalCode: string | null
+  eventRegion: string | null
+  eventCountry: string[] | null
+  eventStatus: string[] | null
+  eventPreviousStart: string | null
+  eventRegistrationUrl: string | null
+  eventPrice: number | null
+  eventPriceCurrency: string[] | null
+  eventSeries: {
+    nodes: { translation: { slug: string; title: string } | null }[]
+  } | null
+  eventOrganizers: { nodes: WPEventOrganizerNode[] } | null
+  eventPress: { nodes: WPPressArticle[] } | null
+}
+
+export interface WPEventNode {
+  databaseId: number
+  slug: string
+  title: string
+  content: string | null
+  excerpt: string | null
+  featuredImage: WPFeaturedImage | null
+  /** Local (translated) fields plus this post's own copy of the shared ones. */
+  eventFields:
+    | (WPEventShared & {
+        eventVenueName: string | null
+        eventCity: string | null
+        eventHighlights: string | null
+      })
+    | null
+  /** The English sibling; null when there is none. */
+  english: { eventFields: WPEventShared | null } | null
+}
+
+export interface WPEventSeriesNode {
+  databaseId: number
+  slug: string
+  title: string
+  content: string | null
+  excerpt: string | null
+  featuredImage: WPFeaturedImage | null
+  eventSeriesFields: {
+    seriesOrganizers: { nodes: WPEventOrganizerNode[] } | null
+  } | null
+  english: {
+    eventSeriesFields: {
+      seriesOrganizers: { nodes: WPEventOrganizerNode[] } | null
+    } | null
+  } | null
+}

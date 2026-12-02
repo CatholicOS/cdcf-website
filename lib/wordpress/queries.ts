@@ -705,3 +705,216 @@ export const GET_LOCALIZED_PAGE_PATHS = `
     }
   }
 `
+
+// ─── Events ──────────────────────────────────────────────────────────
+// English is the single source for an event's shared fields: each node
+// carries its own copy (the fallback when there is no English sibling) and
+// the English sibling's under `english`. Related posts are resolved to the
+// page language through `$lang: LanguageCodeEnum!`, which every query
+// using these fragments must declare.
+
+const EVENT_ORGANIZER_NODE = `
+  ... on Partner {
+    partner: translation(language: $lang) {
+      title
+      featuredImage {
+        node {
+          ${IMAGE_FRAGMENT}
+        }
+      }
+      partnerFields {
+        partnerUrl
+      }
+    }
+  }
+  ... on AcademicCollaboration {
+    academic: translation(language: $lang) {
+      title
+      slug
+      collaborationFields {
+        collabUniversity
+        collabDepartment
+        collabWebsiteUrl
+      }
+    }
+  }
+`
+
+const EVENT_LOCAL_FIELDS = `
+  databaseId
+  title
+  slug
+  content
+  excerpt
+  featuredImage {
+    node {
+      ${IMAGE_FRAGMENT}
+    }
+  }
+  eventFields {
+    eventVenueName
+    eventCity
+    eventHighlights
+  }
+`
+
+const EVENT_SHARED_FIELDS = `
+  eventFields {
+    eventStart
+    eventEnd
+    eventTimezone
+    eventAttendance
+    eventHasWriteup
+    eventStreetAddress
+    eventPostalCode
+    eventRegion
+    eventCountry
+    eventStatus
+    eventPreviousStart
+    eventRegistrationUrl
+    eventPrice
+    eventPriceCurrency
+    eventSeries(first: 1) {
+      nodes {
+        ... on EventSeries {
+          translation(language: $lang) {
+            slug
+            title
+          }
+        }
+      }
+    }
+    eventOrganizers(first: 50) {
+      nodes {
+        ${EVENT_ORGANIZER_NODE}
+      }
+    }
+    eventPress(first: 100) {
+      nodes {
+        ... on PressArticle {
+          databaseId
+          title
+          pressArticleFields {
+            pressOutlet
+            pressUrl
+            pressLanguage
+            pressDate
+          }
+        }
+      }
+    }
+  }
+`
+
+const EVENT_FIELDS = `
+  ${EVENT_LOCAL_FIELDS}
+  ${EVENT_SHARED_FIELDS}
+  english: translation(language: EN) {
+    ${EVENT_SHARED_FIELDS}
+  }
+`
+
+const EVENT_SERIES_ORGANIZERS = `
+  eventSeriesFields {
+    seriesOrganizers(first: 50) {
+      nodes {
+        ${EVENT_ORGANIZER_NODE}
+      }
+    }
+  }
+`
+
+const EVENT_SERIES_FIELDS = `
+  databaseId
+  title
+  slug
+  content
+  excerpt
+  featuredImage {
+    node {
+      ${IMAGE_FRAGMENT}
+    }
+  }
+  ${EVENT_SERIES_ORGANIZERS}
+  english: translation(language: EN) {
+    ${EVENT_SERIES_ORGANIZERS}
+  }
+`
+
+export const GET_EVENTS = `
+  query GetEvents($language: LanguageCodeFilterEnum, $lang: LanguageCodeEnum!) {
+    events(where: { language: $language }, first: 200) {
+      nodes {
+        ${EVENT_FIELDS}
+      }
+    }
+  }
+`
+
+export const GET_EVENT_BY_SLUG = `
+  query GetEvent($slug: ID!, $lang: LanguageCodeEnum!) {
+    event(id: $slug, idType: SLUG) {
+      translation(language: $lang) {
+        ${EVENT_FIELDS}
+      }
+    }
+  }
+`
+
+export const GET_EVENT_BY_ID = `
+  query GetEventById($id: ID!, $lang: LanguageCodeEnum!) {
+    event(id: $id, idType: DATABASE_ID) {
+      ${EVENT_FIELDS}
+    }
+  }
+`
+
+export const GET_EVENT_SERIES_BY_SLUG = `
+  query GetEventSeries($slug: ID!, $lang: LanguageCodeEnum!) {
+    eventSeries(id: $slug, idType: SLUG) {
+      translation(language: $lang) {
+        ${EVENT_SERIES_FIELDS}
+      }
+    }
+  }
+`
+
+export const GET_EVENT_SERIES_BY_ID = `
+  query GetEventSeriesById($id: ID!, $lang: LanguageCodeEnum!) {
+    eventSeries(id: $id, idType: DATABASE_ID) {
+      ${EVENT_SERIES_FIELDS}
+    }
+  }
+`
+
+export const GET_EVENTS_FOR_SITEMAP = `
+  query GetEventsForSitemap($language: LanguageCodeFilterEnum) {
+    events(where: { language: $language }, first: 200) {
+      nodes {
+        slug
+        dateGmt
+        modifiedGmt
+        translations {
+          language { code }
+          slug
+        }
+      }
+    }
+  }
+`
+
+export const GET_EVENT_SERIES_FOR_SITEMAP = `
+  query GetEventSeriesForSitemap($language: LanguageCodeFilterEnum) {
+    eventSeriesItems(where: { language: $language }, first: 200) {
+      nodes {
+        slug
+        dateGmt
+        modifiedGmt
+        translations {
+          language { code }
+          slug
+        }
+      }
+    }
+  }
+`
