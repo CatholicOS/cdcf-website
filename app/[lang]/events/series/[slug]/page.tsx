@@ -134,7 +134,11 @@ export default async function EventSeriesPage({
         <h2 className="cdcf-heading mx-auto max-w-7xl px-4 text-3xl sm:px-6 lg:px-8">
           {t('seriesEvents')}
         </h2>
-        <EventsListing events={series.events} locale={lang} />
+        <EventsListing
+          events={series.events}
+          locale={lang}
+          showEmptyNotice={false}
+        />
       </section>
     </article>
   )

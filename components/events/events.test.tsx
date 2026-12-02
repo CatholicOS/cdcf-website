@@ -223,6 +223,21 @@ describe('EventsListing', () => {
     expect(titles(c)).toEqual(['Event 998'])
   })
 
+  it('omits the empty upcoming section when showEmptyNotice is false', async () => {
+    const c = mount(
+      await EventsListing({
+        events: [event(-2)],
+        locale: 'en',
+        now: NOW,
+        showEmptyNotice: false,
+      })
+    )
+    expect(c.textContent).not.toContain('Upcoming events')
+    expect(c.textContent).not.toContain('No upcoming events right now.')
+    expect(c.textContent).toContain('Past events')
+    expect(titles(c)).toEqual(['Event 998'])
+  })
+
   it('hides past events beyond 12 until "Show more past events" is clicked', async () => {
     const past = Array.from({ length: 14 }, (_, i) => event(-(i + 1)))
     const c = mount(
