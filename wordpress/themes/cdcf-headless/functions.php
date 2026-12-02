@@ -2137,6 +2137,9 @@ add_action('init', 'cdcf_register_event_post_types');
 add_action('acf/init', 'cdcf_register_event_field_groups');
 add_action('admin_notices', 'cdcf_event_shared_fields_notice');
 add_filter('admin_post_thumbnail_html', 'cdcf_event_thumbnail_help', 10, 2);
+add_filter('acf/validate_value/name=event_end', 'cdcf_event_validate_end', 10, 3);
+add_filter('acf/validate_value/name=event_country', 'cdcf_event_validate_country', 10, 3);
+add_filter('rest_pre_insert_event', 'cdcf_event_rest_pre_insert', 10, 2);
 
 // ─── Page Templates ──────────────────────────────────────────────────
 

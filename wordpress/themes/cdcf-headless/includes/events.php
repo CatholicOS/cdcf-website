@@ -157,257 +157,7 @@ function cdcf_event_timezone_choices(): array
  */
 function cdcf_event_country_choices(): array
 {
-    return [
-        'AD' => 'Andorra',
-        'AE' => 'United Arab Emirates',
-        'AF' => 'Afghanistan',
-        'AG' => 'Antigua & Barbuda',
-        'AI' => 'Anguilla',
-        'AL' => 'Albania',
-        'AM' => 'Armenia',
-        'AO' => 'Angola',
-        'AQ' => 'Antarctica',
-        'AR' => 'Argentina',
-        'AS' => 'American Samoa',
-        'AT' => 'Austria',
-        'AU' => 'Australia',
-        'AW' => 'Aruba',
-        'AX' => 'Åland Islands',
-        'AZ' => 'Azerbaijan',
-        'BA' => 'Bosnia & Herzegovina',
-        'BB' => 'Barbados',
-        'BD' => 'Bangladesh',
-        'BE' => 'Belgium',
-        'BF' => 'Burkina Faso',
-        'BG' => 'Bulgaria',
-        'BH' => 'Bahrain',
-        'BI' => 'Burundi',
-        'BJ' => 'Benin',
-        'BL' => 'St. Barthélemy',
-        'BM' => 'Bermuda',
-        'BN' => 'Brunei',
-        'BO' => 'Bolivia',
-        'BQ' => 'Caribbean Netherlands',
-        'BR' => 'Brazil',
-        'BS' => 'Bahamas',
-        'BT' => 'Bhutan',
-        'BV' => 'Bouvet Island',
-        'BW' => 'Botswana',
-        'BY' => 'Belarus',
-        'BZ' => 'Belize',
-        'CA' => 'Canada',
-        'CC' => 'Cocos (Keeling) Islands',
-        'CD' => 'Congo - Kinshasa',
-        'CF' => 'Central African Republic',
-        'CG' => 'Congo - Brazzaville',
-        'CH' => 'Switzerland',
-        'CI' => 'Côte d’Ivoire',
-        'CK' => 'Cook Islands',
-        'CL' => 'Chile',
-        'CM' => 'Cameroon',
-        'CN' => 'China',
-        'CO' => 'Colombia',
-        'CR' => 'Costa Rica',
-        'CU' => 'Cuba',
-        'CV' => 'Cape Verde',
-        'CW' => 'Curaçao',
-        'CX' => 'Christmas Island',
-        'CY' => 'Cyprus',
-        'CZ' => 'Czechia',
-        'DE' => 'Germany',
-        'DJ' => 'Djibouti',
-        'DK' => 'Denmark',
-        'DM' => 'Dominica',
-        'DO' => 'Dominican Republic',
-        'DZ' => 'Algeria',
-        'EC' => 'Ecuador',
-        'EE' => 'Estonia',
-        'EG' => 'Egypt',
-        'EH' => 'Western Sahara',
-        'ER' => 'Eritrea',
-        'ES' => 'Spain',
-        'ET' => 'Ethiopia',
-        'FI' => 'Finland',
-        'FJ' => 'Fiji',
-        'FK' => 'Falkland Islands',
-        'FM' => 'Micronesia',
-        'FO' => 'Faroe Islands',
-        'FR' => 'France',
-        'GA' => 'Gabon',
-        'GB' => 'United Kingdom',
-        'GD' => 'Grenada',
-        'GE' => 'Georgia',
-        'GF' => 'French Guiana',
-        'GG' => 'Guernsey',
-        'GH' => 'Ghana',
-        'GI' => 'Gibraltar',
-        'GL' => 'Greenland',
-        'GM' => 'Gambia',
-        'GN' => 'Guinea',
-        'GP' => 'Guadeloupe',
-        'GQ' => 'Equatorial Guinea',
-        'GR' => 'Greece',
-        'GS' => 'South Georgia & South Sandwich Islands',
-        'GT' => 'Guatemala',
-        'GU' => 'Guam',
-        'GW' => 'Guinea-Bissau',
-        'GY' => 'Guyana',
-        'HK' => 'Hong Kong SAR China',
-        'HM' => 'Heard & McDonald Islands',
-        'HN' => 'Honduras',
-        'HR' => 'Croatia',
-        'HT' => 'Haiti',
-        'HU' => 'Hungary',
-        'ID' => 'Indonesia',
-        'IE' => 'Ireland',
-        'IL' => 'Israel',
-        'IM' => 'Isle of Man',
-        'IN' => 'India',
-        'IO' => 'British Indian Ocean Territory',
-        'IQ' => 'Iraq',
-        'IR' => 'Iran',
-        'IS' => 'Iceland',
-        'IT' => 'Italy',
-        'JE' => 'Jersey',
-        'JM' => 'Jamaica',
-        'JO' => 'Jordan',
-        'JP' => 'Japan',
-        'KE' => 'Kenya',
-        'KG' => 'Kyrgyzstan',
-        'KH' => 'Cambodia',
-        'KI' => 'Kiribati',
-        'KM' => 'Comoros',
-        'KN' => 'St. Kitts & Nevis',
-        'KP' => 'North Korea',
-        'KR' => 'South Korea',
-        'KW' => 'Kuwait',
-        'KY' => 'Cayman Islands',
-        'KZ' => 'Kazakhstan',
-        'LA' => 'Laos',
-        'LB' => 'Lebanon',
-        'LC' => 'St. Lucia',
-        'LI' => 'Liechtenstein',
-        'LK' => 'Sri Lanka',
-        'LR' => 'Liberia',
-        'LS' => 'Lesotho',
-        'LT' => 'Lithuania',
-        'LU' => 'Luxembourg',
-        'LV' => 'Latvia',
-        'LY' => 'Libya',
-        'MA' => 'Morocco',
-        'MC' => 'Monaco',
-        'MD' => 'Moldova',
-        'ME' => 'Montenegro',
-        'MF' => 'St. Martin',
-        'MG' => 'Madagascar',
-        'MH' => 'Marshall Islands',
-        'MK' => 'North Macedonia',
-        'ML' => 'Mali',
-        'MM' => 'Myanmar (Burma)',
-        'MN' => 'Mongolia',
-        'MO' => 'Macao SAR China',
-        'MP' => 'Northern Mariana Islands',
-        'MQ' => 'Martinique',
-        'MR' => 'Mauritania',
-        'MS' => 'Montserrat',
-        'MT' => 'Malta',
-        'MU' => 'Mauritius',
-        'MV' => 'Maldives',
-        'MW' => 'Malawi',
-        'MX' => 'Mexico',
-        'MY' => 'Malaysia',
-        'MZ' => 'Mozambique',
-        'NA' => 'Namibia',
-        'NC' => 'New Caledonia',
-        'NE' => 'Niger',
-        'NF' => 'Norfolk Island',
-        'NG' => 'Nigeria',
-        'NI' => 'Nicaragua',
-        'NL' => 'Netherlands',
-        'NO' => 'Norway',
-        'NP' => 'Nepal',
-        'NR' => 'Nauru',
-        'NU' => 'Niue',
-        'NZ' => 'New Zealand',
-        'OM' => 'Oman',
-        'PA' => 'Panama',
-        'PE' => 'Peru',
-        'PF' => 'French Polynesia',
-        'PG' => 'Papua New Guinea',
-        'PH' => 'Philippines',
-        'PK' => 'Pakistan',
-        'PL' => 'Poland',
-        'PM' => 'St. Pierre & Miquelon',
-        'PN' => 'Pitcairn Islands',
-        'PR' => 'Puerto Rico',
-        'PS' => 'Palestinian Territories',
-        'PT' => 'Portugal',
-        'PW' => 'Palau',
-        'PY' => 'Paraguay',
-        'QA' => 'Qatar',
-        'RE' => 'Réunion',
-        'RO' => 'Romania',
-        'RS' => 'Serbia',
-        'RU' => 'Russia',
-        'RW' => 'Rwanda',
-        'SA' => 'Saudi Arabia',
-        'SB' => 'Solomon Islands',
-        'SC' => 'Seychelles',
-        'SD' => 'Sudan',
-        'SE' => 'Sweden',
-        'SG' => 'Singapore',
-        'SH' => 'St. Helena',
-        'SI' => 'Slovenia',
-        'SJ' => 'Svalbard & Jan Mayen',
-        'SK' => 'Slovakia',
-        'SL' => 'Sierra Leone',
-        'SM' => 'San Marino',
-        'SN' => 'Senegal',
-        'SO' => 'Somalia',
-        'SR' => 'Suriname',
-        'SS' => 'South Sudan',
-        'ST' => 'São Tomé & Príncipe',
-        'SV' => 'El Salvador',
-        'SX' => 'Sint Maarten',
-        'SY' => 'Syria',
-        'SZ' => 'Eswatini',
-        'TC' => 'Turks & Caicos Islands',
-        'TD' => 'Chad',
-        'TF' => 'French Southern Territories',
-        'TG' => 'Togo',
-        'TH' => 'Thailand',
-        'TJ' => 'Tajikistan',
-        'TK' => 'Tokelau',
-        'TL' => 'Timor-Leste',
-        'TM' => 'Turkmenistan',
-        'TN' => 'Tunisia',
-        'TO' => 'Tonga',
-        'TR' => 'Türkiye',
-        'TT' => 'Trinidad & Tobago',
-        'TV' => 'Tuvalu',
-        'TW' => 'Taiwan',
-        'TZ' => 'Tanzania',
-        'UA' => 'Ukraine',
-        'UG' => 'Uganda',
-        'UM' => 'U.S. Outlying Islands',
-        'US' => 'United States',
-        'UY' => 'Uruguay',
-        'UZ' => 'Uzbekistan',
-        'VA' => 'Vatican City',
-        'VC' => 'St. Vincent & Grenadines',
-        'VE' => 'Venezuela',
-        'VG' => 'British Virgin Islands',
-        'VI' => 'U.S. Virgin Islands',
-        'VN' => 'Vietnam',
-        'VU' => 'Vanuatu',
-        'WF' => 'Wallis & Futuna',
-        'WS' => 'Samoa',
-        'YE' => 'Yemen',
-        'YT' => 'Mayotte',
-        'ZA' => 'South Africa',
-        'ZM' => 'Zambia',
-        'ZW' => 'Zimbabwe',
-    ];
+    return require __DIR__ . '/data/event-countries.php';
 }
 
 /**
@@ -442,14 +192,15 @@ function cdcf_event_field(string $group, string $name, string $label, string $ty
     ], $extra);
 }
 
-/**
- * The three ACF field groups for events, series and press articles.
- */
-function cdcf_event_field_groups(): array
-{
-    $organizer_types = ['partner', 'acad_collab'];
+// Post types an event or series organizer can be.
+const CDCF_EVENT_ORGANIZER_TYPES = ['partner', 'acad_collab'];
 
-    $event_fields = [
+/**
+ * Event fields, part one: when and where (in editor order).
+ */
+function cdcf_event_when_where_fields(): array
+{
+    return [
         cdcf_event_field('event', 'event_start', 'Start (venue wall-clock time)', 'date_time_picker', [
             'required'       => 1,
             'display_format' => 'Y-m-d H:i',
@@ -457,6 +208,7 @@ function cdcf_event_field_groups(): array
             'first_day'      => 1,
         ]),
         cdcf_event_field('event', 'event_end', 'End (venue wall-clock time)', 'date_time_picker', [
+            'instructions'   => 'Optional; not before the start.',
             'display_format' => 'Y-m-d H:i',
             'return_format'  => 'Y-m-d H:i:s',
             'first_day'      => 1,
@@ -484,11 +236,22 @@ function cdcf_event_field_groups(): array
         cdcf_event_field('event', 'event_city', 'City', 'text'),
         cdcf_event_field('event', 'event_region', 'Region / state', 'text'),
         cdcf_event_field('event', 'event_country', 'Country', 'select', [
+            'instructions'  => 'Required unless the event is online.',
             'choices'       => cdcf_event_country_choices(),
             'allow_null'    => 1,
             'ui'            => 1,
             'return_format' => 'value',
         ]),
+    ];
+}
+
+/**
+ * Event fields, part two: status, registration, price and links (in editor
+ * order, after the place).
+ */
+function cdcf_event_status_link_fields(): array
+{
+    return [
         cdcf_event_field('event', 'event_status', 'Status', 'select', [
             'choices'       => [
                 'scheduled'   => 'Scheduled',
@@ -526,7 +289,7 @@ function cdcf_event_field_groups(): array
             'return_format' => 'object',
         ]),
         cdcf_event_field('event', 'event_organizers', 'Co-organizers', 'relationship', [
-            'post_type'     => $organizer_types,
+            'post_type'     => CDCF_EVENT_ORGANIZER_TYPES,
             'return_format' => 'object',
         ]),
         cdcf_event_field('event', 'event_press', 'Press coverage', 'relationship', [
@@ -534,63 +297,195 @@ function cdcf_event_field_groups(): array
             'return_format' => 'object',
         ]),
     ];
+}
 
-    $series_fields = [
-        cdcf_event_field('event_series', 'series_organizers', 'Organizers', 'relationship', [
-            'post_type'     => $organizer_types,
-            'return_format' => 'object',
-        ]),
-    ];
-
-    $press_fields = [
-        cdcf_event_field('press_article', 'press_outlet', 'Outlet', 'text'),
-        cdcf_event_field('press_article', 'press_url', 'URL', 'url'),
-        cdcf_event_field('press_article', 'press_language', 'Language', 'select', [
-            'choices'       => [
-                'en' => 'English', 'it' => 'Italian', 'es' => 'Spanish', 'fr' => 'French',
-                'pt' => 'Portuguese', 'de' => 'German', 'pl' => 'Polish', 'nl' => 'Dutch',
-                'other' => 'Other',
-            ],
-            'default_value' => 'en',
-            'allow_null'    => 0,
-            'return_format' => 'value',
-        ]),
-        cdcf_event_field('press_article', 'press_date', 'Date', 'date_picker', [
-            'display_format' => 'Y-m-d',
-            'return_format'  => 'Y-m-d',
-            'first_day'      => 1,
-        ]),
-    ];
-
+/**
+ * The ACF field group for events.
+ */
+function cdcf_event_field_group(): array
+{
     return [
-        [
-            'key'                => 'group_event_fields',
-            'title'              => 'Event Fields',
-            'fields'             => $event_fields,
-            'location'           => [[['param' => 'post_type', 'operator' => '==', 'value' => 'event']]],
-            'show_in_graphql'    => true,
-            'graphql_field_name' => 'eventFields',
-            'menu_order'         => 0,
-        ],
-        [
-            'key'                => 'group_event_series_fields',
-            'title'              => 'Event Series Fields',
-            'fields'             => $series_fields,
-            'location'           => [[['param' => 'post_type', 'operator' => '==', 'value' => 'event_series']]],
-            'show_in_graphql'    => true,
-            'graphql_field_name' => 'eventSeriesFields',
-            'menu_order'         => 0,
-        ],
-        [
-            'key'                => 'group_press_article_fields',
-            'title'              => 'Press Article Fields',
-            'fields'             => $press_fields,
-            'location'           => [[['param' => 'post_type', 'operator' => '==', 'value' => 'press_article']]],
-            'show_in_graphql'    => true,
-            'graphql_field_name' => 'pressArticleFields',
-            'menu_order'         => 0,
-        ],
+        'key'                => 'group_event_fields',
+        'title'              => 'Event Fields',
+        'fields'             => array_merge(cdcf_event_when_where_fields(), cdcf_event_status_link_fields()),
+        'location'           => [[['param' => 'post_type', 'operator' => '==', 'value' => 'event']]],
+        'show_in_graphql'    => true,
+        'graphql_field_name' => 'eventFields',
+        'menu_order'         => 0,
     ];
+}
+
+/**
+ * The ACF field group for event series.
+ */
+function cdcf_event_series_field_group(): array
+{
+    return [
+        'key'                => 'group_event_series_fields',
+        'title'              => 'Event Series Fields',
+        'fields'             => [
+            cdcf_event_field('event_series', 'series_organizers', 'Organizers', 'relationship', [
+                'post_type'     => CDCF_EVENT_ORGANIZER_TYPES,
+                'return_format' => 'object',
+            ]),
+        ],
+        'location'           => [[['param' => 'post_type', 'operator' => '==', 'value' => 'event_series']]],
+        'show_in_graphql'    => true,
+        'graphql_field_name' => 'eventSeriesFields',
+        'menu_order'         => 0,
+    ];
+}
+
+/**
+ * The ACF field group for press articles.
+ */
+function cdcf_press_article_field_group(): array
+{
+    return [
+        'key'                => 'group_press_article_fields',
+        'title'              => 'Press Article Fields',
+        'fields'             => [
+            cdcf_event_field('press_article', 'press_outlet', 'Outlet', 'text'),
+            cdcf_event_field('press_article', 'press_url', 'URL', 'url'),
+            cdcf_event_field('press_article', 'press_language', 'Language', 'select', [
+                'choices'       => [
+                    'en' => 'English', 'it' => 'Italian', 'es' => 'Spanish', 'fr' => 'French',
+                    'pt' => 'Portuguese', 'de' => 'German', 'pl' => 'Polish', 'nl' => 'Dutch',
+                    'other' => 'Other',
+                ],
+                'default_value' => 'en',
+                'allow_null'    => 0,
+                'return_format' => 'value',
+            ]),
+            cdcf_event_field('press_article', 'press_date', 'Date', 'date_picker', [
+                'display_format' => 'Y-m-d',
+                'return_format'  => 'Y-m-d',
+                'first_day'      => 1,
+            ]),
+        ],
+        'location'           => [[['param' => 'post_type', 'operator' => '==', 'value' => 'press_article']]],
+        'show_in_graphql'    => true,
+        'graphql_field_name' => 'pressArticleFields',
+        'menu_order'         => 0,
+    ];
+}
+
+/**
+ * The three ACF field groups for events, series and press articles.
+ */
+function cdcf_event_field_groups(): array
+{
+    return [
+        cdcf_event_field_group(),
+        cdcf_event_series_field_group(),
+        cdcf_press_article_field_group(),
+    ];
+}
+
+/**
+ * The error message when `$end` is before `$start`, else null. Both are wall
+ * times in the event's own zone, so they compare directly; an empty or
+ * unparseable value is left to the field's own checks.
+ */
+function cdcf_event_end_error(string $start, string $end): ?string
+{
+    if ($start === '' || $end === '') {
+        return null;
+    }
+    $utc   = new DateTimeZone('UTC');
+    $begin = date_create_immutable($start, $utc);
+    $until = date_create_immutable($end, $utc);
+    if ($begin === false || $until === false || $until >= $begin) {
+        return null;
+    }
+    return __('The end cannot be before the start.', 'cdcf-headless');
+}
+
+/**
+ * The value an event field was given in the ACF form being validated, or ''.
+ * ACF checks its own nonce before it runs value validation.
+ */
+function cdcf_event_submitted_value(string $name): string
+{
+    // phpcs:ignore WordPress.Security.NonceVerification.Missing -- ACF verified its nonce before validating.
+    $acf   = isset($_POST['acf']) && is_array($_POST['acf']) ? $_POST['acf'] : [];
+    $value = $acf['field_event_' . $name] ?? '';
+    return is_string($value) ? sanitize_text_field(wp_unslash($value)) : '';
+}
+
+/**
+ * Refuse an end before the start in wp-admin
+ * (hooked on acf/validate_value/name=event_end).
+ *
+ * @param bool|string $valid
+ * @param mixed       $value
+ * @return bool|string
+ */
+function cdcf_event_validate_end($valid, $value, array $field)
+{
+    if ($valid !== true || ($field['key'] ?? '') !== 'field_event_event_end') {
+        return $valid;
+    }
+    $error = cdcf_event_end_error(cdcf_event_submitted_value('event_start'), is_string($value) ? $value : '');
+    return $error ?? $valid;
+}
+
+/**
+ * Require a country unless the event is online
+ * (hooked on acf/validate_value/name=event_country).
+ *
+ * @param bool|string $valid
+ * @param mixed       $value
+ * @return bool|string
+ */
+function cdcf_event_validate_country($valid, $value, array $field)
+{
+    if ($valid !== true || ($field['key'] ?? '') !== 'field_event_event_country') {
+        return $valid;
+    }
+    if (!empty($value) || cdcf_event_submitted_value('event_attendance') === 'online') {
+        return $valid;
+    }
+    return __('Choose a country, or set the attendance to Online.', 'cdcf-headless');
+}
+
+/**
+ * An event field's value after a REST write: the request's `meta` or `acf`
+ * value when it sets one, else the stored value.
+ */
+function cdcf_event_rest_value(WP_REST_Request $request, int $post_id, string $name): string
+{
+    foreach (['meta', 'acf'] as $param) {
+        $values = $request->get_param($param);
+        if (is_array($values) && array_key_exists($name, $values)) {
+            return is_string($values[$name]) ? $values[$name] : '';
+        }
+    }
+    return $post_id > 0 ? (string) get_post_meta($post_id, $name, true) : '';
+}
+
+/**
+ * Refuse a REST write that leaves an event ending before it starts
+ * (hooked on rest_pre_insert_event). REST writes go through the meta bridge,
+ * not ACF's form validation, so the ACF check above does not see them.
+ *
+ * @param stdClass|WP_Error $prepared_post
+ * @return stdClass|WP_Error
+ */
+function cdcf_event_rest_pre_insert($prepared_post, WP_REST_Request $request)
+{
+    if (is_wp_error($prepared_post)) {
+        return $prepared_post;
+    }
+    $post_id = (int) ($request->get_param('id') ?? 0);
+    $error   = cdcf_event_end_error(
+        cdcf_event_rest_value($request, $post_id, 'event_start'),
+        cdcf_event_rest_value($request, $post_id, 'event_end')
+    );
+    if ($error === null) {
+        return $prepared_post;
+    }
+    return new WP_Error('cdcf_event_end_before_start', $error, ['status' => 400]);
 }
 
 /**

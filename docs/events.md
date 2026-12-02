@@ -41,9 +41,10 @@ a non-English event are ignored; a notice on those edit screens says so
    cover image and the fields in **Event Fields**. Do not give an event the
    slug `series`: `/events/series` is reserved for series pages.
 2. Set the start and end as the wall-clock time at the venue, and pick the
-   **Time zone** of the venue. Do not convert to your own zone.
+   **Time zone** of the venue. Do not convert to your own zone. The end is
+   optional but cannot be before the start: WordPress refuses to save it.
 3. Choose **Attendance**: in person, online or hybrid. Online events hide the
-   venue.
+   venue. The **Country** is required unless the event is online.
 4. Add the **Series** (optional), the **Co-organizers** (partners and academic
    collaborations) and any **Press coverage** (create Press Articles first).
 5. Publish, then run **Translate All** from the AI Translation box under

@@ -104,6 +104,22 @@ final class EventsRegistrationTest extends TestCase
         $this->assertSame(['press_article'], $fields['event_press']['post_type']);
     }
 
+    public function test_field_groups_keep_the_editor_field_order(): void
+    {
+        $names = static fn (array $group): array => array_column($group['fields'], 'name');
+        $groups = cdcf_event_field_groups();
+        $this->assertSame([
+            'event_start', 'event_end', 'event_timezone', 'event_attendance', 'event_has_writeup',
+            'event_venue_name', 'event_street_address', 'event_postal_code', 'event_city',
+            'event_region', 'event_country', 'event_status', 'event_previous_start',
+            'event_registration_url', 'event_price', 'event_price_currency', 'event_highlights',
+            'event_series', 'event_organizers', 'event_press',
+        ], $names($groups[0]));
+        $this->assertSame(['series_organizers'], $names($groups[1]));
+        $this->assertSame(['press_outlet', 'press_url', 'press_language', 'press_date'], $names($groups[2]));
+        $this->assertSame(['partner', 'acad_collab'], $groups[1]['fields'][0]['post_type']);
+    }
+
     public function test_notice_shows_on_non_english_event_only(): void
     {
         Functions\when('get_current_screen')->justReturn((object) ['post_type' => 'event', 'base' => 'post']);
