@@ -14,15 +14,22 @@ describe('validateAmountCents', () => {
     expect(validateAmountCents(500)).toEqual({ ok: true, amountCents: 500 })
   })
 
-  it('accepts an amount at the cap', () => {
-    expect(validateAmountCents(20000)).toEqual({
+  it('accepts a gift above the former $200 cap', () => {
+    expect(validateAmountCents(25_000)).toEqual({
       ok: true,
-      amountCents: 20000,
+      amountCents: 25_000,
     })
   })
 
-  it('rejects one cent above the cap', () => {
-    expect(validateAmountCents(20001)).toEqual({
+  it("accepts an amount at Stripe's ceiling", () => {
+    expect(validateAmountCents(99_999_999)).toEqual({
+      ok: true,
+      amountCents: 99_999_999,
+    })
+  })
+
+  it("rejects one cent above Stripe's ceiling", () => {
+    expect(validateAmountCents(100_000_000)).toEqual({
       ok: false,
       reason: 'above_maximum',
     })
@@ -61,9 +68,9 @@ describe('validateAmountCents', () => {
     })
   })
 
-  it('exports the cap and floor the spec fixes', () => {
+  it("exports the floor and Stripe's ceiling", () => {
     expect(MIN_DONATION_CENTS).toBe(500)
-    expect(MAX_DONATION_CENTS).toBe(20000)
+    expect(MAX_DONATION_CENTS).toBe(99_999_999)
   })
 })
 

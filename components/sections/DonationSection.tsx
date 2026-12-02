@@ -15,7 +15,7 @@ interface DonationSectionProps {
   projects: DonatableProject[]
 }
 
-/** "10,25,50,100" -> [10, 25, 50, 100], dropping anything above the cap. */
+/** "10,25,50,100" -> [10, 25, 50, 100], dropping anything Stripe would refuse. */
 export function parsePresets(raw: string | null): number[] {
   const presets = (raw ?? '10,25,50,100')
     .split(',')
@@ -56,7 +56,6 @@ export default async function DonationSection({
         locale={locale}
         projects={projects}
         presetAmounts={parsePresets(fields?.donatePresetAmounts ?? null)}
-        aboveCapHtml={fields?.donateAboveCapBody ?? ''}
       />
 
       {fields?.donateTaxDisclaimer && (

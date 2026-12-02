@@ -232,7 +232,6 @@ export interface WPPage {
     donateAppealBody: string | null
     donatePresetAmounts: string | null
     donateTaxDisclaimer: string | null
-    donateAboveCapBody: string | null
     donateThankYouBody: string | null
   } | null
 }

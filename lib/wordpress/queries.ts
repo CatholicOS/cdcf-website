@@ -294,7 +294,6 @@ const PAGE_FIELDS = `
     donateAppealBody
     donatePresetAmounts
     donateTaxDisclaimer
-    donateAboveCapBody
     donateThankYouBody
   }
 `

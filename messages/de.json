@@ -599,7 +599,7 @@
     "submit": "Jetzt spenden",
     "submitting": "Weiterleitung…",
     "belowMinimum": "Die Mindestspende beträgt 5 $.",
-    "aboveMaximum": "Spenden über 200 $ werden direkt mit unserer Verwaltung abgestimmt.",
+    "aboveMaximum": "Online können wir Spenden bis 999.999 $ annehmen. Für eine größere Spende wenden Sie sich bitte an unsere Verwaltung.",
     "invalidAmount": "Bitte geben Sie einen ganzen Dollarbetrag ein.",
     "failed": "Die Zahlung konnte nicht gestartet werden. Bitte versuchen Sie es erneut.",
     "cancelled": "Ihre Spende wurde abgebrochen. Es wurde nichts abgebucht.",

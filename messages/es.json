@@ -599,7 +599,7 @@
     "submit": "Donar ahora",
     "submitting": "Redirigiendo…",
     "belowMinimum": "El donativo mínimo es de 5 $.",
-    "aboveMaximum": "Los donativos superiores a 200 $ se gestionan directamente con nuestras oficinas administrativas.",
+    "aboveMaximum": "El donativo más alto que podemos recibir en línea es de 999.999 $. Para un donativo mayor, póngase en contacto con nuestras oficinas administrativas.",
     "invalidAmount": "Introduzca un importe en dólares enteros.",
     "failed": "No se ha podido iniciar el pago. Inténtelo de nuevo.",
     "cancelled": "Su donativo se ha cancelado. No se ha cobrado nada.",

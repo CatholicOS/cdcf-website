@@ -21,19 +21,17 @@ interface DonationFormProps {
   locale: string
   projects: DonatableProject[]
   presetAmounts: number[]
-  aboveCapHtml: string
 }
 
 /**
  * The donation form: frequency, preset and custom amount, optional project
- * designation. Above the cap it shows the editor's above-cap panel instead
- * of the button; the server enforces the same limits regardless.
+ * designation. It checks the floor and Stripe's ceiling before calling the
+ * server, which enforces the same limits regardless.
  */
 export default function DonationForm({
   locale,
   projects,
   presetAmounts,
-  aboveCapHtml,
 }: DonationFormProps) {
   const t = useTranslations('donate')
   const [dollars, setDollars] = useState<string>(
@@ -76,7 +74,7 @@ export default function DonationForm({
 
   const parsed = Number(dollars)
   const amountCents = Number.isInteger(parsed) ? parsed * 100 : Number.NaN
-  const aboveCap =
+  const aboveMax =
     Number.isFinite(amountCents) && amountCents > MAX_DONATION_CENTS
   const belowMin =
     Number.isFinite(amountCents) && amountCents < MIN_DONATION_CENTS
@@ -98,6 +96,10 @@ export default function DonationForm({
     }
     if (belowMin) {
       setError(t('belowMinimum'))
+      return
+    }
+    if (aboveMax) {
+      setError(t('aboveMaximum'))
       return
     }
 
@@ -178,6 +180,7 @@ export default function DonationForm({
           type="number"
           inputMode="numeric"
           min={MIN_DONATION_CENTS / 100}
+          max={Math.floor(MAX_DONATION_CENTS / 100)}
           step={1}
           value={dollars}
           onChange={(e) => changeAmount(e.target.value)}
@@ -205,21 +208,13 @@ export default function DonationForm({
         </label>
       )}
 
-      {aboveCap ? (
-        <div
-          className="prose rounded-md bg-amber-50 p-4"
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
-          dangerouslySetInnerHTML={{ __html: aboveCapHtml }}
-        />
-      ) : (
-        <button
-          type="submit"
-          disabled={submitting}
-          className="cdcf-btn-primary w-full disabled:opacity-60"
-        >
-          {submitting ? t('submitting') : t('submit')}
-        </button>
-      )}
+      <button
+        type="submit"
+        disabled={submitting}
+        className="cdcf-btn-primary w-full disabled:opacity-60"
+      >
+        {submitting ? t('submitting') : t('submit')}
+      </button>
 
       {error && <p className="text-sm text-red-700">{error}</p>}
     </form>

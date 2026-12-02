@@ -599,7 +599,7 @@
     "submit": "Faire un don",
     "submitting": "Redirection…",
     "belowMinimum": "Le don minimum est de 5 $.",
-    "aboveMaximum": "Les dons supérieurs à 200 $ sont organisés directement avec nos bureaux administratifs.",
+    "aboveMaximum": "Le don le plus élevé que nous pouvons recevoir en ligne est de 999 999 $. Pour un don plus important, veuillez contacter nos bureaux administratifs.",
     "invalidAmount": "Veuillez saisir un montant en dollars entiers.",
     "failed": "Le paiement n'a pas pu être lancé. Veuillez réessayer.",
     "cancelled": "Votre don a été annulé. Rien n'a été débité.",

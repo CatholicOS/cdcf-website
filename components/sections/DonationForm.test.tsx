@@ -68,12 +68,7 @@ function mount(
   ]
 ) {
   const r = renderDom(
-    <DonationForm
-      locale="it"
-      projects={projects}
-      presetAmounts={[10, 25]}
-      aboveCapHtml="<p>Call the office</p>"
-    />
+    <DonationForm locale="it" projects={projects} presetAmounts={[10, 25]} />
   )
   unmount = r.unmount
   return r.container
@@ -139,12 +134,34 @@ describe('DonationForm', () => {
     })
   })
 
-  it('swaps the button for the above-cap panel over $200', () => {
+  it('sends a gift above the former $200 cap to the server', async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ error: 'x' }), { status: 502 })
+    )
     const c = mount()
-    typeInto(q<HTMLInputElement>(c, 'input'), '250')
+    typeInto(q<HTMLInputElement>(c, 'input'), '5000')
+    await act(async () => {
+      q<HTMLFormElement>(c, 'form').dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true })
+      )
+    })
 
-    expect(c.textContent).toContain('Call the office')
-    expect(c.querySelector('button[type=submit]')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledOnce()
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body.amountCents).toBe(500_000)
+  })
+
+  it("refuses an amount above Stripe's ceiling without calling the server", async () => {
+    const c = mount()
+    typeInto(q<HTMLInputElement>(c, 'input'), '1000000')
+    await act(async () => {
+      q<HTMLFormElement>(c, 'form').dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true })
+      )
+    })
+
+    expect(c.textContent).toContain('The largest gift we can take online')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('refuses an amount below the floor without calling the server', async () => {
@@ -310,12 +327,14 @@ describe('DonationStatus', () => {
 })
 
 describe('parsePresets', () => {
-  it('drops values above the cap, non-integers and junk', () => {
-    expect(parsePresets('10, 25,250,7.5,abc,200')).toEqual([10, 25, 200])
+  it("keeps large gifts, drops amounts over Stripe's ceiling, non-integers and junk", () => {
+    expect(parsePresets('10, 25,250,7.5,abc,1000000,500')).toEqual([
+      10, 25, 250, 500,
+    ])
   })
 
   it('falls back to the defaults when nothing usable is left', () => {
-    expect(parsePresets('500,0')).toEqual([10, 25, 50, 100])
+    expect(parsePresets('1000000,0')).toEqual([10, 25, 50, 100])
     expect(parsePresets(null)).toEqual([10, 25, 50, 100])
   })
 })
