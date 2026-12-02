@@ -599,7 +599,7 @@
     "submit": "Dona ora",
     "submitting": "Reindirizzamento…",
     "belowMinimum": "Il dono minimo è di 5 $.",
-    "aboveMaximum": "I doni superiori a 200 $ si concordano direttamente con i nostri uffici amministrativi.",
+    "aboveMaximum": "Il dono più alto che possiamo ricevere online è di 999.999 $. Per un dono maggiore, contatta i nostri uffici amministrativi.",
     "invalidAmount": "Inserisci un importo in dollari interi.",
     "failed": "Non è stato possibile avviare il pagamento. Riprova.",
     "cancelled": "La tua donazione è stata annullata. Non è stato addebitato nulla.",

@@ -599,7 +599,7 @@
     "submit": "Doar agora",
     "submitting": "A redirecionar…",
     "belowMinimum": "A doação mínima é de 5 $.",
-    "aboveMaximum": "Doações acima de 200 $ são tratadas diretamente com os nossos serviços administrativos.",
+    "aboveMaximum": "A doação mais alta que podemos receber online é de 999.999 $. Para uma doação maior, contacte os nossos serviços administrativos.",
     "invalidAmount": "Introduza um valor em dólares inteiros.",
     "failed": "Não foi possível iniciar o pagamento. Tente novamente.",
     "cancelled": "A sua doação foi cancelada. Nada foi cobrado.",

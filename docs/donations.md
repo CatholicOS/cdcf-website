@@ -1,14 +1,24 @@
 # Donations
 
 The `/donate` page takes one-time and monthly gifts through Stripe-hosted
-Checkout, capped at $200 per contribution. Design:
+Checkout. Design:
 [`superpowers/specs/2026-08-21-donation-page-design.md`](superpowers/specs/2026-08-21-donation-page-design.md).
+
+The design capped gifts at $200, below the IRS $250 written-acknowledgment
+threshold. The Board has since lifted that cap. The only upper bound is
+Stripe's own ceiling for one USD charge ($999,999.99, `MAX_DONATION_CENTS` in
+`lib/donate/validation.ts`), checked before any Stripe call. Every
+acknowledgment already carries what the IRS asks of a contemporaneous written
+acknowledgment for gifts of $250 or more: the Foundation's name and EIN, the
+amount, the date and the statement that no goods or services were provided.
+A gift refunded after its acknowledgment was sent leaves that acknowledgment
+standing, so tell the donor when you refund a large gift.
 
 ## How a gift flows
 
 1. The form (`components/sections/DonationForm.tsx`) posts to
-   `POST /api/donate/create-session`, which checks the floor, the cap, the
-   frequency and the designation against the live allowlist, then creates a
+   `POST /api/donate/create-session`, which checks the floor, Stripe's ceiling,
+   the frequency and the designation against the live allowlist, then creates a
    Checkout Session and returns its URL.
 2. The donor pays on Stripe's page and returns to `/donate?status=success`.
    That redirect only changes what the page shows; nothing is fulfilled on
@@ -149,8 +159,7 @@ settings.
 - [ ] **Payment methods.** Leave them to Stripe (the session sets no
       `payment_method_types`), with Link on.
 - [ ] **Adaptive Pricing off.** Settings → Payments → Adaptive Pricing. Gifts
-      are USD only, which keeps the cap and the acknowledged amount
-      unambiguous.
+      are USD only, which keeps the acknowledged amount unambiguous.
 - [ ] **Radar Lite.** The included plan covers card-testing prevention.
       Custom rules need Radar Plus, so the per-IP limit lives in
       `create-session`. Upgrade only if monitoring shows card testing getting
@@ -198,8 +207,8 @@ settings.
    `.deleted`, `.paused` and `.resumed`. Put each signing
    secret in the matching environment's `STRIPE_WEBHOOK_SECRET`.
 2. **Content.** Create the `donate` page in each language with the `Donate`
-   template, fill its five fields (appeal, preset amounts, tax disclaimer,
-   above-cap text, thank-you text), and tick "Accepts Donations" on the
+   template, fill its four fields (appeal, preset amounts, tax disclaimer,
+   thank-you text), and tick "Accepts Donations" on the
    **English** post of each project that should appear in the picker. The
    flag is read from the English post for every language (a project with no
    English translation uses its own flag).

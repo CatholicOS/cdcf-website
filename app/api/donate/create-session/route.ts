@@ -65,8 +65,7 @@ export async function POST(request: NextRequest) {
 
   const amount = validateAmountCents(body.amountCents)
   if (!amount.ok) {
-    // above_maximum is a routing decision in the UI, not a user error —
-    // but the server still refuses it, since the form can be bypassed.
+    // The form checks the same bounds, but it can be bypassed.
     return NextResponse.json({ error: amount.reason }, { status: 400 })
   }
 

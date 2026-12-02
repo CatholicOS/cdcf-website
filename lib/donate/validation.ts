@@ -5,10 +5,12 @@
  *  testing, which is the main abuse vector on a public donation form. */
 export const MIN_DONATION_CENTS = 500
 
-/** The cap keeps every contribution below the $250 IRS written-
- *  acknowledgment threshold. Separate contributions are not aggregated,
- *  so a $200/month recurring gift stays under it too. */
-export const MAX_DONATION_CENTS = 20_000
+/** Stripe's own ceiling for a single USD charge ($999,999.99). There is no
+ *  policy cap (the Board lifted the $200 one): the bound only refuses, before
+ *  any Stripe call, an amount Stripe would reject anyway. Every gift's
+ *  acknowledgment already meets the IRS written-acknowledgment rule for
+ *  contributions of $250 or more. */
+export const MAX_DONATION_CENTS = 99_999_999
 
 /** The only two intervals a donor can choose. */
 export type DonationFrequency = 'once' | 'monthly'
@@ -24,7 +26,7 @@ export type ProjectSlugValidation =
 
 /**
  * Check a donation amount from a request body. Only a JavaScript integer
- * number of cents between the floor and the cap passes; a numeric string is
+ * number of cents between the floor and Stripe's ceiling passes; a numeric string is
  * refused, so a hand-written body cannot slip one past the type check.
  */
 export function validateAmountCents(value: unknown): AmountValidation {
