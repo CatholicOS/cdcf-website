@@ -5,6 +5,8 @@ import {
   getPostsForSitemap,
   getProjectsForSitemap,
   getAcademicCollaborationsForSitemap,
+  getEventsForSitemap,
+  getEventSeriesForSitemap,
   getAuthors,
 } from '@/lib/wordpress/api'
 import { deriveAuthorSlug } from '@/lib/author-profile'
@@ -94,15 +96,18 @@ export async function GET(
     return new Response('Not Found', { status: 404 })
   }
 
-  const [pages, posts, projects, collaborations, authors] = await Promise.all([
-    getAllPages(lang, { tags: ['sitemap'] }),
-    getPostsForSitemap(lang, { tags: ['sitemap'] }),
-    getProjectsForSitemap(lang, { tags: ['sitemap'] }),
-    getAcademicCollaborationsForSitemap(lang, { tags: ['sitemap'] }),
-    // Authors are language-independent (the public slug is derived from the
-    // display name, identical across locales), so this isn't fetched per-lang.
-    getAuthors(),
-  ])
+  const [pages, posts, projects, collaborations, events, eventSeries, authors] =
+    await Promise.all([
+      getAllPages(lang, { tags: ['sitemap'] }),
+      getPostsForSitemap(lang, { tags: ['sitemap'] }),
+      getProjectsForSitemap(lang, { tags: ['sitemap'] }),
+      getAcademicCollaborationsForSitemap(lang, { tags: ['sitemap'] }),
+      getEventsForSitemap(lang, { tags: ['sitemap'] }),
+      getEventSeriesForSitemap(lang, { tags: ['sitemap'] }),
+      // Authors are language-independent (the public slug is derived from the
+      // display name, identical across locales), so this isn't fetched per-lang.
+      getAuthors(),
+    ])
 
   const entries: string[] = []
 
@@ -176,6 +181,44 @@ export async function GET(
       urlEntryByLocale(
         buildUrl(lang, ownPath),
         collaboration.modified,
+        'weekly',
+        0.6,
+        pathByLocale
+      )
+    )
+  }
+
+  for (const event of events) {
+    const ownPath = `/events/${event.slug}`
+    const pathByLocale = new Map<string, string>([[lang, ownPath]])
+    for (const t of event.translations) {
+      if (knownLocales.has(t.code)) {
+        pathByLocale.set(t.code, `/events/${t.slug}`)
+      }
+    }
+    entries.push(
+      urlEntryByLocale(
+        buildUrl(lang, ownPath),
+        event.modified,
+        'weekly',
+        0.6,
+        pathByLocale
+      )
+    )
+  }
+
+  for (const series of eventSeries) {
+    const ownPath = `/events/series/${series.slug}`
+    const pathByLocale = new Map<string, string>([[lang, ownPath]])
+    for (const t of series.translations) {
+      if (knownLocales.has(t.code)) {
+        pathByLocale.set(t.code, `/events/series/${t.slug}`)
+      }
+    }
+    entries.push(
+      urlEntryByLocale(
+        buildUrl(lang, ownPath),
+        series.modified,
         'weekly',
         0.6,
         pathByLocale

@@ -251,6 +251,7 @@ export default function Header() {
       label: t('news'),
       children: [
         { href: '/blog', label: t('latestArticles') },
+        { href: '/events', label: t('events') },
         { href: '/blog/authors', label: t('ourAuthors') },
       ],
     },

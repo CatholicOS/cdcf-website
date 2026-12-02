@@ -19,7 +19,8 @@ vi.mock('@/src/i18n/navigation', () => ({
 
 import PageRenderer from './PageRenderer'
 import { renderDom } from '@/components/testing/renderDom'
-import type { WPPage, WPTeamMember } from '@/lib/wordpress/types'
+import type { WPPage, WPPost, WPTeamMember } from '@/lib/wordpress/types'
+import type { EventView } from '@/lib/events/model'
 
 let unmount = () => {}
 afterEach(() => unmount())
@@ -189,5 +190,147 @@ describe('PageRenderer Home sponsors and partners', () => {
     )
     unmount = view.unmount
     expect(view.container.querySelector('h2')).toBeNull()
+  })
+})
+
+const DAY = 24 * 60 * 60 * 1000
+
+/** An in-person event starting `days` from now (negative: in the past). */
+function event(days: number): EventView {
+  const start = new Date(Date.now() + days * DAY)
+  const id = 1000 + days
+  return {
+    id,
+    slug: `event-${id}`,
+    title: `Event ${id}`,
+    excerpt: '',
+    contentHtml: '',
+    image: null,
+    start,
+    end: new Date(start.getTime() + 2 * 60 * 60 * 1000),
+    timeZone: 'Europe/Rome',
+    previousStart: null,
+    attendance: 'in_person',
+    status: 'scheduled',
+    venueName: null,
+    streetAddress: null,
+    postalCode: null,
+    city: 'Rome',
+    region: null,
+    country: 'IT',
+    registrationUrl: 'https://example.org/register',
+    price: 0,
+    currency: 'USD',
+    hasWriteup: false,
+    highlights: null,
+    series: null,
+    organizers: [],
+    press: [],
+  }
+}
+
+/** The first element matching `selector` whose text is exactly `text`. */
+function byText(root: ParentNode, selector: string, text: string) {
+  const found = [...root.querySelectorAll(selector)].find(
+    (e) => e.textContent === text
+  )
+  if (!found) throw new Error(`no ${selector} reading "${text}"`)
+  return found
+}
+
+/** Whether `a` comes before `b` in document order. */
+function precedes(a: Node, b: Node) {
+  return Boolean(
+    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+  )
+}
+
+describe('PageRenderer events', () => {
+  const home = {
+    title: 'Home',
+    content: null,
+    template: { templateName: 'Home' },
+  } as unknown as WPPage
+
+  it('renders the Home strip before the sponsor band', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: home,
+        events: [event(5)],
+        sponsors: [
+          {
+            databaseId: 1,
+            title: 'A Sponsor',
+            featuredImage: null,
+            sponsorFields: { sponsorTier: ['bronze'], sponsorUrl: null },
+          },
+        ],
+      })
+    )
+    unmount = view.unmount
+    const strip = byText(view.container, 'h2', 'upcomingHeading')
+    const sponsors = byText(view.container, 'h2', 'title')
+    expect(precedes(strip, sponsors)).toBe(true)
+    expect(view.container.textContent).toContain('Event 1005')
+  })
+
+  it('shows no upcoming heading on Home when every event is past', async () => {
+    const view = renderDom(
+      await PageRenderer({ page: home, events: [event(-5)] })
+    )
+    unmount = view.unmount
+    expect(view.container.textContent).not.toContain('upcomingHeading')
+    expect(view.container.textContent).not.toContain('Event 995')
+  })
+
+  it('renders the Blog strip above the posts', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: {
+          title: 'Blog',
+          content: null,
+          template: { templateName: 'Blog' },
+        } as unknown as WPPage,
+        events: [event(3)],
+        posts: [
+          {
+            title: 'A Post',
+            slug: 'a-post',
+            date: null,
+            excerpt: null,
+            featuredImage: null,
+            author: null,
+            tags: { nodes: [] },
+          } as unknown as WPPost,
+        ],
+      })
+    )
+    unmount = view.unmount
+    const strip = byText(view.container, 'h2', 'upcomingHeading')
+    const post = byText(view.container, 'h3', 'A Post')
+    expect(precedes(strip, post)).toBe(true)
+  })
+
+  it('renders the Events page content, then upcoming and past events', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: {
+          title: 'Events',
+          content: '<p>Meet us in person.</p>',
+          template: { templateName: 'Events' },
+        } as unknown as WPPage,
+        events: [event(-4), event(4)],
+      })
+    )
+    unmount = view.unmount
+    const intro = byText(view.container, 'p', 'Meet us in person.')
+    const upcoming = byText(view.container, 'h2', 'upcomingHeading')
+    const past = byText(view.container, 'h2', 'pastHeading')
+    expect(precedes(intro, upcoming)).toBe(true)
+    expect(precedes(upcoming, past)).toBe(true)
+    expect(precedes(upcoming, byText(view.container, 'h3', 'Event 1004'))).toBe(
+      true
+    )
+    expect(precedes(past, byText(view.container, 'h3', 'Event 996'))).toBe(true)
   })
 })
