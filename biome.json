@@ -13,5 +13,11 @@
     "parser": {
       "tailwindDirectives": true
     }
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!scripts/tests/bats"
+    ]
   }
 }
