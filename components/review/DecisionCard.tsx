@@ -16,7 +16,7 @@ export function DecisionCard({
     dateStyle: 'medium',
   })
   return (
-    <section className="cdcf-card space-y-3">
+    <section id="decision" className="cdcf-card space-y-3">
       <h2 className="cdcf-heading text-xl">{t('decision.heading')}</h2>
       <p className="text-lg font-semibold">
         {t(voteLabelKey(kind, decision.decision))}

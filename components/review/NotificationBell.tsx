@@ -5,7 +5,12 @@ import { useTranslations } from 'next-intl'
 import { BellIcon } from '@heroicons/react/24/outline'
 import { Link, usePathname, useRouter } from '@/src/i18n/navigation'
 import { jsonInit, reviewFetch } from '@/lib/review-client'
-import { INBOX_CHANGED_EVENT, inboxHref } from '@/lib/review-inbox'
+import {
+  INBOX_CHANGED_EVENT,
+  inboxHref,
+  REVIEW_TARGET_EVENT,
+  type ReviewTargetDetail,
+} from '@/lib/review-inbox'
 import type { InboxCount, InboxItem, InboxPage } from '@/lib/review-types'
 import { InboxItemSummary } from './InboxItemSummary'
 
@@ -130,7 +135,16 @@ export function NotificationBell() {
 
   const follow = async (item: InboxItem) => {
     close()
-    router.push(inboxHref(item))
+    const href = inboxHref(item)
+    router.push(href)
+    const hashAt = href.indexOf('#')
+    if (hashAt !== -1) {
+      window.dispatchEvent(
+        new CustomEvent<ReviewTargetDetail>(REVIEW_TARGET_EVENT, {
+          detail: { projectId: item.project.id, hash: href.slice(hashAt) },
+        })
+      )
+    }
     if (!item.read) {
       const result = await reviewFetch<InboxCount>(
         '/api/review/inbox/read',

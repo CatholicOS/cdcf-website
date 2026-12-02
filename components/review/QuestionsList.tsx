@@ -13,7 +13,7 @@ export function QuestionsList({
   return (
     <ul className="space-y-4">
       {questions.map((q) => (
-        <li key={q.id} className="cdcf-card space-y-3">
+        <li key={q.id} id={`entry-${q.id}`} className="cdcf-card space-y-3">
           <p className="whitespace-pre-line text-sm text-gray-800">
             {q.body_md}
           </p>
@@ -23,7 +23,11 @@ export function QuestionsList({
             </p>
           ) : (
             q.answers.map((a) => (
-              <div key={a.id} className="border-l-2 border-cdcf-navy pl-3">
+              <div
+                key={a.id}
+                id={`entry-${a.id}`}
+                className="border-l-2 border-cdcf-navy pl-3"
+              >
                 <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
                   {t('questions.submitter')}
                 </p>

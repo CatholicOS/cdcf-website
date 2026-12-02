@@ -27,6 +27,14 @@ describe('inboxHref', () => {
     expect(inboxHref(item())).toBe('/review/40#entry-5')
     expect(inboxHref(item({ entry_id: null }))).toBe('/review/40')
   })
+
+  it('links a decision without an entry to the decision card', () => {
+    for (const type of ['decision_recorded', 'admin_override'] as const) {
+      expect(inboxHref(item({ type, entry_id: null }))).toBe(
+        '/review/40#decision'
+      )
+    }
+  })
 })
 
 describe('inboxMessageKey', () => {

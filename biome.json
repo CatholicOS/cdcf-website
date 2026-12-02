@@ -8,5 +8,10 @@
         "noReactSpecificProps": "off"
       }
     }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
   }
 }

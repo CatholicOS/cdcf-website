@@ -18,6 +18,7 @@ import { EntryCard } from '@/components/review/EntryCard'
 import { EntryComposer } from '@/components/review/EntryComposer'
 import { MyReviewComposer } from '@/components/review/MyReviewComposer'
 import { QuestionsList } from '@/components/review/QuestionsList'
+import { TargetHighlight } from '@/components/review/TargetHighlight'
 import { ReviewCard } from '@/components/review/ReviewCard'
 import { ReviewNotice } from '@/components/review/ReviewNotice'
 import { SignInAgain } from '@/components/review/SignInAgain'
@@ -166,6 +167,7 @@ export default async function ReviewProjectPage({
         </section>
       </div>
       <AttachmentPanel index={buildAttachmentIndex(project)} />
+      <TargetHighlight projectId={project.id} />
     </main>
   )
 }

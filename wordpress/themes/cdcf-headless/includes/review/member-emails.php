@@ -84,11 +84,8 @@ function cdcf_review_deliver_member_email(int $user_id, int $event_id): string {
         'title'   => (string) get_post_field('post_title', $event['project_id']),
         'actor'   => $actor ? (string) $actor->display_name : cdcf_review_member_email_someone($lang),
         'outcome' => (string) ($event['data']['decision'] ?? ''),
-        'link'    => cdcf_review_workspace_url(
-            $event['project_id'],
-            $lang,
-            $event['type'] === 'reply_posted' ? $event['entry_id'] : null
-        ),
+        'link'    => cdcf_review_workspace_url($event['project_id'], $lang)
+            . cdcf_review_event_fragment($event),
     ]);
     if ($mail === null) {
         return 'skipped';
@@ -104,6 +101,18 @@ function cdcf_review_deliver_member_email(int $user_id, int $event_id): string {
 function cdcf_review_user_language(int $user_id): string {
     $lang = substr((string) get_user_locale($user_id), 0, 2);
     return in_array($lang, CDCF_REVIEW_LANGUAGES, true) ? $lang : 'en';
+}
+
+/**
+ * Where in the workspace an event's link lands, matching inboxHref() in
+ * lib/review-inbox.ts: the entry when the event has one (a reply, the
+ * submitter's answer), the decision card for a decision, else the top.
+ */
+function cdcf_review_event_fragment(array $event): string {
+    if (!empty($event['entry_id'])) {
+        return '#entry-' . (int) $event['entry_id'];
+    }
+    return in_array($event['type'], ['decision_recorded', 'admin_override'], true) ? '#decision' : '';
 }
 
 /** The workspace on the frontend; English has no locale prefix. */
