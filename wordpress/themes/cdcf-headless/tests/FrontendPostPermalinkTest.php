@@ -119,6 +119,7 @@ final class FrontendPostPermalinkTest extends TestCase
     {
         $this->assertNull(cdcf_frontend_path_for($this->makePost(['post_type' => 'team_member'])));
         $this->assertNull(cdcf_frontend_path_for($this->makePost(['post_type' => 'sponsor'])));
+        $this->assertNull(cdcf_frontend_path_for($this->makePost(['post_type' => 'partner'])));
     }
 
     public function test_returns_null_for_unpublished_or_slugless_posts(): void

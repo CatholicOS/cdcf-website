@@ -178,6 +178,7 @@ const COMMUNITY_PROJECT_FIELDS = `
 `
 
 const SPONSOR_FIELDS = `
+  databaseId
   title
   featuredImage {
     node {
@@ -187,6 +188,19 @@ const SPONSOR_FIELDS = `
   sponsorFields {
     sponsorTier
     sponsorUrl
+  }
+`
+
+const PARTNER_FIELDS = `
+  databaseId
+  title
+  featuredImage {
+    node {
+      ${IMAGE_FRAGMENT}
+    }
+  }
+  partnerFields {
+    partnerUrl
   }
 `
 
@@ -509,6 +523,18 @@ export const GET_SPONSORS = `
     sponsors(where: { language: $language }, first: 100) {
       nodes {
         ${SPONSOR_FIELDS}
+      }
+    }
+  }
+`
+
+// ─── Partners query ──────────────────────────────────────────────────
+
+export const GET_PARTNERS = `
+  query GetPartners($language: LanguageCodeFilterEnum) {
+    partners(where: { language: $language }, first: 100) {
+      nodes {
+        ${PARTNER_FIELDS}
       }
     }
   }

@@ -87,7 +87,7 @@ class CdcfClient:
 
         post_type: REST API slug — "posts", "pages", "project", "team_member",
                    "community_channel", "local_group", "acad_collab", "sponsor",
-                   "stat_item", "community_project"
+                   "partner", "stat_item", "community_project"
         """
         return self._wp_get(f"wp/v2/{post_type}/{post_id}")
 
@@ -173,6 +173,7 @@ class CdcfClient:
         "project": "project",
         "team_member": "teamMember",
         "sponsor": "sponsor",
+        "partner": "partner",
         "community_channel": "communityChannel",
         "local_group": "localGroup",
         "acad_collab": "academicCollaboration",

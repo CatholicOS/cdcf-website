@@ -20,6 +20,7 @@ import {
   getProjects,
   getProjectsForSitemap,
   getSponsors,
+  getPartners,
 } from './api'
 
 const wpQueryMock = vi.mocked(wpQuery)
@@ -688,6 +689,26 @@ describe('getSponsors', () => {
     wpQueryMock.mockRejectedValueOnce(new Error('boom'))
 
     await expect(getSponsors('en')).resolves.toEqual([])
+  })
+})
+
+describe('getPartners', () => {
+  it('returns the partners list from GraphQL, in the requested language', async () => {
+    const partners = [{ title: 'A' }, { title: 'B' }]
+    wpQueryMock.mockResolvedValueOnce({ partners: { nodes: partners } })
+
+    await expect(getPartners('it')).resolves.toEqual(partners)
+    expect(wpQueryMock).toHaveBeenLastCalledWith(
+      expect.stringContaining('partners('),
+      { language: 'IT' }
+    )
+  })
+
+  it('returns [] when wpQuery rejects', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    wpQueryMock.mockRejectedValueOnce(new Error('boom'))
+
+    await expect(getPartners('en')).resolves.toEqual([])
   })
 })
 

@@ -74,11 +74,21 @@ export interface WPTeamMember {
 }
 
 export interface WPSponsor {
+  databaseId: number
   title: string
   featuredImage: WPFeaturedImage | null
   sponsorFields: {
     sponsorTier: string[] | null
     sponsorUrl: string | null
+  }
+}
+
+export interface WPPartner {
+  databaseId: number
+  title: string
+  featuredImage: WPFeaturedImage | null
+  partnerFields: {
+    partnerUrl: string | null
   }
 }
 
