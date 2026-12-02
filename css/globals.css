@@ -21,8 +21,8 @@ html {
 }
 
 /*
- * A brief highlight, in the brand gold, on the entry a notification links to (set by
- * components/review/TargetHighlight.tsx once the scroll has settled).
+ * A brief highlight, in the brand gold, on the entry a notification links
+ * to (set by components/review/TargetHighlight.tsx once the scroll settles).
  */
 @keyframes cdcf-target-flash {
   from {
