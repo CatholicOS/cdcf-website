@@ -5,6 +5,7 @@ const refresh = vi.fn()
 vi.mock('@/src/i18n/navigation', () => ({ useRouter: () => ({ refresh }) }))
 
 import { TargetHighlight } from './TargetHighlight'
+import { WorkspaceTabs } from './WorkspaceTabs'
 import { renderDom } from '@/components/testing/renderDom'
 import { REVIEW_TARGET_EVENT } from '@/lib/review-inbox'
 
@@ -116,5 +117,44 @@ describe('TargetHighlight', () => {
     })
     expect(answer.hasAttribute('data-target-highlight')).toBe(true)
     answer.remove()
+  })
+
+  it('opens the tab holding the target before scrolling to it', async () => {
+    entry.remove()
+    window.location.hash = '#entry-22'
+    const answer = (
+      <p
+        id="entry-22"
+        ref={(el) => {
+          if (el) el.scrollIntoView = vi.fn()
+        }}
+      />
+    )
+    const r = renderDom(
+      <>
+        <WorkspaceTabs
+          tabs={[
+            {
+              key: 'discussion',
+              label: 'D',
+              count: 0,
+              panel: <p data-panel="discussion" />,
+            },
+            { key: 'questions', label: 'Q', count: 1, panel: answer },
+          ]}
+        />
+        <TargetHighlight projectId={40} />
+      </>
+    )
+    unmount = r.unmount
+    // The panel's hidden attribute changes; the observer then scrolls.
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const target = document.getElementById('entry-22') as HTMLElement
+    const panel = target.closest('[role="tabpanel"]') as HTMLElement
+    expect(panel.hidden).toBe(false)
+    expect(target.scrollIntoView).toHaveBeenCalled()
+    document.body.append(entry)
   })
 })
