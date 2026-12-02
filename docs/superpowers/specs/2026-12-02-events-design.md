@@ -363,10 +363,14 @@ namespace, plus the `nav` key for the menu).
 
 ### First content
 
-- **Partners:** BAIF is **already added** (2026-12-02): English partner post
-  1701, logo media 1700, link `https://www.baif.ai/`, translated into the
-  other five languages. Evangelization Lab still needs its logo and approval
-  to appear on the home page; its link is `https://www.evangelizationlab.com/`.
+- **Partners: both added on 2026-12-02, each translated into the other five
+  languages.**
+  - **BAIF:** English partner post 1701, logo media 1700, link
+    `https://www.baif.ai/`.
+  - **Evangelization Lab:** English partner post 1708, logo media 1707, link
+    `https://evangelizationlab.com/`. Its logo was rebuilt from the footer of
+    its site: the SVG mark plus "Evangelization" (#111111) and "Lab"
+    (#EF642E) in Zilla Slab Bold, with the text converted to outlines.
 - **Rome hackathon event.** Start 7 Nov 2026 09:00, end 17:00, `Europe/Rome`.
   - **Venue:** Pontifical University of the Holy Cross. Street "Piazza di
     Sant'Apollinare 49", postcode `00186`, city Rome/Roma, region `RM`,
