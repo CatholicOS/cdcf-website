@@ -28,7 +28,7 @@ and the Leonum Institute.
 ## Goals
 
 - Events CDCF convenes **or co-runs** appear, with their co-organizers
-  named. CDCF is working jointly with BAIF (Builders AI Forum), Evangelization
+  named. CDCF is working jointly with BAIF (Builders Artificial Intelligence Forum), Evangelization
   Lab and the Leonum Institute. An event reads "convened by CDCF with …", not
   as if CDCF were the sole host.
 - An event can belong to a **series** (e.g. "V2S Hackathons"). The series
@@ -221,7 +221,7 @@ ISR.
 
 ### Partners
 
-Create **Evangelization Lab** and **BAIF (Builders AI Forum)** as `partner`
+Create **Evangelization Lab** and **BAIF (Builders Artificial Intelligence Forum)** as `partner`
 posts, translated, each with its URL and logo. The **Leonum Institute** is
 referenced through the existing Catholic University of America academic
 collaboration (post 601).
@@ -363,7 +363,10 @@ namespace, plus the `nav` key for the menu).
 
 ### First content
 
-- **Partners:** create Evangelization Lab and BAIF.
+- **Partners:** BAIF is **already added** (2026-12-02): English partner post
+  1701, logo media 1700, link `https://www.baif.ai/`, translated into the
+  other five languages. Evangelization Lab still needs its logo and approval
+  to appear on the home page; its link is `https://www.evangelizationlab.com/`.
 - **Rome hackathon event.** Start 7 Nov 2026 09:00, end 17:00, `Europe/Rome`.
   - **Venue:** Pontifical University of the Holy Cross. Street "Piazza di
     Sant'Apollinare 49", postcode `00186`, city Rome/Roma, region `RM`,
@@ -372,9 +375,11 @@ namespace, plus the `nav` key for the menu).
   - **Registration URL:** `https://luma.com/rerimg61`, kept for the record.
     It is not shown, since the event is past.
   - **Highlights:** "60+ participants · 15+ projects".
-  - **Write-up:** drafted from the outcomes the owner supplies and from the
-    coverage, then **approved by the owner before publishing**, then
-    translated.
+  - **Write-up:** drafted from the outcomes the published coverage reports
+    (the owner's decision): 60+ participants, 15+ projects, the projects the
+    articles name, and the V2S Hackathons that follow. Each claim is
+    attributed to the coverage where it is the coverage's own. The owner
+    approves the draft before publishing, then it is translated.
 - **Press articles for the hackathon:**
 
 | Outlet                | Headline                                                                                             | Lang | Date       | URL                                                                                                                                             |
