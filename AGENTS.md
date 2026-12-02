@@ -12,6 +12,7 @@ needs a different name.
 npm run dev               # Start Next.js dev server (localhost:3000)
 npm run build             # Production build (catches TypeScript errors)
 npm run lint              # ESLint with Next.js rules
+npm run lint:biome        # Biome (Codacy's linter) over files changed vs origin/main
 npm run format            # Prettier over JS/TS (format:check to verify; format:md for Markdown)
 npm test                  # Vitest suite over lib/wordpress/* (data layer)
 npm run test:watch        # Vitest in watch mode
