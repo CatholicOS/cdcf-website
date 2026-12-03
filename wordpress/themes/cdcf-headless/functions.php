@@ -786,7 +786,13 @@ require_once __DIR__ . '/includes/review/member-emails.php';
 require_once __DIR__ . '/includes/review/decision.php';
 require_once __DIR__ . '/includes/review/attachments.php';
 require_once __DIR__ . '/includes/handlers/review.php';
+// Composer runtime dependencies (minishlink/web-push), when installed.
+if (is_readable(__DIR__ . '/vendor/autoload.php')) {
+    require_once __DIR__ . '/vendor/autoload.php';
+}
 require_once __DIR__ . '/includes/push/subscriptions.php';
+require_once __DIR__ . '/includes/push/strings.php';
+require_once __DIR__ . '/includes/push/send.php';
 require_once __DIR__ . '/includes/handlers/push.php';
 require_once __DIR__ . '/includes/admin/review-access.php';
 // The queued email job needs the redis-queue plugin's base class, which

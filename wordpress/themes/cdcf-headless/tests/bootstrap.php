@@ -277,6 +277,8 @@ require_once __DIR__ . '/../includes/review/attachments.php';
 require_once __DIR__ . '/../includes/handlers/review.php';
 require_once __DIR__ . '/../includes/push/subscriptions.php';
 require_once __DIR__ . '/../includes/handlers/push.php';
+require_once __DIR__ . '/../includes/push/strings.php';
+require_once __DIR__ . '/../includes/push/send.php';
 require_once __DIR__ . '/../includes/handlers/submission-status.php';
 require_once __DIR__ . '/../includes/handlers/donation-acknowledgment.php';
 require_once __DIR__ . '/../includes/handlers/donation-portal-link.php';
