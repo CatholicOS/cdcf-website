@@ -1014,6 +1014,13 @@ require_once __DIR__ . '/includes/handlers/donation-acknowledgment.php';
 require_once __DIR__ . '/includes/handlers/donation-portal-link.php';
 require_once __DIR__ . '/includes/handlers/donation-cancellation.php';
 
+// Offline gifts (wire transfers, checks): admin-only records that email the
+// donor the same receipt as a Stripe gift. See docs/donations.md.
+require_once __DIR__ . '/includes/offline-gifts.php';
+add_action('init', 'cdcf_register_offline_gifts');
+add_action('acf/init', 'cdcf_register_offline_gift_fields');
+add_filter('pll_get_post_types', 'cdcf_offline_gift_exclude_from_polylang', 99);
+
 add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/donation-acknowledgment', [
         'methods'             => 'POST',

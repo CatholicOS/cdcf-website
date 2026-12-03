@@ -279,6 +279,7 @@ require_once __DIR__ . '/../includes/handlers/submission-status.php';
 require_once __DIR__ . '/../includes/handlers/donation-acknowledgment.php';
 require_once __DIR__ . '/../includes/handlers/donation-portal-link.php';
 require_once __DIR__ . '/../includes/handlers/donation-cancellation.php';
+require_once __DIR__ . '/../includes/offline-gifts.php';
 require_once __DIR__ . '/../includes/admin/review-access.php';
 require_once __DIR__ . '/../includes/admin/limited-user-provisioning.php';
 require_once __DIR__ . '/../includes/admin/author-profile-guard.php';
