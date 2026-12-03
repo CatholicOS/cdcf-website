@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('next-auth/react', () => ({
+  useSession: () => ({
+    status: 'authenticated',
+    data: { user: { name: 'A', email: 'a@example.org' } },
+  }),
+  signIn: vi.fn(),
+}))
+vi.mock('@/src/i18n/navigation', () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+}))
+let finish: () => void = () => {}
+vi.mock('@/lib/push-client', () => ({
+  removeThisDevice: () => new Promise<void>((r) => (finish = r)),
+}))
+
+import AuthButton from './AuthButton'
+import { renderDom } from '@/components/testing/renderDom'
+
+let submit: ReturnType<typeof vi.fn>
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{}', { status: 200 }))
+  )
+  submit = vi.fn()
+  HTMLFormElement.prototype.submit = submit as never
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+})
+
+describe('AuthButton sign-out', () => {
+  it('still posts once after the menu closes during the wait', async () => {
+    const { container } = renderDom(<AuthButton />)
+    await act(async () => {})
+    const trigger = container.querySelector('button[aria-haspopup]')
+    act(() =>
+      trigger!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    )
+    act(() => (trigger as HTMLElement).focus())
+    const form = container.querySelector('form')!
+    expect(form).toBeTruthy()
+    const btn = form.querySelector('button')!
+    act(() => btn.click())
+    act(() => btn.click())
+    // Menu closes (blur schedules close) while removal is pending.
+    act(() => (trigger as HTMLElement).blur())
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 200))
+    })
+    expect(container.querySelector('form')).toBeNull()
+    expect(submit).not.toHaveBeenCalled()
+    await act(async () => finish())
+    expect(submit).toHaveBeenCalledTimes(1)
+    const posted = submit.mock.instances[0] as HTMLFormElement
+    expect(posted.getAttribute('action')).toBe('/api/auth/zitadel-signout')
+    expect(posted.method.toLowerCase()).toBe('post')
+    expect(posted.isConnected).toBe(true)
+  })
+})

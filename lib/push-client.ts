@@ -68,18 +68,39 @@ export async function pushState(): Promise<PushState> {
   }
 }
 
+const ACTIVATE_TIMEOUT_MS = 10_000
+
+/** Resolves true once the registration has an active worker. */
+function whenActive(reg: ServiceWorkerRegistration): Promise<boolean> {
+  if (reg.active) return Promise.resolve(true)
+  const worker = reg.installing ?? reg.waiting
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ACTIVATE_TIMEOUT_MS)
+    const done = (ok: boolean) => {
+      clearTimeout(timer)
+      resolve(ok)
+    }
+    if (!worker) return
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'activated') done(true)
+      else if (worker.state === 'redundant') done(false)
+    })
+  })
+}
+
 export async function enablePush(lang: string): Promise<PushState> {
   if (!supported()) return 'unsupported'
   try {
-    const key = await serverKey()
-    if (key === '') return 'disabled'
+    // First, before any network await: iOS needs the user gesture.
     const permission = await Notification.requestPermission()
     if (permission === 'denied') return 'denied'
     if (permission !== 'granted') return 'off'
+    const key = await serverKey()
+    if (key === '') return 'disabled'
     const reg = await navigator.serviceWorker.register('/sw.js', {
       scope: '/',
     })
-    await navigator.serviceWorker.ready
+    if (!(await whenActive(reg))) return await pushState()
     const sub =
       (await reg.pushManager.getSubscription()) ??
       (await reg.pushManager.subscribe({
@@ -103,16 +124,18 @@ export async function removeThisDevice(): Promise<void> {
     if (!supported()) return
     const sub = await currentSubscription()
     if (!sub) return
+    const endpoint = sub.endpoint
+    // Stop this device receiving first (local, fast), then tell the server.
+    await sub.unsubscribe().catch(() => false)
     try {
       await fetch('/api/push/subscriptions', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint: sub.endpoint }),
+        body: JSON.stringify({ endpoint }),
       })
     } catch {
       /* best effort */
     }
-    await sub.unsubscribe().catch(() => false)
   } catch {
     /* best effort */
   } finally {

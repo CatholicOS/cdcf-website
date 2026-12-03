@@ -7,10 +7,14 @@ self.addEventListener('push', (event) => {
   } catch {
     data = null
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return
-  if (typeof data.title !== 'string' || data.title === '') return
+  if (!data || typeof data !== 'object' || Array.isArray(data)) data = {}
+  // With userVisibleOnly, every push must show something.
+  const title =
+    typeof data.title === 'string' && data.title !== ''
+      ? data.title
+      : 'Catholic Digital Commons Foundation'
   event.waitUntil(
-    self.registration.showNotification(data.title, {
+    self.registration.showNotification(title, {
       body: typeof data.body === 'string' ? data.body : '',
       tag: typeof data.tag === 'string' ? data.tag : undefined,
       data: { url: typeof data.url === 'string' ? data.url : '/' },
@@ -28,8 +32,12 @@ self.addEventListener('notificationclick', (event) => {
   } catch {
     return
   }
-  if (target.origin !== self.location.origin) return
-  const url = target.href
+  // Staging shares the backend, so pushes can carry another site's URL:
+  // keep path, query and hash but never leave this origin.
+  const url =
+    target.origin === self.location.origin
+      ? target.href
+      : self.location.origin + target.pathname + target.search + target.hash
   event.waitUntil(
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })

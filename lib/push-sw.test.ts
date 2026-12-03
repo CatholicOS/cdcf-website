@@ -70,11 +70,19 @@ describe('public/sw.js', () => {
     })
   })
 
-  it('shows nothing for malformed or empty data', async () => {
-    await pushEvent('{not json')
-    await pushEvent(null)
-    await pushEvent('[]')
-    expect(showNotification).not.toHaveBeenCalled()
+  it('shows the fallback title for malformed, empty or titleless data', async () => {
+    const fallback = 'Catholic Digital Commons Foundation'
+    for (const text of ['{not json', null, '[]', '{"body":"x"}']) {
+      showNotification.mockClear()
+      await pushEvent(text)
+      expect(showNotification).toHaveBeenCalledTimes(1)
+      const [title, opts] = showNotification.mock.calls[0] as unknown as [
+        string,
+        { data: { url: string } },
+      ]
+      expect(title).toBe(fallback)
+      expect(opts.data.url).toBe('/')
+    }
   })
 
   it('opens a same-origin url on click', async () => {
@@ -93,8 +101,9 @@ describe('public/sw.js', () => {
     expect(openWindow).not.toHaveBeenCalled()
   })
 
-  it('opens nothing for another origin', async () => {
-    await clickEvent('https://evil.example/')
-    expect(openWindow).not.toHaveBeenCalled()
+  it('re-roots another origin onto its own origin', async () => {
+    await clickEvent('https://evil.example/x?a=1#y')
+    expect(openWindow).toHaveBeenCalledTimes(1)
+    expect(openWindow).toHaveBeenCalledWith('https://cdcf.example/x?a=1#y')
   })
 })

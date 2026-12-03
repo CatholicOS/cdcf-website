@@ -27,6 +27,7 @@ const sub = (endpoint = 'https://push.example/1') => ({
 let fetchMock: ReturnType<typeof vi.fn>
 let subscription: ReturnType<typeof sub> | null
 let registration: {
+  active: unknown
   pushManager: {
     getSubscription: ReturnType<typeof vi.fn>
     subscribe: ReturnType<typeof vi.fn>
@@ -39,6 +40,7 @@ let register: ReturnType<typeof vi.fn>
 function install() {
   subscription = null
   registration = {
+    active: {},
     pushManager: {
       getSubscription: vi.fn(() => Promise.resolve(subscription)),
       subscribe: vi.fn(() => {
@@ -161,6 +163,36 @@ describe('enablePush', () => {
   })
 })
 
+describe('enablePush ordering', () => {
+  it('asks for permission before any network call', async () => {
+    const order: string[] = []
+    requestPermission.mockImplementation(() => {
+      order.push('permission')
+      permission = 'granted'
+      return Promise.resolve('granted')
+    })
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      order.push(`fetch ${init?.method ?? 'GET'} ${url}`)
+      return url === '/api/push/key' ? json({ key: 'BAAA' }) : json({}, 201)
+    })
+    await enablePush('en')
+    expect(order[0]).toBe('permission')
+    expect(order[1]).toBe('fetch GET /api/push/key')
+  })
+
+  it('returns to the current state when the worker never activates', async () => {
+    vi.useFakeTimers()
+    permission = 'granted'
+    registration.pushManager.subscribe.mockImplementation(
+      () => new Promise(() => {})
+    )
+    ;(registration as Record<string, unknown>).active = null
+    const result = enablePush('en')
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(await result).toBe('off')
+  })
+})
+
 describe('refreshPushSubscription', () => {
   it('re-posts only after 24 hours', async () => {
     vi.useFakeTimers()
@@ -193,6 +225,15 @@ describe('disablePush and removeThisDevice', () => {
     })
     expect(s.unsubscribe).toHaveBeenCalled()
     expect(localStorage.getItem('cdcf_push_saved_at')).toBeNull()
+  })
+
+  it('unsubscribes locally before the DELETE resolves', async () => {
+    subscription = sub()
+    const s = subscription
+    fetchMock.mockImplementation(() => new Promise(() => {}))
+    void removeThisDevice()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(s.unsubscribe).toHaveBeenCalled()
   })
 
   it('swallows a network error', async () => {

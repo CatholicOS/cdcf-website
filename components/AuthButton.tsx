@@ -24,6 +24,7 @@ export default function AuthButton() {
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
   const [hasReviewAccess, setHasReviewAccess] = useState(false)
+  const signingOut = useRef(false)
   const closeTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const openDropdown = useCallback(() => {
@@ -207,14 +208,23 @@ export default function AuthButton() {
               className="block"
               onSubmit={(e) => {
                 // Drop this device's push subscription first (best effort,
-                // at most 2 s), then submit the same real form POST;
-                // form.submit() does not fire onSubmit again.
+                // at most 2 s), then POST a fresh form appended to <body>:
+                // the menu may unmount during the wait, and submitting a
+                // detached form does nothing.
                 e.preventDefault()
-                const form = e.currentTarget
+                if (signingOut.current) return
+                signingOut.current = true
                 void Promise.race([
                   removeThisDevice(),
                   new Promise<void>((resolve) => setTimeout(resolve, 2000)),
-                ]).finally(() => form.submit())
+                ]).finally(() => {
+                  const form = document.createElement('form')
+                  form.method = 'POST'
+                  form.action = '/api/auth/zitadel-signout'
+                  form.hidden = true
+                  document.body.append(form)
+                  form.submit()
+                })
               }}
             >
               <button
