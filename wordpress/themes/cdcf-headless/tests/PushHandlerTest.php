@@ -53,6 +53,14 @@ final class PushHandlerTest extends TestCase
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
+    public function test_key_is_empty_with_only_the_public_key(): void
+    {
+        define('CDCF_PUSH_VAPID_PUBLIC_KEY', 'PUB');
+        $this->assertSame(['key' => ''], $this->body(cdcf_rest_push_key($this->req([]))));
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function test_key_returns_the_constant_when_set(): void
     {
         define('CDCF_PUSH_VAPID_PUBLIC_KEY', 'PUB');

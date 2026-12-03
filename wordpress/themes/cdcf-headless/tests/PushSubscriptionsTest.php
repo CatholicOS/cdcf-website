@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Brain\Monkey;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -46,6 +48,7 @@ final class PushSubscriptionsTest extends TestCase
         $this->assertStringContainsString('user_id = VALUES(user_id)', $sql);
         $this->assertStringContainsString('failures = 0', $sql);
         $this->assertStringContainsString('lang = VALUES(lang)', $sql);
+        $this->assertStringContainsString('last_success_at = NULL', $sql);
     }
 
     public function test_save_reports_a_failed_query(): void
@@ -113,5 +116,29 @@ final class PushSubscriptionsTest extends TestCase
         $this->assertFalse(defined('CDCF_PUSH_VAPID_PUBLIC_KEY'));
         $this->assertFalse(cdcf_push_enabled());
         $this->assertSame('', cdcf_push_public_key());
+    }
+
+    public function test_schema_has_unique_endpoint_hash(): void
+    {
+        $this->assertStringContainsString(
+            'UNIQUE KEY endpoint_hash (endpoint_hash)',
+            cdcf_push_schema_sql('DEFAULT CHARACTER SET utf8mb4')
+        );
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_enabled_is_false_with_only_the_public_key(): void
+    {
+        define('CDCF_PUSH_VAPID_PUBLIC_KEY', 'PUB');
+        $this->assertFalse(cdcf_push_enabled());
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_enabled_is_false_with_only_the_private_key(): void
+    {
+        define('CDCF_PUSH_VAPID_PRIVATE_KEY', 'PRIV');
+        $this->assertFalse(cdcf_push_enabled());
     }
 }

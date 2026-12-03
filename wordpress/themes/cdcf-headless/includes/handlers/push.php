@@ -16,7 +16,7 @@ const CDCF_PUSH_LANGS = ['en', 'it', 'es', 'fr', 'pt', 'de'];
 
 function cdcf_rest_push_key(WP_REST_Request $request) {
     unset($request);
-    return rest_ensure_response(['key' => cdcf_push_public_key()]);
+    return rest_ensure_response(['key' => cdcf_push_enabled() ? cdcf_push_public_key() : '']);
 }
 
 function cdcf_rest_push_subscribe(WP_REST_Request $request) {

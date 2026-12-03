@@ -96,7 +96,7 @@ function cdcf_push_save_subscription(int $user_id, string $endpoint, string $p25
         "INSERT INTO {$table} (user_id, endpoint, endpoint_hash, p256dh, auth, lang, created_at, refreshed_at, failures)
          VALUES (%d, %s, %s, %s, %s, %s, %s, %s, 0)
          ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), p256dh = VALUES(p256dh), auth = VALUES(auth),
-           lang = VALUES(lang), refreshed_at = VALUES(refreshed_at), failures = 0",
+           lang = VALUES(lang), refreshed_at = VALUES(refreshed_at), failures = 0, last_success_at = NULL",
         $user_id,
         $endpoint,
         hash('sha256', $endpoint),
