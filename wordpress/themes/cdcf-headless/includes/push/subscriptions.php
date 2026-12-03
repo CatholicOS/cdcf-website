@@ -18,6 +18,45 @@ const CDCF_PUSH_DB_VERSION  = '1';
 const CDCF_PUSH_STALE_DAYS  = 60;
 const CDCF_PUSH_MAX_FAILURES = 5;
 
+/**
+ * Hosts of the browsers' push services: exact names, or (with a leading
+ * dot) any subdomain of that name.
+ */
+const CDCF_PUSH_SERVICE_HOSTS = [
+    'fcm.googleapis.com',               // Chrome, Android, Samsung, Opera
+    'updates.push.services.mozilla.com', // Firefox
+    'web.push.apple.com',               // Safari, iPhone Home Screen apps
+    '.push.apple.com',
+    '.notify.windows.com',              // Edge
+];
+
+/**
+ * Whether WordPress may send to this endpoint: an https URL on a push
+ * service, with no port or credentials. Anything else would let a member
+ * make the server send requests to a host of their choosing.
+ */
+function cdcf_push_endpoint_allowed(string $endpoint): bool {
+    $parts = parse_url($endpoint);
+    if (!is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https') {
+        return false;
+    }
+    if (isset($parts['port']) || isset($parts['user']) || isset($parts['pass'])) {
+        return false;
+    }
+    $host = strtolower($parts['host'] ?? '');
+    if ($host === '') {
+        return false;
+    }
+    foreach (CDCF_PUSH_SERVICE_HOSTS as $allowed) {
+        if ($allowed[0] === '.'
+            ? str_ends_with($host, $allowed) && strlen($host) > strlen($allowed)
+            : $host === $allowed) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function cdcf_push_table(): string {
     global $wpdb;
     return $wpdb->prefix . 'cdcf_push_subscriptions';

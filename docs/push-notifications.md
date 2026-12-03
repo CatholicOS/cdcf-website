@@ -60,6 +60,12 @@ the device was installed from.
   that reaches it.
 - Five consecutive failures delete a row.
 - A `404` or `410` from the push service deletes it at once.
+- Only endpoints on the browsers' push services are accepted (Google FCM,
+  Mozilla, Apple, Windows; `CDCF_PUSH_SERVICE_HOSTS` in
+  `includes/push/subscriptions.php`), https with no port, so a member
+  cannot make WordPress send requests to another host. Sends do not follow
+  redirects. A new browser whose push service is not listed is refused with
+  `invalid_endpoint` until its host is added.
 
 ## Testing
 

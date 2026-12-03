@@ -28,8 +28,8 @@ function cdcf_rest_push_subscribe(WP_REST_Request $request) {
     $auth     = (string) $request->get_param('auth');
     $lang     = (string) $request->get_param('lang');
 
-    if (strpos($endpoint, 'https://') !== 0) {
-        return new WP_Error('invalid_endpoint', 'The push endpoint must be an https:// URL.', ['status' => 400]);
+    if (!cdcf_push_endpoint_allowed($endpoint)) {
+        return new WP_Error('invalid_endpoint', 'The push endpoint must be an https:// URL of a browser push service.', ['status' => 400]);
     }
     if ($p256dh === '' || $auth === '') {
         return new WP_Error('invalid_keys', 'The subscription keys are required.', ['status' => 400]);

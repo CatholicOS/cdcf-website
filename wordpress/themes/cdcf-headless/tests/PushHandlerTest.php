@@ -81,7 +81,7 @@ final class PushHandlerTest extends TestCase
     /** @return array<string, mixed> */
     private function enabledParams(array $over = []): array
     {
-        return $over + ['endpoint' => 'https://push.example/x', 'p256dh' => 'P', 'auth' => 'A', 'lang' => 'it'];
+        return $over + ['endpoint' => 'https://fcm.googleapis.com/fcm/send/x', 'p256dh' => 'P', 'auth' => 'A', 'lang' => 'it'];
     }
 
     #[RunInSeparateProcess]
@@ -93,6 +93,17 @@ final class PushHandlerTest extends TestCase
         $res = cdcf_rest_push_subscribe($this->req($this->enabledParams(['endpoint' => 'http://push.example/x'])));
         $this->assertSame('invalid_endpoint', $res->get_error_code());
         $this->assertSame(400, $res->get_error_data()['status']);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_subscribe_rejects_an_endpoint_outside_the_push_services(): void
+    {
+        define('CDCF_PUSH_VAPID_PUBLIC_KEY', 'PUB');
+        define('CDCF_PUSH_VAPID_PRIVATE_KEY', 'PRIV');
+        $res = cdcf_rest_push_subscribe($this->req($this->enabledParams(['endpoint' => 'https://169.254.169.254/latest'])));
+        $this->assertSame('invalid_endpoint', $res->get_error_code());
+        $this->assertSame([], $this->wpdb->queries);
     }
 
     #[RunInSeparateProcess]

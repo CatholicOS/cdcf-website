@@ -70,6 +70,10 @@ function cdcf_push_transmit(array $subscription, string $json): int {
     if (!class_exists(\Minishlink\WebPush\WebPush::class) || !cdcf_push_enabled()) {
         return 0;
     }
+    // Checked again here: rows saved before the allowlist existed.
+    if (!cdcf_push_endpoint_allowed((string) ($subscription['endpoint'] ?? ''))) {
+        return 0;
+    }
     try {
         $webPush = new \Minishlink\WebPush\WebPush([
             'VAPID' => [
@@ -77,7 +81,7 @@ function cdcf_push_transmit(array $subscription, string $json): int {
                 'publicKey'  => cdcf_push_public_key(),
                 'privateKey' => (string) CDCF_PUSH_VAPID_PRIVATE_KEY,
             ],
-        ], ['TTL' => CDCF_PUSH_TTL, 'urgency' => 'high'], 10);
+        ], ['TTL' => CDCF_PUSH_TTL, 'urgency' => 'high'], 10, ['allow_redirects' => false]);
         $report = $webPush->sendOneNotification(
             cdcf_push_build_subscription($subscription),
             $json
