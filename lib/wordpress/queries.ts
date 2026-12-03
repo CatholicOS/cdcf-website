@@ -755,6 +755,7 @@ const EVENT_LOCAL_FIELDS = `
     eventVenueName
     eventCity
     eventHighlights
+    eventWriteup
   }
 `
 
@@ -764,7 +765,6 @@ const EVENT_SHARED_FIELDS = `
     eventEnd
     eventTimezone
     eventAttendance
-    eventHasWriteup
     eventStreetAddress
     eventPostalCode
     eventRegion

@@ -76,7 +76,7 @@ export default async function EventCard({
               href={href}
               className="text-sm font-semibold text-cdcf-gold hover:text-cdcf-navy"
             >
-              {event.hasWriteup ? t('readWhatHappened') : t('eventDetails')}
+              {event.writeupHtml ? t('readWhatHappened') : t('eventDetails')}
             </Link>
           )}
         </div>

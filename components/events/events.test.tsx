@@ -73,7 +73,7 @@ function event(days: number, over: Partial<EventView> = {}): EventView {
     registrationUrl: 'https://example.org/register',
     price: 0,
     currency: 'USD',
-    hasWriteup: false,
+    writeupHtml: null,
     highlights: null,
     series: null,
     organizers: [],
@@ -183,7 +183,7 @@ describe('EventCard', () => {
   it('links a past card with "Read what happened" only when it has a write-up', async () => {
     const withWriteup = mount(
       await EventCard({
-        event: event(-5, { hasWriteup: true }),
+        event: event(-5, { writeupHtml: '<p>60 came.</p>' }),
         locale: 'en',
         now: NOW,
       })

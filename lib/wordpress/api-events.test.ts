@@ -30,7 +30,6 @@ function eventNode(
     eventEnd: null,
     eventTimezone: [tz],
     eventAttendance: ['in_person'],
-    eventHasWriteup: false,
     eventStreetAddress: null,
     eventPostalCode: null,
     eventRegion: null,
@@ -58,6 +57,7 @@ function eventNode(
       eventVenueName: null,
       eventCity: null,
       eventHighlights: null,
+      eventWriteup: null,
     },
     english: { eventFields: shared },
   }

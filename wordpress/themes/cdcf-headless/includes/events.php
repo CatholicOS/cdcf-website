@@ -226,10 +226,6 @@ function cdcf_event_when_where_fields(): array
             'allow_null'    => 0,
             'return_format' => 'value',
         ]),
-        cdcf_event_field('event', 'event_has_writeup', 'Write-up has replaced the description', 'true_false', [
-            'ui'            => 1,
-            'default_value' => 0,
-        ]),
         cdcf_event_field('event', 'event_venue_name', 'Venue name', 'text'),
         cdcf_event_field('event', 'event_street_address', 'Street address', 'text'),
         cdcf_event_field('event', 'event_postal_code', 'Postal code', 'text'),
@@ -282,6 +278,12 @@ function cdcf_event_status_link_fields(): array
         ]),
         cdcf_event_field('event', 'event_highlights', 'Highlights line', 'text', [
             'instructions' => 'Short line for past-event cards, e.g. "60+ participants · 15+ projects".',
+        ]),
+        cdcf_event_field('event', 'event_writeup', 'Write-up (optional, after the event)', 'wysiwyg', [
+            'instructions' => 'A short summary of the turnout and the results, shown below the announcement '
+                . 'under "What happened". Leave the description above as it was announced.',
+            'media_upload' => 0,
+            'tabs'         => 'all',
         ]),
         cdcf_event_field('event', 'event_series', 'Series', 'relationship', [
             'post_type'     => ['event_series'],

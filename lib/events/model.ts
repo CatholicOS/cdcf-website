@@ -7,6 +7,7 @@ import type {
   WPPressArticle,
 } from '../wordpress/types'
 import { isUpcoming, wallTimeToInstant } from './time'
+import { htmlToPlainText } from '@/lib/strip-html'
 
 export type EventStatus =
   'scheduled' | 'cancelled' | 'postponed' | 'rescheduled'
@@ -47,7 +48,8 @@ export interface EventView {
   registrationUrl: string | null
   price: number
   currency: string
-  hasWriteup: boolean
+  /** The optional write-up added after the event; null when there is none. */
+  writeupHtml: string | null
   highlights: string | null
   series: { slug: string; title: string } | null
   organizers: EventOrganizer[]
@@ -193,7 +195,6 @@ function toSharedDetails(
   | 'registrationUrl'
   | 'price'
   | 'currency'
-  | 'hasWriteup'
   | 'series'
   | 'organizers'
   | 'press'
@@ -205,7 +206,6 @@ function toSharedDetails(
     registrationUrl: shared?.eventRegistrationUrl || null,
     price: shared?.eventPrice ?? 0,
     currency: shared?.eventPriceCurrency?.[0] || 'USD',
-    hasWriteup: shared?.eventHasWriteup === true,
     series: series ? { slug: series.slug, title: series.title } : null,
     organizers: toOrganizers(shared?.eventOrganizers?.nodes),
     press: toPress(shared?.eventPress?.nodes),
@@ -243,8 +243,14 @@ export function toEventView(node: WPEventNode): EventView | null {
     previousStart: previousStartOf(shared, timeZone),
     ...toLocation(local, shared),
     highlights: local?.eventHighlights || null,
+    writeupHtml: writeupOf(local?.eventWriteup),
     ...toSharedDetails(shared),
   }
+}
+
+/** The write-up HTML, or null when it is missing or has no visible text. */
+function writeupOf(html: string | null | undefined): string | null {
+  return html && htmlToPlainText(html) !== '' ? html : null
 }
 
 /** Organizers come from the English series, like an event's shared fields. */
