@@ -46,7 +46,7 @@ whole-dollar amount is at least **$250** (`BANK_NOTE_MIN_CENTS = 25_000`).
   cards and wallets for cross-border subscriptions).
 - From **$10,000** (`WIRE_NOTE_MIN_CENTS = 1_000_000`), a second line, both
   frequencies: _"You can also give by wire transfer: email
-  info@catholicdigitalcommons.org for our bank details."_ The address is a
+  `info@catholicdigitalcommons.org` for our bank details."_ The address is a
   `mailto:` link.
 - The note is informational: it never blocks or changes the submission, and
   is announced politely to screen readers (`aria-live="polite"`).

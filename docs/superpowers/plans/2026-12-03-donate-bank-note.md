@@ -51,6 +51,7 @@
 **Files:** Modify `lib/donate/acknowledgment.ts`, `app/api/donate/webhook/route.ts`, `wordpress/themes/cdcf-headless/functions.php` (route args), `wordpress/themes/cdcf-headless/includes/handlers/donation-acknowledgment.php`; Test `lib/donate/acknowledgment.test.ts`, `app/api/donate/webhook/route.test.ts`, `wordpress/themes/cdcf-headless/tests/DonationReceiptBodyTest.php`, `DonationAcknowledgmentHandlerTest.php`.
 
 **Interfaces:**
+
 - Produces `formatPaidAs(amount: number, currency: string, locale: string): string` in `lib/donate/acknowledgment.ts` ('' when currency is usd, any case).
 - `AcknowledgmentInput.paidAs?: string` → `AcknowledgmentPayload.paid_as: string` ('' default).
 - PHP: `cdcf_donation_receipt_body()` reads optional `paid_as`; strings gain `amount_paid`.
