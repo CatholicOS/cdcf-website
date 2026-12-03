@@ -1,0 +1,178 @@
+<?php
+/**
+ * Web Push — device subscription storage.
+ *
+ * One row per browser endpoint. Endpoints and keys are credentials for
+ * sending to a device: never log them. Design:
+ * docs/superpowers/specs/2026-12-03-push-notifications-design.md.
+ *
+ * Keys live in wp-config.php: CDCF_PUSH_VAPID_PUBLIC_KEY,
+ * CDCF_PUSH_VAPID_PRIVATE_KEY and optionally CDCF_PUSH_VAPID_SUBJECT
+ * (default mailto:info@catholicdigitalcommons.org). Either key unset
+ * switches the feature off.
+ */
+
+defined('ABSPATH') || exit;
+
+const CDCF_PUSH_DB_VERSION  = '1';
+const CDCF_PUSH_STALE_DAYS  = 60;
+const CDCF_PUSH_MAX_FAILURES = 5;
+
+function cdcf_push_table(): string {
+    global $wpdb;
+    return $wpdb->prefix . 'cdcf_push_subscriptions';
+}
+
+function cdcf_push_public_key(): string {
+    return defined('CDCF_PUSH_VAPID_PUBLIC_KEY') ? (string) CDCF_PUSH_VAPID_PUBLIC_KEY : '';
+}
+
+function cdcf_push_enabled(): bool {
+    return cdcf_push_public_key() !== ''
+        && defined('CDCF_PUSH_VAPID_PRIVATE_KEY')
+        && (string) CDCF_PUSH_VAPID_PRIVATE_KEY !== '';
+}
+
+/**
+ * dbDelta-compatible CREATE TABLE statement.
+ */
+function cdcf_push_schema_sql(string $charset_collate): string {
+    $table = cdcf_push_table();
+    return "CREATE TABLE {$table} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id bigint(20) unsigned DEFAULT NULL,
+  endpoint text NOT NULL,
+  endpoint_hash char(64) NOT NULL,
+  p256dh varchar(255) NOT NULL,
+  auth varchar(255) NOT NULL,
+  lang varchar(5) NOT NULL DEFAULT 'en',
+  created_at datetime NOT NULL,
+  refreshed_at datetime NOT NULL,
+  last_success_at datetime DEFAULT NULL,
+  failures int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY  (id),
+  UNIQUE KEY endpoint_hash (endpoint_hash),
+  KEY user_id (user_id)
+) {$charset_collate};";
+}
+
+/**
+ * Create the table when the stored schema version differs. Hooked on
+ * admin_init and rest_api_init; the version option is autoloaded, so the
+ * common path costs no query.
+ */
+function cdcf_push_maybe_upgrade(): void {
+    if (get_option('cdcf_push_db_version') === CDCF_PUSH_DB_VERSION) {
+        return;
+    }
+    global $wpdb;
+    if (!function_exists('dbDelta')) {
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+    }
+    dbDelta(cdcf_push_schema_sql($wpdb->get_charset_collate()));
+    // dbDelta reports no failure; leave the version unset so the next
+    // request retries.
+    $table = cdcf_push_table();
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
+        return;
+    }
+    update_option('cdcf_push_db_version', CDCF_PUSH_DB_VERSION);
+}
+
+function cdcf_push_now(): string {
+    return gmdate('Y-m-d H:i:s');
+}
+
+/**
+ * Insert a subscription, or take over an existing one for the same
+ * endpoint (a shared browser changing hands): user, keys and language are
+ * replaced, the refresh time is bumped and the failure count reset.
+ */
+function cdcf_push_save_subscription(int $user_id, string $endpoint, string $p256dh, string $auth, string $lang): bool {
+    global $wpdb;
+    $table = cdcf_push_table();
+    $now   = cdcf_push_now();
+    $sql   = $wpdb->prepare(
+        "INSERT INTO {$table} (user_id, endpoint, endpoint_hash, p256dh, auth, lang, created_at, refreshed_at, failures)
+         VALUES (%d, %s, %s, %s, %s, %s, %s, %s, 0)
+         ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), p256dh = VALUES(p256dh), auth = VALUES(auth),
+           lang = VALUES(lang), refreshed_at = VALUES(refreshed_at), failures = 0",
+        $user_id,
+        $endpoint,
+        hash('sha256', $endpoint),
+        $p256dh,
+        $auth,
+        $lang,
+        $now,
+        $now
+    );
+    return $wpdb->query($sql) !== false;
+}
+
+/**
+ * Delete the caller's own row for this endpoint. False when no such row
+ * belongs to that user.
+ */
+function cdcf_push_delete_subscription(int $user_id, string $endpoint): bool {
+    global $wpdb;
+    $table = cdcf_push_table();
+    $res   = $wpdb->query($wpdb->prepare(
+        "DELETE FROM {$table} WHERE user_id = %d AND endpoint_hash = %s",
+        $user_id,
+        hash('sha256', $endpoint)
+    ));
+    return is_int($res) ? $res > 0 : (bool) $res;
+}
+
+/**
+ * @return list<array{id:int, endpoint:string, p256dh:string, auth:string, refreshed_at:string, failures:int}>
+ */
+function cdcf_push_user_subscriptions(int $user_id): array {
+    global $wpdb;
+    $table = cdcf_push_table();
+    $rows  = $wpdb->get_results($wpdb->prepare(
+        "SELECT id, endpoint, p256dh, auth, refreshed_at, failures FROM {$table} WHERE user_id = %d ORDER BY id",
+        $user_id
+    ), ARRAY_A);
+    $out = [];
+    foreach ((array) $rows as $row) {
+        $out[] = [
+            'id'           => (int) $row['id'],
+            'endpoint'     => (string) $row['endpoint'],
+            'p256dh'       => (string) $row['p256dh'],
+            'auth'         => (string) $row['auth'],
+            'refreshed_at' => (string) $row['refreshed_at'],
+            'failures'     => (int) $row['failures'],
+        ];
+    }
+    return $out;
+}
+
+function cdcf_push_delete_by_id(int $id): void {
+    global $wpdb;
+    $table = cdcf_push_table();
+    $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE id = %d", $id));
+}
+
+/**
+ * Record a send outcome: success clears the failure count; a failure
+ * counts, and CDCF_PUSH_MAX_FAILURES consecutive ones delete the row.
+ */
+function cdcf_push_record_result(int $id, bool $ok): void {
+    global $wpdb;
+    $table = cdcf_push_table();
+    if ($ok) {
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$table} SET last_success_at = %s, failures = 0 WHERE id = %d",
+            cdcf_push_now(),
+            $id
+        ));
+        return;
+    }
+    $wpdb->query($wpdb->prepare("UPDATE {$table} SET failures = failures + 1 WHERE id = %d", $id));
+    $wpdb->query($wpdb->prepare(
+        "DELETE FROM {$table} WHERE id = %d AND failures >= %d",
+        $id,
+        CDCF_PUSH_MAX_FAILURES
+    ));
+}
