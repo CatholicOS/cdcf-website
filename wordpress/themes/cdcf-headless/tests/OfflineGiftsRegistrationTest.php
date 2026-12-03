@@ -35,7 +35,8 @@ final class OfflineGiftsRegistrationTest extends TestCase
         $this->assertTrue($args['show_ui']);
         $this->assertFalse($args['show_in_rest']);
         $this->assertFalse($args['show_in_graphql']);
-        $this->assertNotContains('custom-fields', $args['supports']);
+        // No title box either: the title is always set from donor, date and amount.
+        $this->assertFalse($args['supports']);
     }
 
     /** Only administrators see, add or edit a gift. */
@@ -90,6 +91,35 @@ final class OfflineGiftsRegistrationTest extends TestCase
         $this->assertSame('Y-m-d', $fields['gift_date']['return_format']);
         $this->assertSame(['wire', 'check', 'cash', 'other'], array_keys($fields['gift_method']['choices']));
         $this->assertSame(['en', 'it', 'es', 'fr', 'pt', 'de'], array_keys($fields['gift_locale']['choices']));
+    }
+
+    /** One list of method labels serves the field and the list column. */
+    public function test_method_labels_are_shared(): void
+    {
+        $fields = array_column(cdcf_offline_gift_field_group()['fields'], null, 'name');
+
+        $this->assertSame(cdcf_offline_gift_method_labels(), $fields['gift_method']['choices']);
+    }
+
+    /** Quick Edit publishes without an ACF save, so it is not offered. */
+    public function test_no_quick_edit(): void
+    {
+        $post            = new WP_Post();
+        $post->post_type = 'offline_gift';
+        $other           = new WP_Post();
+        $actions = ['edit' => 'e', 'inline hide-if-no-js' => 'q', 'trash' => 't'];
+
+        $this->assertSame(['edit' => 'e', 'trash' => 't'], cdcf_offline_gift_row_actions($actions, $post));
+        $this->assertSame($actions, cdcf_offline_gift_row_actions($actions, $other));
+    }
+
+    /** Bulk Edit can publish too, so only bulk trash is offered. */
+    public function test_no_bulk_edit(): void
+    {
+        $this->assertSame(
+            ['trash' => 'Move to Trash'],
+            cdcf_offline_gift_bulk_actions(['edit' => 'Edit', 'trash' => 'Move to Trash'])
+        );
     }
 
     /** Polylang never makes a gift translatable. */

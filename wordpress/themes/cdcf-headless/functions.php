@@ -1026,6 +1026,8 @@ add_filter('acf/prepare_field/name=gift_send_receipt', 'cdcf_offline_gift_receip
 add_action('add_meta_boxes_offline_gift', 'cdcf_offline_gift_add_meta_box');
 add_filter('manage_offline_gift_posts_columns', 'cdcf_offline_gift_columns');
 add_action('manage_offline_gift_posts_custom_column', 'cdcf_offline_gift_column', 10, 2);
+add_filter('post_row_actions', 'cdcf_offline_gift_row_actions', 10, 2);
+add_filter('bulk_actions-edit-offline_gift', 'cdcf_offline_gift_bulk_actions');
 
 add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/donation-acknowledgment', [

@@ -15,21 +15,21 @@
 - Every `offline_gift` capability maps to `manage_options`; administrators only.
 - `offline_gift`: `public` false, `show_in_rest` false, `show_in_graphql` false, no `custom-fields` support, excluded from Polylang (`pll_get_post_types` filter).
 - Every offline-gift ACF field and the group: `show_in_rest` false, `show_in_graphql` false (the ACF REST meta bridge in `includes/acf-rest-meta.php` bridges any field with `show_in_rest`).
-- The receipt's legal lines are shared, never duplicated: `Catholic Digital Commons`, `CDCF_FOUNDATION_ADDRESS`, `EIN: ` + `CDCF_FOUNDATION_EIN`, and the untranslated sentence `No goods or services were provided in exchange for this contribution.`
+- The receipt's legal lines are shared, never duplicated: `Catholic Digital Commons`, `CDCF_FOUNDATION_ADDRESS`, `EIN: CDCF_FOUNDATION_EIN`, and the untranslated sentence `No goods or services were provided in exchange for this contribution.`
 - Dates on receipts are ISO `Y-m-d`; amounts `$` + `number_format(cents / 100, 2)`.
 - New files start with `defined('ABSPATH') || exit;` (single-line guard, for coverage).
 - Copy for new labels, verbatim:
 
-| key | en | it | es | fr | pt | de |
-| --- | --- | --- | --- | --- | --- | --- |
-| donor | Donor | Donatore | Donante | Donateur | Doador | Spender |
-| address | Address | Indirizzo | Dirección | Adresse | Endereço | Anschrift |
-| method | Payment method | Metodo di pagamento | Forma de pago | Mode de paiement | Forma de pagamento | Zahlungsart |
-| reference | Reference | Riferimento | Referencia | Référence | Referência | Referenz |
-| method_wire | Wire transfer | Bonifico bancario | Transferencia bancaria | Virement bancaire | Transferência bancária | Überweisung |
-| method_check | Check | Assegno | Cheque | Chèque | Cheque | Scheck |
-| method_cash | Cash | Contanti | Efectivo | Espèces | Dinheiro | Bargeld |
-| method_other | Other | Altro | Otro | Autre | Outro | Sonstige |
+| key          | en             | it                  | es                     | fr                | pt                     | de          |
+| ------------ | -------------- | ------------------- | ---------------------- | ----------------- | ---------------------- | ----------- |
+| donor        | Donor          | Donatore            | Donante                | Donateur          | Doador                 | Spender     |
+| address      | Address        | Indirizzo           | Dirección              | Adresse           | Endereço               | Anschrift   |
+| method       | Payment method | Metodo di pagamento | Forma de pago          | Mode de paiement  | Forma de pagamento     | Zahlungsart |
+| reference    | Reference      | Riferimento         | Referencia             | Référence         | Referência             | Referenz    |
+| method_wire  | Wire transfer  | Bonifico bancario   | Transferencia bancaria | Virement bancaire | Transferência bancária | Überweisung |
+| method_check | Check          | Assegno             | Cheque                 | Chèque            | Cheque                 | Scheck      |
+| method_cash  | Cash           | Contanti            | Efectivo               | Espèces           | Dinheiro               | Bargeld     |
+| method_other | Other          | Altro               | Otro                   | Autre             | Outro                  | Sonstige    |
 
 ## Review Focus
 
@@ -44,10 +44,12 @@
 ### Task 1: Shared receipt builder
 
 **Files:**
+
 - Modify: `wordpress/themes/cdcf-headless/includes/handlers/donation-acknowledgment.php`
 - Test: `wordpress/themes/cdcf-headless/tests/DonationReceiptBodyTest.php` (new); existing `DonationAcknowledgmentHandlerTest.php` must pass unchanged.
 
 **Interfaces:**
+
 - Produces: `cdcf_donation_receipt_body(array $gift): string`. Keys: `locale` (string), `amount_cents` (int), `date` (string `Y-m-d`), `frequency` (`once`|`monthly`), `project_title` (string, may be ''), `portal_url` (string, may be ''), and optional offline keys `donor_name`, `donor_address` (may contain newlines), `method` (`wire`|`check`|`cash`|`other`|''), `reference`. Missing optional keys = ''.
 - Produces: `cdcf_donation_email_strings()` gains the keys in the Global Constraints table.
 - Line order: intro, '', [Donor: name], [Address: lines joined with ", "], Amount, Date, Frequency, [Payment method: label], [Reference: ref], [Designated toward], [manage block], then the unchanged signature block. Bracketed lines appear only when their value is non-empty. With no offline keys the output is byte-identical to today's body.
@@ -65,11 +67,13 @@
 ### Task 2: The `offline_gift` post type and fields
 
 **Files:**
+
 - Create: `wordpress/themes/cdcf-headless/includes/offline-gifts.php`
 - Modify: `wordpress/themes/cdcf-headless/functions.php` (require after the donation handlers; hooks below)
 - Test: `wordpress/themes/cdcf-headless/tests/OfflineGiftsRegistrationTest.php`
 
 **Interfaces:**
+
 - Produces: `cdcf_offline_gift_post_type_args(): array`, `cdcf_offline_gift_field_group(): array`, `cdcf_register_offline_gifts(): void` (init: register type), `cdcf_register_offline_gift_fields(): void` (acf/init), `cdcf_offline_gift_exclude_from_polylang(array $types): array`, `cdcf_offline_gift_title(array $gift): string`.
 - Field names (keys `field_offline_gift_<name>`, group key `group_offline_gift_fields`, location post_type == offline_gift): `gift_donor_name` (text, required), `gift_donor_email` (email), `gift_donor_address` (textarea, rows 3), `gift_amount` (number, min 0.01, step 0.01, required, prepend `$`), `gift_date` (date_picker, required, display and return format `Y-m-d`), `gift_method` (select: wire/check/cash/other with the English labels, default wire), `gift_reference` (text), `gift_designation` (post_object, post_type project, allow_null, return id, instructions "Empty: the general fund. Pick the English project."), `gift_locale` (select en/it/es/fr/pt/de, default en, label "Receipt language"), `gift_notes` (textarea, instructions "Internal; never emailed."), `gift_send_receipt` (true_false, ui on, label "Send receipt on save").
 - Labels: menu "Offline gifts", singular "Offline gift", `menu_icon` `dashicons-money-alt`, `supports` `['title']`.
@@ -90,10 +94,12 @@
 ### Task 3: Send the receipt on save
 
 **Files:**
+
 - Modify: `wordpress/themes/cdcf-headless/includes/offline-gifts.php`, `functions.php`
 - Test: `wordpress/themes/cdcf-headless/tests/OfflineGiftReceiptTest.php`
 
 **Interfaces:**
+
 - Consumes: `cdcf_donation_receipt_body()`, `cdcf_donation_email_strings()` (subject), `cdcf_donation_notify_inbox()` (in `donation-cancellation.php`), `cdcf_offline_gift_title()`.
 - Produces:
   - `cdcf_offline_gift_from_post(int $post_id): array`: the Task 1 gift array from `get_field()` values; `amount_cents = (int) round(amount * 100)`, `frequency` `once`, `portal_url` '', `project_title` = title of `pll_get_post($designation, $locale) ?: $designation` (or '' when none).
@@ -120,6 +126,7 @@
 ### Task 4: Docs and local check
 
 **Files:**
+
 - Modify: `docs/donations.md` (new "Offline gifts" section: who can use it, the fields, the send/resend box, the Bcc, that the gift is not in Stripe reports), `AGENTS.md` CPT list (add `offline_gift`, admin-only).
 
 - [ ] **Step 1:** Write the docs; `npm run format:md` and `npm run lint:md` pass.

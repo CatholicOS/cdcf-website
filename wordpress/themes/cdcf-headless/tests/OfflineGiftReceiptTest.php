@@ -41,6 +41,7 @@ final class OfflineGiftReceiptTest extends TestCase
         Functions\when('get_post_type')->justReturn('offline_gift');
         Functions\when('get_post_status')->alias(fn() => $this->status);
         Functions\when('wp_update_post')->justReturn(42);
+        Functions\when('wp_slash')->alias('addslashes');
         Functions\when('is_email')->alias(fn($e) => filter_var($e, FILTER_VALIDATE_EMAIL) !== false);
         Functions\when('get_current_user_id')->justReturn(1);
         Functions\when('cdcf_donation_notify_inbox')->justReturn('info@example.org');
@@ -181,6 +182,50 @@ final class OfflineGiftReceiptTest extends TestCase
         ]], $calls);
     }
 
+    /** A backslash in the donor's name survives wp_update_post's unslashing. */
+    public function test_title_is_slashed(): void
+    {
+        $this->fields['gift_send_receipt'] = false;
+        $this->fields['gift_donor_name']   = 'A\\B';
+        $calls = [];
+        Functions\when('wp_update_post')->alias(function ($post) use (&$calls) {
+            $calls[] = $post;
+            return 42;
+        });
+
+        cdcf_offline_gift_after_save(42);
+
+        $this->assertSame('A\\\\B — 2026-12-03 — $2,500.00', $calls[0]['post_title']);
+    }
+
+    /** The nested save that wp_update_post triggers does nothing. */
+    public function test_nested_save_is_ignored(): void
+    {
+        $this->fields['gift_send_receipt'] = false;
+        $count = 0;
+        Functions\when('wp_update_post')->alias(function () use (&$count) {
+            $count++;
+            cdcf_offline_gift_after_save(42);
+            return 42;
+        });
+
+        cdcf_offline_gift_after_save(42);
+
+        $this->assertSame(1, $count);
+    }
+
+    /** A designation whose translation is still a draft is named in English. */
+    public function test_draft_translation_falls_back_to_english(): void
+    {
+        $this->fields['gift_designation'] = 10;
+        $this->fields['gift_locale']      = 'it';
+        Functions\when('pll_get_post')->justReturn(11);
+        Functions\when('get_post_status')->alias(fn($id) => $id === 11 ? 'draft' : 'publish');
+        Functions\when('get_the_title')->alias(fn($id) => $id === 11 ? 'BibleGet IT' : 'BibleGet');
+
+        $this->assertSame('BibleGet', cdcf_offline_gift_from_post(42)['project_title']);
+    }
+
     /** The designation is named in the receipt's language. */
     public function test_designation_uses_the_receipt_language_title(): void
     {
@@ -190,6 +235,7 @@ final class OfflineGiftReceiptTest extends TestCase
         Functions\when('get_the_title')->alias(fn($id) => $id === 11 ? 'BibleGet IT' : 'BibleGet');
 
         $gift = cdcf_offline_gift_from_post(42);
+        // ($this->status is 'publish': the translation is published.)
 
         $this->assertSame('BibleGet IT', $gift['project_title']);
         $this->assertStringContainsString('Destinato a: BibleGet IT', cdcf_donation_receipt_body($gift));

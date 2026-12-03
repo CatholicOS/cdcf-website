@@ -48,7 +48,9 @@ function cdcf_offline_gift_post_type_args(): array
         'query_var'           => false,
         'has_archive'         => false,
         'menu_icon'           => 'dashicons-money-alt',
-        'supports'            => ['title'],
+        // No title box: the title is always set from donor, date and amount
+        // (false, not [], which would mean the default title and editor).
+        'supports'            => false,
         'map_meta_cap'        => false,
         'capabilities'        => $caps,
     ];
@@ -58,6 +60,17 @@ function cdcf_offline_gift_post_type_args(): array
 function cdcf_register_offline_gifts(): void
 {
     register_post_type('offline_gift', cdcf_offline_gift_post_type_args());
+}
+
+/** How a gift was paid, as [value => English label] (receipts localize their own). */
+function cdcf_offline_gift_method_labels(): array
+{
+    return [
+        'wire'  => 'Wire transfer',
+        'check' => 'Check',
+        'cash'  => 'Cash',
+        'other' => 'Other',
+    ];
 }
 
 /**
@@ -107,12 +120,7 @@ function cdcf_offline_gift_field_group(): array
                 'first_day'      => 1,
             ]),
             cdcf_offline_gift_field('gift_method', 'Method', 'select', [
-                'choices'       => [
-                    'wire'  => 'Wire transfer',
-                    'check' => 'Check',
-                    'cash'  => 'Cash',
-                    'other' => 'Other',
-                ],
+                'choices'       => cdcf_offline_gift_method_labels(),
                 'default_value' => 'wire',
                 'return_format' => 'value',
             ]),
@@ -200,6 +208,10 @@ function cdcf_offline_gift_from_post(int $post_id): array
     $project     = '';
     if ($designation > 0) {
         $translated = function_exists('pll_get_post') ? (int) pll_get_post($designation, $locale) : 0;
+        // A translation still being drafted has no settled title yet.
+        if ($translated && get_post_status($translated) !== 'publish') {
+            $translated = 0;
+        }
         $project    = (string) get_the_title($translated ?: $designation);
     }
 
@@ -263,7 +275,8 @@ function cdcf_offline_gift_after_save($post_id): void
 
     // wp_update_post re-enters save_post, and ACF with it.
     $saving = true;
-    wp_update_post(['ID' => $post_id, 'post_title' => cdcf_offline_gift_title($gift)]);
+    // wp_insert_post unslashes what it is given, so a "\" in a name needs slashing.
+    wp_update_post(['ID' => $post_id, 'post_title' => wp_slash(cdcf_offline_gift_title($gift))]);
     $saving = false;
 
     if (!get_field('gift_send_receipt', $post_id)) {
@@ -373,7 +386,7 @@ function cdcf_offline_gift_column(string $column, int $post_id): void
             echo esc_html((string) get_field('gift_date', $post_id));
             break;
         case 'method':
-            $labels = cdcf_offline_gift_field_group()['fields'][5]['choices'];
+            $labels = cdcf_offline_gift_method_labels();
             $method = (string) get_field('gift_method', $post_id);
             echo esc_html($labels[$method] ?? $method);
             break;
@@ -382,4 +395,23 @@ function cdcf_offline_gift_column(string $column, int $post_id): void
             echo esc_html($log === [] ? '—' : wp_date('Y-m-d', (int) end($log)['sent_at']));
             break;
     }
+}
+
+/**
+ * post_row_actions: no Quick Edit for gifts. It can publish a gift without an
+ * ACF save, so its receipt would silently not go out.
+ */
+function cdcf_offline_gift_row_actions(array $actions, WP_Post $post): array
+{
+    if ($post->post_type === 'offline_gift') {
+        unset($actions['inline hide-if-no-js']);
+    }
+    return $actions;
+}
+
+/** bulk_actions-edit-offline_gift: no Bulk Edit, for the same reason. */
+function cdcf_offline_gift_bulk_actions(array $actions): array
+{
+    unset($actions['edit']);
+    return $actions;
 }

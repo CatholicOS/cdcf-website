@@ -51,20 +51,20 @@ and date (e.g. "Jordan B Colletta — 2026-12-03 — $2,500.00").
 
 **Fields (ACF):**
 
-| Field | Type | Notes |
-| --- | --- | --- |
-| Donor name | text | required |
-| Donor email | email | required to send a receipt |
-| Postal address | textarea | optional, printed on the receipt |
-| Amount (USD) | number, 0.01 step | required, > 0 |
-| Date received | date picker | required |
-| Method | select | wire, check, cash, other |
-| Reference | text | bank tracking number, check number; optional |
-| Designation | post object | English `project` posts; empty = general fund |
-| Receipt language | select | en, it, es, fr, pt, de; default en |
-| Notes | textarea | internal, never emailed (e.g. the bank memo) |
-| Send receipt on save | true/false | unticks itself after sending |
-| Receipt sent | read-only display | timestamp(s) and recipient of each send |
+| Field                | Type              | Notes                                         |
+| -------------------- | ----------------- | --------------------------------------------- |
+| Donor name           | text              | required                                      |
+| Donor email          | email             | required to send a receipt                    |
+| Postal address       | textarea          | optional, printed on the receipt              |
+| Amount (USD)         | number, 0.01 step | required, > 0                                 |
+| Date received        | date picker       | required                                      |
+| Method               | select            | wire, check, cash, other                      |
+| Reference            | text              | bank tracking number, check number; optional  |
+| Designation          | post object       | English `project` posts; empty = general fund |
+| Receipt language     | select            | en, it, es, fr, pt, de; default en            |
+| Notes                | textarea          | internal, never emailed (e.g. the bank memo)  |
+| Send receipt on save | true/false        | unticks itself after sending                  |
+| Receipt sent         | read-only display | timestamp(s) and recipient of each send       |
 
 **Receipt:** the Stripe email's text is moved into a shared builder that both
 paths call, so the legal lines can't drift. The offline receipt uses the same
