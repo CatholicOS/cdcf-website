@@ -11,6 +11,7 @@ import {
   getPartners,
   getChildPages,
   getDonatableProjects,
+  getEvents,
 } from '@/lib/wordpress/api'
 import { canonicalAbsoluteUrl, canonicalRedirectPath } from '@/lib/canonical'
 import { activePreviewId } from '@/lib/wordpress/preview'
@@ -102,6 +103,7 @@ export default async function CatchAllPage({ params }: PageProps) {
     fishExplanation,
     childPages,
     donatableProjects,
+    events,
   ] = await Promise.all([
     template === 'Blog' || template === 'Home'
       ? getPosts(lang, page.blogFields?.maxPosts || 6)
@@ -116,6 +118,9 @@ export default async function CatchAllPage({ params }: PageProps) {
       ? getChildPages(page.databaseId, lang)
       : Promise.resolve([]),
     template === 'Donate' ? getDonatableProjects(lang) : Promise.resolve([]),
+    template === 'Home' || template === 'Blog' || template === 'Events'
+      ? getEvents(lang)
+      : Promise.resolve([]),
   ])
 
   return (
@@ -131,6 +136,7 @@ export default async function CatchAllPage({ params }: PageProps) {
       parentPath={pageSlug}
       donatableProjects={donatableProjects}
       locale={lang}
+      events={events}
     />
   )
 }

@@ -7,6 +7,7 @@ import type {
   WPSponsor,
 } from '@/lib/wordpress/types'
 import type { DonatableProject, WPChildPage } from '@/lib/wordpress/api'
+import type { EventView } from '@/lib/events/model'
 import { getStats } from '@/lib/stats'
 import HeroBanner from './HeroBanner'
 import StatsBar from './StatsBar'
@@ -23,6 +24,8 @@ import CallToAction from './CallToAction'
 import TextSection from './TextSection'
 import GovernanceTOC from './GovernanceTOC'
 import DonationSection from './DonationSection'
+import UpcomingEventsStrip from '@/components/events/UpcomingEventsStrip'
+import EventsListing from '@/components/events/EventsListing'
 
 interface PageRendererProps {
   page: WPPage
@@ -39,6 +42,8 @@ interface PageRendererProps {
   donatableProjects?: DonatableProject[]
   /** next-intl locale, passed to the donation form for Checkout's language. */
   locale?: string
+  /** Events in this language, for the Home and Blog strips and the Events page. */
+  events?: EventView[]
 }
 
 export default async function PageRenderer({
@@ -53,6 +58,7 @@ export default async function PageRenderer({
   parentPath = '/',
   donatableProjects = [],
   locale = 'en',
+  events = [],
 }: PageRendererProps) {
   const template = page.template?.templateName || 'Default'
   const t = await getTranslations('about')
@@ -67,13 +73,15 @@ export default async function PageRenderer({
           page.hero.heroSecondaryBtnLabel) && <HeroBanner hero={page.hero} />}
 
       {/* Template-specific sections */}
-      {template === 'Home' && (await renderHome(page, sponsors, partners))}
+      {template === 'Home' &&
+        (await renderHome(page, sponsors, partners, events, locale))}
       {template === 'About' && renderAbout(page, t)}
       {template === 'Projects' &&
         renderProjects(page, projects, await getTranslations('projects'))}
       {template === 'Community' &&
         renderCommunity(page, await getTranslations('community'))}
-      {template === 'Blog' && renderBlog(posts)}
+      {template === 'Blog' && (await renderBlog(posts, events, locale))}
+      {template === 'Events' && (await renderEvents(page, events, locale))}
       {template === 'Contact' && renderContact(page)}
       {template === 'Donate' && (
         <DonationSection
@@ -96,15 +104,20 @@ export default async function PageRenderer({
 async function renderHome(
   _page: WPPage,
   sponsors: WPSponsor[],
-  partners: WPPartner[]
+  partners: WPPartner[],
+  events: EventView[],
+  locale: string
 ) {
-  const [stats, tSponsors, tPartners] = await Promise.all([
+  const [stats, tSponsors, tPartners, strip] = await Promise.all([
     getStats(),
     getTranslations('sponsors'),
     getTranslations('partners'),
+    UpcomingEventsStrip({ events, locale }),
   ])
   return (
     <>
+      {strip}
+
       <StatsBar stats={stats} />
 
       {sponsors.length > 0 && (
@@ -266,8 +279,27 @@ function renderCommunity(page: WPPage, t: (key: string) => string) {
   )
 }
 
-function renderBlog(posts: WPPost[]) {
-  return <BlogFeed posts={posts} />
+async function renderBlog(
+  posts: WPPost[],
+  events: EventView[],
+  locale: string
+) {
+  return (
+    <>
+      {await UpcomingEventsStrip({ events, locale })}
+      <BlogFeed posts={posts} />
+    </>
+  )
+}
+
+/** Events page: the editor's intro, then upcoming and past events. */
+async function renderEvents(page: WPPage, events: EventView[], locale: string) {
+  return (
+    <>
+      {page.content && <TextSection heading="" body={page.content} />}
+      {await EventsListing({ events, locale })}
+    </>
+  )
 }
 
 function renderContact(page: WPPage) {

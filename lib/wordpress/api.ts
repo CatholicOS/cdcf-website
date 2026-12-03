@@ -23,11 +23,20 @@ import {
   GET_PARTNERS,
   GET_DONATABLE_PROJECTS,
   GET_LOCALIZED_PAGE_PATHS,
+  GET_EVENTS,
+  GET_EVENT_BY_SLUG,
+  GET_EVENT_BY_ID,
+  GET_EVENT_SERIES_BY_SLUG,
+  GET_EVENT_SERIES_BY_ID,
+  GET_EVENTS_FOR_SITEMAP,
+  GET_EVENT_SERIES_FOR_SITEMAP,
 } from './queries'
 import type {
   Nicename,
   WPAcademicCollaboration,
   WPAuthor,
+  WPEventNode,
+  WPEventSeriesNode,
   WPPage,
   WPPost,
   WPProject,
@@ -41,6 +50,12 @@ import {
   resolveAuthorProfile,
   type AuthorProfile,
 } from '../author-profile'
+import {
+  toEventSeriesView,
+  toEventView,
+  type EventSeriesView,
+  type EventView,
+} from '../events/model'
 
 interface FetchOptions {
   tags?: string[]
@@ -777,5 +792,195 @@ export async function getLocalizedPagePathsOrNull(
   } catch (error) {
     console.error('Failed to fetch localized page paths:', error)
     return null
+  }
+}
+
+// ─── Events ──────────────────────────────────────────────────────────
+
+interface Connection<N> {
+  nodes: N[]
+  pageInfo?: { hasNextPage: boolean; endCursor: string | null } | null
+}
+
+/** Upper bound on pages fetched, so a cursor that never ends can't loop. */
+const MAX_PAGES = 20
+
+/**
+ * Fetch every node of a cursor-paginated connection (100 per page, the
+ * WPGraphQL maximum), following `pageInfo` until there is no next page, no
+ * cursor, or MAX_PAGES pages have been read. `pick` returns the connection
+ * from a page's data; the query must take an `$after` variable.
+ */
+async function wpQueryAllNodes<T, N>(
+  query: string,
+  variables: Record<string, unknown>,
+  pick: (data: T) => Connection<N>,
+  options?: FetchOptions
+): Promise<N[]> {
+  const nodes: N[] = []
+  let after: string | null = null
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const vars = { ...variables, after }
+    const data: T = options
+      ? await wpQuery<T>(query, vars, options)
+      : await wpQuery<T>(query, vars)
+    const connection = pick(data)
+    nodes.push(...connection.nodes)
+    const next = connection.pageInfo
+    if (!next?.hasNextPage || !next.endCursor) break
+    after = next.endCursor
+  }
+  return nodes
+}
+
+/** Every event in the page language, as views; unusable events dropped. */
+export async function getEvents(locale: string): Promise<EventView[]> {
+  try {
+    const lang = langCode(locale)
+    const nodes = await wpQueryAllNodes(
+      GET_EVENTS,
+      { language: lang, lang },
+      (data: { events: Connection<WPEventNode> }) => data.events
+    )
+    return nodes.map(toEventView).filter((e): e is EventView => e !== null)
+  } catch (error) {
+    console.error('Failed to fetch events:', error)
+    return []
+  }
+}
+
+export async function getEvent(
+  slug: string,
+  locale: string
+): Promise<EventView | null> {
+  try {
+    const data = await wpQuery<{
+      event: { translation: WPEventNode | null } | null
+    }>(GET_EVENT_BY_SLUG, { slug, lang: langCode(locale) })
+    const node = data.event?.translation
+    return node ? toEventView(node) : null
+  } catch (error) {
+    console.error('Failed to fetch event:', error)
+    return null
+  }
+}
+
+/**
+ * Fetch an event by database id with draft auth, for preview rendering.
+ * `locale` (the preview route's language) resolves series and organizers.
+ */
+export async function getEventPreview(
+  id: number,
+  locale = 'en'
+): Promise<EventView | null> {
+  try {
+    const data = await wpQuery<{ event: WPEventNode | null }>(
+      GET_EVENT_BY_ID,
+      { id: String(id), lang: langCode(locale) },
+      { draft: true }
+    )
+    return data.event ? toEventView(data.event) : null
+  } catch (error) {
+    console.error('Failed to fetch event preview:', error)
+    return null
+  }
+}
+
+// A series lists the page-language events whose (English-sourced) series,
+// resolved to the page language, is this series.
+async function withSeriesEvents(
+  node: WPEventSeriesNode,
+  locale: string
+): Promise<EventSeriesView> {
+  const events = await getEvents(locale)
+  return toEventSeriesView(
+    node,
+    events.filter((e) => e.series?.slug === node.slug)
+  )
+}
+
+export async function getEventSeries(
+  slug: string,
+  locale: string
+): Promise<EventSeriesView | null> {
+  try {
+    const data = await wpQuery<{
+      eventSeries: { translation: WPEventSeriesNode | null } | null
+    }>(GET_EVENT_SERIES_BY_SLUG, { slug, lang: langCode(locale) })
+    const node = data.eventSeries?.translation
+    return node ? await withSeriesEvents(node, locale) : null
+  } catch (error) {
+    console.error('Failed to fetch event series:', error)
+    return null
+  }
+}
+
+/** Fetch an event series by database id with draft auth, for preview. */
+export async function getEventSeriesPreview(
+  id: number,
+  locale = 'en'
+): Promise<EventSeriesView | null> {
+  try {
+    const data = await wpQuery<{ eventSeries: WPEventSeriesNode | null }>(
+      GET_EVENT_SERIES_BY_ID,
+      { id: String(id), lang: langCode(locale) },
+      { draft: true }
+    )
+    return data.eventSeries
+      ? await withSeriesEvents(data.eventSeries, locale)
+      : null
+  } catch (error) {
+    console.error('Failed to fetch event series preview:', error)
+    return null
+  }
+}
+
+function toSitemapEntries(nodes: RawSitemapProject[]): WPSitemapProject[] {
+  return nodes.map((n) => ({
+    slug: n.slug,
+    modified: toLastmodUtc(n.modifiedGmt ?? n.dateGmt),
+    translations: (n.translations ?? []).map((t) => ({
+      code: t.language.code.toLowerCase(),
+      slug: t.slug,
+    })),
+  }))
+}
+
+// Same shape as getAcademicCollaborationsForSitemap; the sitemap route
+// renders these under /events/ and /events/series/.
+export async function getEventsForSitemap(
+  locale: string,
+  options?: FetchOptions
+): Promise<WPSitemapProject[]> {
+  try {
+    const nodes = await wpQueryAllNodes(
+      GET_EVENTS_FOR_SITEMAP,
+      { language: langCode(locale) },
+      (data: { events: Connection<RawSitemapProject> }) => data.events,
+      options
+    )
+    return toSitemapEntries(nodes)
+  } catch (error) {
+    console.error('Failed to fetch events for sitemap:', error)
+    return []
+  }
+}
+
+export async function getEventSeriesForSitemap(
+  locale: string,
+  options?: FetchOptions
+): Promise<WPSitemapProject[]> {
+  try {
+    const nodes = await wpQueryAllNodes(
+      GET_EVENT_SERIES_FOR_SITEMAP,
+      { language: langCode(locale) },
+      (data: { eventSeriesItems: Connection<RawSitemapProject> }) =>
+        data.eventSeriesItems,
+      options
+    )
+    return toSitemapEntries(nodes)
+  } catch (error) {
+    console.error('Failed to fetch event series for sitemap:', error)
+    return []
   }
 }

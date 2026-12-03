@@ -221,6 +221,9 @@ if (!defined('CDCF_FUNCTIONS_FILE')) {
 if (!defined('CDCF_TRANSLATABLE_ACF_TYPES')) {
     define('CDCF_TRANSLATABLE_ACF_TYPES', ['text', 'textarea', 'wysiwyg']);
 }
+if (!defined('CDCF_NON_TRANSLATABLE_ACF_FIELDS')) {
+    define('CDCF_NON_TRANSLATABLE_ACF_FIELDS', ['event_street_address', 'event_postal_code', 'event_region']);
+}
 if (!defined('CDCF_LOCALE_NAMES')) {
     define('CDCF_LOCALE_NAMES', [
         'en' => 'English', 'it' => 'Italian', 'es' => 'Spanish',
@@ -294,6 +297,7 @@ require_once __DIR__ . '/../includes/admin/polylang-default-seed.php';
 require_once __DIR__ . '/../includes/admin/ai-translate.php';
 require_once __DIR__ . '/../includes/admin/submission-lifecycle.php';
 require_once __DIR__ . '/../includes/admin/term-propagation.php';
+require_once __DIR__ . '/../includes/events.php';
 
 /**
  * Typed exceptions used by AjaxAiTranslateTest. wp_send_json_success /

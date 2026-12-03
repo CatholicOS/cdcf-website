@@ -1,4 +1,5 @@
 import type { WPAuthor, WPTeamMember } from './wordpress/types'
+import { decodeEntities } from './decode-entities'
 import { slugify } from './slugify'
 
 /**
@@ -34,24 +35,6 @@ export interface AuthorProfile {
     linkedin?: string
     github?: string
   }
-}
-
-function decodeEntities(text: string): string {
-  const named: Record<string, string> = {
-    '&amp;': '&',
-    '&lt;': '<',
-    '&gt;': '>',
-    '&quot;': '"',
-    '&#39;': "'",
-    '&apos;': "'",
-    '&nbsp;': ' ',
-  }
-  return text
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) =>
-      String.fromCodePoint(parseInt(h, 16))
-    )
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
-    .replace(/&[a-z]+;/gi, (m) => named[m.toLowerCase()] ?? m)
 }
 
 /** Remove every HTML tag, looping until the string is stable. A single

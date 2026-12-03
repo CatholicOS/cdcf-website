@@ -393,6 +393,66 @@ final class ProcessTranslationTest extends TestCase
         $this->assertSame(42, $fieldWrites['sidebar_image_id']);
     }
 
+    public function test_shared_event_address_fields_are_copied_not_translated(): void
+    {
+        // Street address, postal code and region are text fields shared
+        // across languages: they must never reach OpenAI, and a translation
+        // must not overwrite them. They copy over like any non-translatable
+        // field when the target has none.
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost([
+            'post_title'   => '',
+            'post_content' => '',
+            'post_excerpt' => '',
+            'post_type'    => 'event',
+        ]));
+        Functions\when('get_field_objects')->justReturn([
+            'event_city' => [
+                'name' => 'event_city', 'type' => 'text', 'value' => 'Roma',
+            ],
+            'event_street_address' => [
+                'name' => 'event_street_address', 'type' => 'text',
+                'value' => "Piazza di Sant'Apollinare 49",
+            ],
+            'event_postal_code' => [
+                'name' => 'event_postal_code', 'type' => 'text', 'value' => '00186',
+            ],
+            'event_region' => [
+                'name' => 'event_region', 'type' => 'text', 'value' => 'RM',
+            ],
+        ]);
+
+        $sent = null;
+        Functions\when('cdcf_openai_translate')->alias(
+            function (array $strings) use (&$sent): array {
+                $sent = $strings;
+                // A misbehaving model echoing a shared field must not win.
+                return [
+                    'acf_event_city'           => 'Rome',
+                    'acf_event_street_address' => 'Saint Apollinaris Square 49',
+                ];
+            }
+        );
+
+        $fieldWrites = [];
+        Functions\when('update_field')->alias(
+            function (string $field, $value, int $post_id) use (&$fieldWrites): bool {
+                $fieldWrites[$field] = $value;
+                return true;
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_process_translation(99, 100, 'en');
+
+        $this->assertTrue($result);
+        $this->assertSame(['acf_event_city' => 'Roma'], $sent);
+        $this->assertSame('Rome', $fieldWrites['event_city']);
+        $this->assertSame("Piazza di Sant'Apollinare 49", $fieldWrites['event_street_address']);
+        $this->assertSame('00186', $fieldWrites['event_postal_code']);
+        $this->assertSame('RM', $fieldWrites['event_region']);
+    }
+
     public function test_featured_image_copied_using_translated_media_id(): void
     {
         $this->stubCommonFunctions();

@@ -159,8 +159,16 @@ export default function Footer() {
                   {t('resources.blog')}
                 </Link>
               </li>
-              {/* Events and Newsletter (resources.events / .newsletter)
-                  return here once those pages exist. */}
+              <li>
+                <Link
+                  href={localize('/events')}
+                  className="text-sm text-gray-300 transition-colors hover:text-white"
+                >
+                  {t('resources.events')}
+                </Link>
+              </li>
+              {/* Newsletter (resources.newsletter) returns here once that
+                  page exists. */}
             </ul>
           </div>
 

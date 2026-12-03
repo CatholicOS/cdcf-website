@@ -129,4 +129,11 @@ describe('activePreviewId', () => {
     expect(await activePreviewId('page', 'hello')).toBeNull()
     expect(await activePreviewId('post', 'other')).toBeNull()
   })
+
+  it.each(['event', 'event_series'])('matches %s previews', async (type) => {
+    setup(true, serializePreviewCookie({ id: 77, type, slug: 'x' }))
+    expect(await activePreviewId(type, 'x')).toBe(77)
+    expect(await activePreviewId(type, '77')).toBe(77)
+    expect(await activePreviewId('post', 'x')).toBeNull()
+  })
 })

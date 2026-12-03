@@ -34,7 +34,8 @@
     "govTrustedData": "Vertrauenswürdige Dateninfrastruktur",
     "govStandards": "Standards",
     "govStandardsOverview": "Standardübersicht",
-    "govStandardsCommittees": "Standardkomitees"
+    "govStandardsCommittees": "Standardkomitees",
+    "events": "Veranstaltungen"
   },
   "footer": {
     "about": {
@@ -609,5 +610,26 @@
     "manageSubmit": "Link per E-Mail senden",
     "manageSent": "Wenn zu dieser Adresse eine monatliche Spende gehört, haben wir ihr einen Link gesendet. Es kann einige Minuten dauern.",
     "manageFailed": "Der Link konnte gerade nicht gesendet werden. Bitte versuchen Sie es später erneut."
+  },
+  "events": {
+    "upcomingHeading": "Kommende Veranstaltungen",
+    "pastHeading": "Vergangene Veranstaltungen",
+    "noUpcoming": "Derzeit sind keine Veranstaltungen geplant.",
+    "seeAll": "Alle Veranstaltungen ansehen",
+    "register": "Anmelden",
+    "registerOn": "Auf {platform} anmelden",
+    "readWhatHappened": "Lesen Sie, was geschehen ist",
+    "eventDetails": "Veranstaltungsdetails",
+    "online": "Online",
+    "alsoOnline": "Auch online",
+    "convenedWith": "Veranstaltet von der Catholic Digital Commons Foundation gemeinsam mit",
+    "partOfSeries": "Teil von {series}",
+    "pressCoverage": "Presseberichte",
+    "statusCancelled": "Abgesagt",
+    "statusPostponed": "Verschoben",
+    "statusRescheduled": "Neu angesetzt — ursprünglich am {date}",
+    "statusRescheduledNoDate": "Neu angesetzt",
+    "showMorePast": "Weitere vergangene Veranstaltungen anzeigen",
+    "seriesEvents": "Veranstaltungen dieser Serie"
   }
 }

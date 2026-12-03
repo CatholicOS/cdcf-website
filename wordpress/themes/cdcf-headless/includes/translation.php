@@ -18,10 +18,22 @@
  * Depends on two constants defined in functions.php and required to be
  * loaded before this file:
  *   - CDCF_TRANSLATABLE_ACF_TYPES — ACF field types eligible for AI translation
+ *   - CDCF_NON_TRANSLATABLE_ACF_FIELDS — field names of those types that are
+ *     shared across languages, so copied rather than translated
  *   - CDCF_LOCALE_NAMES — locale slug → human-readable language name
  */
 
 defined('ABSPATH') || exit;
+
+/**
+ * Whether an ACF field is sent to the AI: a text type, unless its name marks
+ * it as shared across languages (copied from the source instead).
+ */
+function cdcf_is_translatable_acf_field(array $field): bool
+{
+    return in_array($field['type'] ?? '', CDCF_TRANSLATABLE_ACF_TYPES, true)
+        && !in_array($field['name'] ?? '', CDCF_NON_TRANSLATABLE_ACF_FIELDS, true);
+}
 
 /**
  * Soft cap on characters per OpenAI request. A single ~30K-char post_content
@@ -110,7 +122,7 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         if ($field_objects) {
             foreach ($field_objects as $field) {
                 if (
-                    in_array($field['type'], CDCF_TRANSLATABLE_ACF_TYPES, true)
+                    cdcf_is_translatable_acf_field($field)
                     && !empty($field['value'])
                     && is_string($field['value'])
                 ) {
@@ -240,8 +252,12 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
 
     if (function_exists('update_field')) {
         foreach ($result as $key => $value) {
-            if (strpos($key, 'acf_') === 0) {
-                update_field(substr($key, 4), $value, $post_id);
+            $field_name = substr($key, 4);
+            if (
+                strpos($key, 'acf_') === 0
+                && !in_array($field_name, CDCF_NON_TRANSLATABLE_ACF_FIELDS, true)
+            ) {
+                update_field($field_name, $value, $post_id);
             }
         }
     }
@@ -251,7 +267,7 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         $field_objects = get_field_objects($source_id);
         if ($field_objects) {
             foreach ($field_objects as $field) {
-                if (in_array($field['type'], CDCF_TRANSLATABLE_ACF_TYPES, true)) continue;
+                if (cdcf_is_translatable_acf_field($field)) continue;
                 $existing = get_field($field['name'], $post_id);
                 if (empty($existing) && !empty($field['value'])) {
                     update_field($field['name'], $field['value'], $post_id);
