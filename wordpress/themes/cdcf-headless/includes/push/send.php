@@ -46,6 +46,20 @@ function cdcf_push_review_payload(int $user_id, int $event_id): ?array {
 }
 
 /**
+ * The library subscription for a stored row. aes128gcm (RFC 8291) is
+ * required: the library's legacy aesgcm default is rejected by Apple.
+ *
+ * @param array{endpoint:string, p256dh:string, auth:string} $row
+ */
+function cdcf_push_build_subscription(array $row): \Minishlink\WebPush\Subscription {
+    return \Minishlink\WebPush\Subscription::create([
+        'endpoint'        => $row['endpoint'],
+        'keys'            => ['p256dh' => $row['p256dh'], 'auth' => $row['auth']],
+        'contentEncoding' => 'aes128gcm',
+    ]);
+}
+
+/**
  * The only function that touches minishlink/web-push. Returns the push
  * service's HTTP status, 0 on a transport error or when the library or
  * keys are absent.
@@ -63,12 +77,9 @@ function cdcf_push_transmit(array $subscription, string $json): int {
                 'publicKey'  => cdcf_push_public_key(),
                 'privateKey' => (string) CDCF_PUSH_VAPID_PRIVATE_KEY,
             ],
-        ], ['TTL' => CDCF_PUSH_TTL, 'urgency' => 'high']);
+        ], ['TTL' => CDCF_PUSH_TTL, 'urgency' => 'high'], 10);
         $report = $webPush->sendOneNotification(
-            \Minishlink\WebPush\Subscription::create([
-                'endpoint' => $subscription['endpoint'],
-                'keys'     => ['p256dh' => $subscription['p256dh'], 'auth' => $subscription['auth']],
-            ]),
+            cdcf_push_build_subscription($subscription),
             $json
         );
         $response = $report->getResponse();

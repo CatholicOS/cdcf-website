@@ -188,4 +188,12 @@ final class PushSendTest extends TestCase
         $this->assertSame('sent', cdcf_push_send_review(7, 3));
         $this->assertCount(1, $this->transmitted);
     }
+
+    public function test_the_subscription_uses_aes128gcm(): void
+    {
+        $sub = cdcf_push_build_subscription($this->sub(1));
+
+        $this->assertSame('aes128gcm', $sub->getContentEncoding());
+        $this->assertSame('https://push.example/1', $sub->getEndpoint());
+    }
 }

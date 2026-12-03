@@ -263,5 +263,6 @@ final class ReviewMemberEmailsTest extends TestCase
         cdcf_review_email_members_on_event(3, 40, 'admin_override', null, null, ['backfill' => true]);
 
         $this->assertSame([], $this->pushed);
+        $this->assertSame([], $this->mails);
     }
 }
