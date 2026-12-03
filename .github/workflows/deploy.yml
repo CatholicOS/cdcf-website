@@ -315,6 +315,9 @@ jobs:
           echo "All upload attempts failed"
           exit 1
 
+      # public/ is replaced, not merged: the web server serves its files
+      # directly, ahead of Next.js, so a file removed from the repo (e.g. the
+      # static site.webmanifest that became a route) must not linger there.
       - name: Extract Next.js bundle and restart
         env:
           VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
@@ -328,6 +331,7 @@ jobs:
               -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 \
               "${VPS_USERNAME}@${VPS_HOST}" \
               "mkdir -p \"$APP_DIR\" && \
+               rm -rf \"$APP_DIR/public\" && \
                tar -xzf /tmp/nextjs-bundle-${BUNDLE_TAG}.tar.gz -C \"$APP_DIR\" && \
                mkdir -p \"$APP_DIR/tmp\" && \
                touch \"$APP_DIR/tmp/restart.txt\" && \
