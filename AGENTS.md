@@ -71,7 +71,7 @@ Headless CMS: Next.js 15 (App Router) frontend fetches content from WordPress vi
 
 `functions.php` registers everything programmatically:
 
-- **CPTs:** project, team_member, sponsor, partner, community_channel, local_group, stat_item, event, event_series, press_article (all with `show_in_graphql: true`, `has_archive: false`)
+- **CPTs:** project, team_member, sponsor, partner, community_channel, local_group, stat_item, event, event_series, press_article (all with `show_in_graphql: true`, `has_archive: false`), plus the admin-only `offline_gift` (no REST/GraphQL; see [docs/donations.md](docs/donations.md#offline-gifts))
 - **ACF field groups:** Shared (hero, cta) + per-template (homeFields, aboutFields, etc.) + per-CPT
 - **Page templates:** Home, About, Projects, Community, Blog, Contact, Events
 - **Events:** shared event fields (dates, status, registration URL, series, organizers, press) are read only from the English post; see [docs/events.md](docs/events.md)

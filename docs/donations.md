@@ -73,6 +73,30 @@ for the email), plus `frequency` and `locale`. Group Dashboard reports by
 `project_slug`: Polylang gives each language its own slug, so the English
 one is the only key that is the same for every gift to a project.
 
+## Offline gifts
+
+A gift that arrives outside Stripe (a wire transfer, a check, cash) is
+recorded in wp-admin under **Offline gifts**, which only administrators can
+see. The gifts are never exposed through REST or GraphQL, nor translated by
+Polylang. Each entry holds the donor's name, email and postal address, the
+amount and date received, the method and its reference (the bank tracking
+number or check number), the designation (empty for the general fund; pick
+the English project), the receipt language and internal notes, which are
+never emailed. The entry is titled automatically ("Donor — date — amount").
+
+To send the receipt, tick **Send receipt on save** and publish (or update) the
+gift. The donor gets the same receipt as a Stripe gift, with the legal name,
+address, EIN and the "no goods or services" sentence, plus their name and
+address, the method and the reference; `CDCF_DONATION_NOTIFY_INBOX` (or the
+admin email) gets a Bcc. Once sent, the box unticks itself and the send is
+listed under **Receipts sent**, so saving again sends nothing. To resend, tick
+the box again (it then reads "Resend receipt on save"). If the email fails, the
+box stays ticked and an error says so; saving again retries. A draft is never
+receipted (a Private one is).
+
+Offline gifts are not in Stripe, so they are not in the Dashboard reports;
+the Offline gifts list is their record.
+
 ## Configuration
 
 ### Next.js (`.env.local` locally; the Plesk panel for each Node.js app)

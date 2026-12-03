@@ -1014,6 +1014,21 @@ require_once __DIR__ . '/includes/handlers/donation-acknowledgment.php';
 require_once __DIR__ . '/includes/handlers/donation-portal-link.php';
 require_once __DIR__ . '/includes/handlers/donation-cancellation.php';
 
+// Offline gifts (wire transfers, checks): admin-only records that email the
+// donor the same receipt as a Stripe gift. See docs/donations.md.
+require_once __DIR__ . '/includes/offline-gifts.php';
+add_action('init', 'cdcf_register_offline_gifts');
+add_action('acf/init', 'cdcf_register_offline_gift_fields');
+add_filter('pll_get_post_types', 'cdcf_offline_gift_exclude_from_polylang', 99);
+add_action('acf/save_post', 'cdcf_offline_gift_after_save', 20);
+add_action('admin_notices', 'cdcf_offline_gift_render_notice');
+add_filter('acf/prepare_field/name=gift_send_receipt', 'cdcf_offline_gift_receipt_label');
+add_action('add_meta_boxes_offline_gift', 'cdcf_offline_gift_add_meta_box');
+add_filter('manage_offline_gift_posts_columns', 'cdcf_offline_gift_columns');
+add_action('manage_offline_gift_posts_custom_column', 'cdcf_offline_gift_column', 10, 2);
+add_filter('post_row_actions', 'cdcf_offline_gift_row_actions', 10, 2);
+add_filter('bulk_actions-edit-offline_gift', 'cdcf_offline_gift_bulk_actions');
+
 add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/donation-acknowledgment', [
         'methods'             => 'POST',

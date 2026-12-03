@@ -89,74 +89,186 @@ function cdcf_donation_invalid_portal_url(): WP_Error {
 function cdcf_donation_email_strings(string $locale): array {
     $strings = [
         'en' => [
-            'subject'   => 'Thank you for your gift to the Catholic Digital Commons Foundation',
-            'intro'     => 'Thank you for your generous support. The details of your gift are below.',
-            'amount'    => 'Amount',
-            'date'      => 'Date',
-            'frequency' => 'Frequency',
-            'once'      => 'One-time gift',
-            'monthly'   => 'Monthly gift',
-            'project'   => 'Designated toward',
-            'manage'    => 'You can update or cancel your monthly gift at any time here:',
+            'subject'      => 'Thank you for your gift to the Catholic Digital Commons Foundation',
+            'intro'        => 'Thank you for your generous support. The details of your gift are below.',
+            'amount'       => 'Amount',
+            'date'         => 'Date',
+            'frequency'    => 'Frequency',
+            'once'         => 'One-time gift',
+            'monthly'      => 'Monthly gift',
+            'project'      => 'Designated toward',
+            'manage'       => 'You can update or cancel your monthly gift at any time here:',
+            'donor'        => 'Donor',
+            'address'      => 'Address',
+            'method'       => 'Payment method',
+            'reference'    => 'Reference',
+            'method_wire'  => 'Wire transfer',
+            'method_check' => 'Check',
+            'method_cash'  => 'Cash',
+            'method_other' => 'Other',
         ],
         'it' => [
-            'subject'   => 'Grazie per il tuo dono alla Catholic Digital Commons Foundation',
-            'intro'     => 'Grazie per il tuo generoso sostegno. Di seguito i dettagli del tuo dono.',
-            'amount'    => 'Importo',
-            'date'      => 'Data',
-            'frequency' => 'Frequenza',
-            'once'      => 'Dono una tantum',
-            'monthly'   => 'Dono mensile',
-            'project'   => 'Destinato a',
-            'manage'    => 'Puoi modificare o annullare il tuo dono mensile in qualsiasi momento qui:',
+            'subject'      => 'Grazie per il tuo dono alla Catholic Digital Commons Foundation',
+            'intro'        => 'Grazie per il tuo generoso sostegno. Di seguito i dettagli del tuo dono.',
+            'amount'       => 'Importo',
+            'date'         => 'Data',
+            'frequency'    => 'Frequenza',
+            'once'         => 'Dono una tantum',
+            'monthly'      => 'Dono mensile',
+            'project'      => 'Destinato a',
+            'manage'       => 'Puoi modificare o annullare il tuo dono mensile in qualsiasi momento qui:',
+            'donor'        => 'Donatore',
+            'address'      => 'Indirizzo',
+            'method'       => 'Metodo di pagamento',
+            'reference'    => 'Riferimento',
+            'method_wire'  => 'Bonifico bancario',
+            'method_check' => 'Assegno',
+            'method_cash'  => 'Contanti',
+            'method_other' => 'Altro',
         ],
         'es' => [
-            'subject'   => 'Gracias por su donativo a la Catholic Digital Commons Foundation',
-            'intro'     => 'Gracias por su generoso apoyo. A continuación encontrará los detalles de su donativo.',
-            'amount'    => 'Importe',
-            'date'      => 'Fecha',
-            'frequency' => 'Frecuencia',
-            'once'      => 'Donativo único',
-            'monthly'   => 'Donativo mensual',
-            'project'   => 'Destinado a',
-            'manage'    => 'Puede modificar o cancelar su donativo mensual en cualquier momento aquí:',
+            'subject'      => 'Gracias por su donativo a la Catholic Digital Commons Foundation',
+            'intro'        => 'Gracias por su generoso apoyo. A continuación encontrará los detalles de su donativo.',
+            'amount'       => 'Importe',
+            'date'         => 'Fecha',
+            'frequency'    => 'Frecuencia',
+            'once'         => 'Donativo único',
+            'monthly'      => 'Donativo mensual',
+            'project'      => 'Destinado a',
+            'manage'       => 'Puede modificar o cancelar su donativo mensual en cualquier momento aquí:',
+            'donor'        => 'Donante',
+            'address'      => 'Dirección',
+            'method'       => 'Forma de pago',
+            'reference'    => 'Referencia',
+            'method_wire'  => 'Transferencia bancaria',
+            'method_check' => 'Cheque',
+            'method_cash'  => 'Efectivo',
+            'method_other' => 'Otro',
         ],
         'fr' => [
-            'subject'   => 'Merci pour votre don à la Catholic Digital Commons Foundation',
-            'intro'     => 'Merci pour votre généreux soutien. Les détails de votre don figurent ci-dessous.',
-            'amount'    => 'Montant',
-            'date'      => 'Date',
-            'frequency' => 'Fréquence',
-            'once'      => 'Don ponctuel',
-            'monthly'   => 'Don mensuel',
-            'project'   => 'Affecté à',
-            'manage'    => 'Vous pouvez modifier ou annuler votre don mensuel à tout moment ici :',
+            'subject'      => 'Merci pour votre don à la Catholic Digital Commons Foundation',
+            'intro'        => 'Merci pour votre généreux soutien. Les détails de votre don figurent ci-dessous.',
+            'amount'       => 'Montant',
+            'date'         => 'Date',
+            'frequency'    => 'Fréquence',
+            'once'         => 'Don ponctuel',
+            'monthly'      => 'Don mensuel',
+            'project'      => 'Affecté à',
+            'manage'       => 'Vous pouvez modifier ou annuler votre don mensuel à tout moment ici :',
+            'donor'        => 'Donateur',
+            'address'      => 'Adresse',
+            'method'       => 'Mode de paiement',
+            'reference'    => 'Référence',
+            'method_wire'  => 'Virement bancaire',
+            'method_check' => 'Chèque',
+            'method_cash'  => 'Espèces',
+            'method_other' => 'Autre',
         ],
         'pt' => [
-            'subject'   => 'Obrigado pela sua doação à Catholic Digital Commons Foundation',
-            'intro'     => 'Obrigado pelo seu generoso apoio. Os detalhes da sua doação estão abaixo.',
-            'amount'    => 'Valor',
-            'date'      => 'Data',
-            'frequency' => 'Frequência',
-            'once'      => 'Doação única',
-            'monthly'   => 'Doação mensal',
-            'project'   => 'Destinada a',
-            'manage'    => 'Pode alterar ou cancelar a sua doação mensal a qualquer momento aqui:',
+            'subject'      => 'Obrigado pela sua doação à Catholic Digital Commons Foundation',
+            'intro'        => 'Obrigado pelo seu generoso apoio. Os detalhes da sua doação estão abaixo.',
+            'amount'       => 'Valor',
+            'date'         => 'Data',
+            'frequency'    => 'Frequência',
+            'once'         => 'Doação única',
+            'monthly'      => 'Doação mensal',
+            'project'      => 'Destinada a',
+            'manage'       => 'Pode alterar ou cancelar a sua doação mensal a qualquer momento aqui:',
+            'donor'        => 'Doador',
+            'address'      => 'Endereço',
+            'method'       => 'Forma de pagamento',
+            'reference'    => 'Referência',
+            'method_wire'  => 'Transferência bancária',
+            'method_check' => 'Cheque',
+            'method_cash'  => 'Dinheiro',
+            'method_other' => 'Outro',
         ],
         'de' => [
-            'subject'   => 'Vielen Dank für Ihre Spende an die Catholic Digital Commons Foundation',
-            'intro'     => 'Vielen Dank für Ihre großzügige Unterstützung. Die Angaben zu Ihrer Spende finden Sie unten.',
-            'amount'    => 'Betrag',
-            'date'      => 'Datum',
-            'frequency' => 'Häufigkeit',
-            'once'      => 'Einmalige Spende',
-            'monthly'   => 'Monatliche Spende',
-            'project'   => 'Bestimmt für',
-            'manage'    => 'Sie können Ihre monatliche Spende jederzeit hier ändern oder kündigen:',
+            'subject'      => 'Vielen Dank für Ihre Spende an die Catholic Digital Commons Foundation',
+            'intro'        => 'Vielen Dank für Ihre großzügige Unterstützung. Die Angaben zu Ihrer Spende finden Sie unten.',
+            'amount'       => 'Betrag',
+            'date'         => 'Datum',
+            'frequency'    => 'Häufigkeit',
+            'once'         => 'Einmalige Spende',
+            'monthly'      => 'Monatliche Spende',
+            'project'      => 'Bestimmt für',
+            'manage'       => 'Sie können Ihre monatliche Spende jederzeit hier ändern oder kündigen:',
+            'donor'        => 'Spender',
+            'address'      => 'Anschrift',
+            'method'       => 'Zahlungsart',
+            'reference'    => 'Referenz',
+            'method_wire'  => 'Überweisung',
+            'method_check' => 'Scheck',
+            'method_cash'  => 'Bargeld',
+            'method_other' => 'Sonstige',
         ],
     ];
 
     return $strings[$locale] ?? $strings['en'];
+}
+
+/**
+ * The text of a gift receipt: a Stripe acknowledgment or an offline gift.
+ *
+ * Keys: locale, amount_cents (int), date (Y-m-d), frequency (once|monthly),
+ * project_title, portal_url, and for an offline gift donor_name,
+ * donor_address (may span lines), method (wire|check|cash|other) and
+ * reference. A missing or empty optional key leaves its line out, so a
+ * Stripe gift's receipt is unchanged. The signature block and the English
+ * substantiation sentence are the same for every gift.
+ */
+function cdcf_donation_receipt_body(array $gift): string {
+    $s   = cdcf_donation_email_strings((string) ($gift['locale'] ?? 'en'));
+    $opt = static fn(string $key): string => trim((string) ($gift[$key] ?? ''));
+
+    $lines = [$s['intro'], ''];
+    if ($opt('donor_name') !== '') {
+        $lines[] = $s['donor'] . ': ' . $opt('donor_name');
+    }
+    if ($opt('donor_address') !== '') {
+        $parts   = array_filter(array_map('trim', preg_split('/\R/', $opt('donor_address'))));
+        $lines[] = $s['address'] . ': ' . implode(', ', $parts);
+    }
+
+    $monthly = ($gift['frequency'] ?? '') === 'monthly';
+    $lines[] = $s['amount'] . ': $' . number_format(((int) ($gift['amount_cents'] ?? 0)) / 100, 2);
+    $lines[] = $s['date'] . ': ' . $opt('date');
+    $lines[] = $s['frequency'] . ': ' . ($monthly ? $s['monthly'] : $s['once']);
+
+    $method = $opt('method');
+    if ($method !== '') {
+        $lines[] = $s['method'] . ': ' . ($s['method_' . $method] ?? $s['method_other']);
+    }
+    if ($opt('reference') !== '') {
+        $lines[] = $s['reference'] . ': ' . $opt('reference');
+    }
+    if ($opt('project_title') !== '') {
+        $lines[] = $s['project'] . ': ' . $opt('project_title');
+    }
+    if ($monthly && $opt('portal_url') !== '') {
+        $lines[] = '';
+        $lines[] = $s['manage'];
+        $lines[] = $opt('portal_url');
+    }
+
+    $lines[] = '';
+    $lines[] = '—';
+    // The legal name, not the public "Foundation" name: this email is the
+    // donor's tax record, so it names the entity that received the gift.
+    $lines[] = 'Catholic Digital Commons';
+    if (defined('CDCF_FOUNDATION_ADDRESS')) {
+        $lines[] = CDCF_FOUNDATION_ADDRESS;
+    }
+    if (defined('CDCF_FOUNDATION_EIN')) {
+        $lines[] = 'EIN: ' . CDCF_FOUNDATION_EIN;
+    }
+    $lines[] = '';
+    // Never translated: this substantiates a US tax deduction for a US
+    // taxpayer, and machine-translated legal boilerplate adds risk for
+    // no benefit.
+    $lines[] = 'No goods or services were provided in exchange for this contribution.';
+
+    return implode("\n", $lines);
 }
 
 /**
@@ -195,51 +307,19 @@ function cdcf_rest_donation_acknowledgment(WP_REST_Request $request) {
         $recipient = $test_inbox;
     }
 
-    $s      = cdcf_donation_email_strings((string) $request['locale']);
-    $amount = '$' . number_format(((int) $request['amount_cents']) / 100, 2);
-    // ISO day in the site timezone: no translated month names, and never a
-    // day off (date_i18n would treat this UTC timestamp as local time).
-    $date   = wp_date('Y-m-d', (int) $request['occurred_at']);
-    $freq   = $request['frequency'] === 'monthly' ? $s['monthly'] : $s['once'];
+    $locale = (string) $request['locale'];
+    $body   = cdcf_donation_receipt_body([
+        'locale'        => $locale,
+        'amount_cents'  => (int) $request['amount_cents'],
+        // ISO day in the site timezone: no translated month names, and never a
+        // day off (date_i18n would treat this UTC timestamp as local time).
+        'date'          => wp_date('Y-m-d', (int) $request['occurred_at']),
+        'frequency'     => (string) $request['frequency'],
+        'project_title' => (string) $request['project_title'],
+        'portal_url'    => (string) $request['portal_url'],
+    ]);
 
-    $lines = [
-        $s['intro'],
-        '',
-        $s['amount'] . ': ' . $amount,
-        $s['date'] . ': ' . $date,
-        $s['frequency'] . ': ' . $freq,
-    ];
-
-    $project_title = (string) $request['project_title'];
-    if ($project_title !== '') {
-        $lines[] = $s['project'] . ': ' . $project_title;
-    }
-
-    $portal_url = (string) $request['portal_url'];
-    if ($request['frequency'] === 'monthly' && $portal_url !== '') {
-        $lines[] = '';
-        $lines[] = $s['manage'];
-        $lines[] = $portal_url;
-    }
-
-    $lines[] = '';
-    $lines[] = '—';
-    // The legal name, not the public "Foundation" name: this email is the
-    // donor's tax record, so it names the entity that received the gift.
-    $lines[] = 'Catholic Digital Commons';
-    if (defined('CDCF_FOUNDATION_ADDRESS')) {
-        $lines[] = CDCF_FOUNDATION_ADDRESS;
-    }
-    if (defined('CDCF_FOUNDATION_EIN')) {
-        $lines[] = 'EIN: ' . CDCF_FOUNDATION_EIN;
-    }
-    $lines[] = '';
-    // Never translated: this substantiates a US tax deduction for a US
-    // taxpayer, and machine-translated legal boilerplate adds risk for
-    // no benefit.
-    $lines[] = 'No goods or services were provided in exchange for this contribution.';
-
-    $sent = wp_mail($recipient, $s['subject'], implode("\n", $lines));
+    $sent = wp_mail($recipient, cdcf_donation_email_strings($locale)['subject'], $body);
 
     if (!$sent) {
         // Clear the guard so Stripe's retry is actually processed rather
