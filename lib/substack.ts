@@ -4,6 +4,9 @@ import type { WPPost } from './wordpress/types'
 /** The Foundation's Substack publication (newsletter). */
 export const SUBSTACK_URL = 'https://catholicdigitalcommons.substack.com'
 
+/** How long the Blog page waits for the feed, headers and body together. */
+const FEED_TIMEOUT_MS = 8000
+
 /** A Substack post, as shown in the blog's article list. */
 export interface SubstackPost {
   title: string
@@ -77,6 +80,9 @@ export async function getSubstackPosts(): Promise<SubstackPost[]> {
   try {
     const response = await fetch(`${SUBSTACK_URL}/feed`, {
       next: { revalidate: 3600 },
+      // The Blog page waits for this; a stalled feed must not hold it (Node's
+      // fetch has no overall deadline). Covers the body read too.
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
     })
     if (!response.ok) {
       console.error(`Substack feed returned ${response.status}`)
@@ -89,6 +95,17 @@ export async function getSubstackPosts(): Promise<SubstackPost[]> {
   }
 }
 
+/**
+ * When a WordPress post was published, in UTC. Its `date` is site-local with
+ * no zone, so it would be read in the server's zone; `dateGmt` is UTC, also
+ * without a designator.
+ */
+function wordPressInstant(post: WPPost): number {
+  const gmt = post.dateGmt
+  if (gmt) return Date.parse(gmt.endsWith('Z') ? gmt : `${gmt}Z`)
+  return Date.parse(post.date)
+}
+
 /** WordPress articles and Substack posts together, newest first. */
 export function mergeFeed(
   posts: WPPost[],
@@ -99,6 +116,9 @@ export function mergeFeed(
     ...posts.map((post) => ({ kind: 'wp' as const, post })),
     ...substack.map((post) => ({ kind: 'substack' as const, post })),
   ]
-  const time = (entry: FeedEntry) => Date.parse(entry.post.date) || 0
+  const time = (entry: FeedEntry) =>
+    (entry.kind === 'wp'
+      ? wordPressInstant(entry.post)
+      : Date.parse(entry.post.date)) || 0
   return entries.sort((a, b) => time(b) - time(a)).slice(0, limit)
 }

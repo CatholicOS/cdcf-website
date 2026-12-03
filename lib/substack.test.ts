@@ -72,7 +72,10 @@ describe('parseSubstackFeed', () => {
 })
 
 describe('getSubstackPosts', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('fetches the feed with hourly revalidation', async () => {
     const fetchMock = vi
@@ -85,6 +88,30 @@ describe('getSubstackPosts', () => {
       `${SUBSTACK_URL}/feed`,
       expect.objectContaining({ next: { revalidate: 3600 } })
     )
+  })
+
+  it('gives up on a stalled feed after eight seconds', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    // Stand in for the deadline with a signal the test fires itself.
+    const deadline = new AbortController()
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(deadline.signal)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () =>
+              reject(new Error('aborted'))
+            )
+          })
+      )
+    )
+    const pending = getSubstackPosts()
+    expect(timeout).toHaveBeenCalledWith(8000)
+    deadline.abort()
+    expect(await pending).toEqual([])
   })
 
   it('shows the blog without Substack when the feed fails', async () => {
@@ -102,6 +129,18 @@ describe('getSubstackPosts', () => {
 describe('mergeFeed', () => {
   const wp = (slug: string, date: string) => ({ slug, date }) as WPPost
   const ss = (url: string, date: string) => ({ url, date }) as SubstackPost
+
+  it("orders WordPress posts by their UTC time, not the server's zone", () => {
+    // Local time 23:00 on 1 Dec at UTC-5 is 04:00 UTC on 2 Dec: newer than
+    // a Substack post at 01:00 UTC on 2 Dec, whatever zone the server runs in.
+    const late = {
+      slug: 'late',
+      date: '2026-12-01T23:00:00',
+      dateGmt: '2026-12-02T04:00:00',
+    } as WPPost
+    const merged = mergeFeed([late], [ss('s', '2026-12-02T01:00:00.000Z')], 2)
+    expect(merged[0].kind).toBe('wp')
+  })
 
   it('interleaves both sources, newest first, up to the limit', () => {
     const merged = mergeFeed(
