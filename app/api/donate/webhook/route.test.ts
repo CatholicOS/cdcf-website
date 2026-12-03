@@ -560,7 +560,9 @@ describe('POST /api/donate/webhook', () => {
       constructEvent.mockReturnValue(invoice)
       await POST(req())
       expect(listInvoicePayments).toHaveBeenCalledWith(
-        expect.objectContaining({ invoice: 'in_1' })
+        expect.objectContaining({ invoice: 'in_1' }),
+        // Optional detail: a stalled lookup must not hold the receipt back.
+        { timeout: 5000, maxNetworkRetries: 0 }
       )
       expect(postToWordPress).toHaveBeenCalledWith(
         'cdcf/v1/donation-acknowledgment',

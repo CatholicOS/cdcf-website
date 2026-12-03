@@ -278,10 +278,12 @@ type Presentment = { presentment_amount: number; presentment_currency: string }
 async function invoicePresentment(
   invoiceId: string
 ): Promise<Presentment | null> {
-  const payments = await getStripe().invoicePayments.list({
-    invoice: invoiceId,
-    expand: ['data.payment.payment_intent'],
-  })
+  const payments = await getStripe().invoicePayments.list(
+    { invoice: invoiceId, expand: ['data.payment.payment_intent'] },
+    // Optional detail: give up quickly rather than hold the receipt back
+    // (the library default is 80 seconds, with retries).
+    { timeout: 5000, maxNetworkRetries: 0 }
+  )
   for (const entry of payments.data) {
     // An invoice can also list attempts that were canceled or never paid.
     if (entry.status !== 'paid') continue

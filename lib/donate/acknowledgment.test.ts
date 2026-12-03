@@ -137,6 +137,8 @@ describe('formatPaidAs', () => {
     // Stripe sends HUF and ISK with two decimals; Intl shows none.
     expect(formatPaidAs(9_000_000, 'huf', 'en')).toBe('HUF\u00a090,000')
     expect(formatPaidAs(3_500_000, 'isk', 'en')).toBe('ISK\u00a035,000')
+    // UGX too, though Stripe lists it as zero-decimal (a legacy exception).
+    expect(formatPaidAs(50_000_000, 'ugx', 'en')).toBe('UGX\u00a0500,000')
     // Three-decimal currencies at Stripe.
     expect(formatPaidAs(77_000, 'kwd', 'en')).toBe('KWD\u00a077.000')
   })

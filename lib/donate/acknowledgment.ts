@@ -88,9 +88,10 @@ export function buildAcknowledgmentPayload(
   }
 }
 
-/** Currencies Stripe counts in whole units (no minor unit). */
+/** Currencies Stripe counts in whole units (no minor unit). Not ISK or UGX:
+ *  Stripe still sends those with two decimals, for backward compatibility. */
 const STRIPE_ZERO_DECIMAL = new Set(
-  'BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF UGX VND VUV XAF XOF XPF'.split(' ')
+  'BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF VND VUV XAF XOF XPF'.split(' ')
 )
 
 /** Currencies Stripe counts in thousandths. */
