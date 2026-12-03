@@ -385,6 +385,27 @@ describe('PageRenderer Blog with Substack', () => {
     expect(article?.textContent).not.toContain('inEnglish')
   })
 
+  it('puts the Substack chip after the date and author', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: blog,
+        posts: [],
+        substackPosts: [substack],
+        locale: 'it',
+      })
+    )
+    unmount = view.unmount
+    const card = byText(view.container, 'h3', 'A Community, Not a Product ↗')
+    const meta = card.closest('article')?.querySelector('time')?.parentElement
+    const texts = Array.from(meta?.children ?? []).map((el) => el.textContent)
+    // Date first, so it lines up with the WordPress cards; the chip last.
+    expect(meta?.firstElementChild?.tagName).toBe('TIME')
+    expect(texts.at(-1)).toBe('substackBadge')
+    expect(texts.indexOf('Stephanie Quesnelle')).toBeLessThan(
+      texts.indexOf('substackBadge')
+    )
+  })
+
   it('marks a Substack post as English on the other languages', async () => {
     const view = renderDom(
       await PageRenderer({

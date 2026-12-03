@@ -62,9 +62,6 @@ function SubstackCard({
 
       <div className="flex flex-1 flex-col p-6">
         <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
-          <span className="rounded-full bg-cdcf-gold/15 px-2.5 py-0.5 font-medium text-cdcf-navy">
-            {labels.badge}
-          </span>
           {dateStr && <time dateTime={post.date}>{dateStr}</time>}
           {post.author && (
             <>
@@ -78,6 +75,10 @@ function SubstackCard({
               <span>{labels.language}</span>
             </>
           )}
+          {/* Last, so date and author line up with the WordPress cards. */}
+          <span className="rounded-full bg-cdcf-gold/15 px-2.5 py-0.5 font-medium text-cdcf-navy">
+            {labels.badge}
+          </span>
         </div>
 
         <h3 className="mt-2 font-serif text-lg font-bold text-cdcf-navy transition-colors group-hover:text-cdcf-gold">
