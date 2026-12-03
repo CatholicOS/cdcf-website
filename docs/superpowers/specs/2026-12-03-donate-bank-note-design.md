@@ -61,8 +61,9 @@ whole-dollar amount is at least **$250** (`BANK_NOTE_MIN_CENTS = 25_000`).
   donor's locale and send it as `paid_as` (e.g. `230,00 €`). Scale the
   amount by **Stripe's** minor units (zero-decimal and three-decimal lists,
   otherwise two; ISK and UGX stay two-decimal), not by the currency's display
-  precision; `Intl.NumberFormat` only formats the result. The monthly lookup
-  uses a short timeout (5 s, no retries).
+  precision; `Intl.NumberFormat` only formats the result, keeping any
+  fraction Stripe charged. The monthly lookup gives up after 5 seconds in
+  all, retries included.
 - WordPress: `/donation-acknowledgment` accepts optional `paid_as`
   (`sanitize_text_field`, default ''); `cdcf_donation_receipt_body()` adds,
   right after Amount, `Amount paid: <paid_as>` when it is non-empty. Labels:

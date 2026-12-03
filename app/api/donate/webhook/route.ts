@@ -108,7 +108,10 @@ export async function POST(request: NextRequest) {
 
     if (invoice.id) {
       try {
-        presentment = await invoicePresentment(invoice.id)
+        presentment = await withinMs(
+          invoicePresentment(invoice.id),
+          PRESENTMENT_LOOKUP_MS
+        )
       } catch (error) {
         // Non-fatal, like the portal link: thank the donor without it.
         console.error('Failed to read the invoice payment currency:', error)
@@ -267,6 +270,26 @@ function endsAt(
   return occurredAt
 }
 
+/** How long a receipt waits for a monthly gift's currency, in all. */
+const PRESENTMENT_LOOKUP_MS = 5000
+
+/**
+ * A promise's value, or null once `ms` have passed: the SDK's own timeout
+ * restarts when it retries a dropped connection, so it cannot bound the
+ * total wait by itself.
+ */
+async function withinMs<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms)
+  })
+  try {
+    return await Promise.race([promise, expired])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** What Stripe's Adaptive Pricing charged the donor, in their currency. */
 type Presentment = { presentment_amount: number; presentment_currency: string }
 
@@ -280,9 +303,9 @@ async function invoicePresentment(
 ): Promise<Presentment | null> {
   const payments = await getStripe().invoicePayments.list(
     { invoice: invoiceId, expand: ['data.payment.payment_intent'] },
-    // Optional detail: give up quickly rather than hold the receipt back
-    // (the library default is 80 seconds, with retries).
-    { timeout: 5000, maxNetworkRetries: 0 }
+    // Optional detail: no long waits or retries (the library default is 80
+    // seconds with retries); withinMs bounds the whole lookup.
+    { timeout: PRESENTMENT_LOOKUP_MS, maxNetworkRetries: 0 }
   )
   for (const entry of payments.data) {
     // An invoice can also list attempts that were canceled or never paid.

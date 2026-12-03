@@ -570,6 +570,23 @@ describe('POST /api/donate/webhook', () => {
       )
     })
 
+    it('stops waiting for a stalled payment lookup after five seconds', async () => {
+      vi.useFakeTimers()
+      try {
+        listInvoicePayments.mockReturnValue(new Promise(() => {}))
+        constructEvent.mockReturnValue(invoice)
+        const done = POST(req())
+        await vi.advanceTimersByTimeAsync(5000)
+        await done
+        expect(postToWordPress).toHaveBeenCalledWith(
+          'cdcf/v1/donation-acknowledgment',
+          expect.objectContaining({ paid_as: '' })
+        )
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('still thanks a monthly donor when the payment lookup fails', async () => {
       listInvoicePayments.mockRejectedValue(new Error('Stripe down'))
       constructEvent.mockReturnValue(invoice)

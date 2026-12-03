@@ -123,11 +123,19 @@ export function formatPaidAs(
   const code = currency.toUpperCase()
   if (code === '' || code === 'USD' || !Number.isFinite(amount)) return ''
   try {
+    const exponent = stripeMinorUnits(code)
+    // Intl's own digits suit whole amounts (HUF 90,000, KWD 77.000); a
+    // fraction Stripe charged (HUF 200.45) is shown in full, not rounded.
+    const digits =
+      amount % 10 ** exponent === 0
+        ? {}
+        : { minimumFractionDigits: exponent, maximumFractionDigits: exponent }
     const format = new Intl.NumberFormat(locale, {
       style: 'currency',
       currency: code,
+      ...digits,
     })
-    return format.format(amount / 10 ** stripeMinorUnits(code))
+    return format.format(amount / 10 ** exponent)
   } catch {
     return ''
   }

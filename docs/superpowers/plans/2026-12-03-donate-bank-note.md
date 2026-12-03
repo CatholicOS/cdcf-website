@@ -18,8 +18,8 @@
   - `donate.bankNoteMonthly`: `Giving $250 or more? At checkout, choose <b>US bank account</b> if you give from a US bank: bank payments cost far less in fees than cards, so more of your gift goes to our work. They take a few business days to clear, and your receipt follows then.`
   - `donate.wireNote`: `You can also give by wire transfer: email <email>info@catholicdigitalcommons.org</email> for our bank details.` (`<email>` renders `<a href="mailto:info@catholicdigitalcommons.org">`).
 - Receipt label `amount_paid`: en "Amount paid", it "Importo pagato", es "Importe pagado", fr "Montant payé", pt "Valor pago", de "Gezahlter Betrag". Line placed right after `Amount:`, only when `paid_as` is non-empty.
-- `paid_as` only when `presentment_currency` (lowercased) is not `usd`; scaled by Stripe's minor units (its zero-decimal and three-decimal lists, otherwise 2; ISK and UGX are two-decimal), then formatted with `Intl.NumberFormat(locale, { style: 'currency', currency })`. Never scale by Intl's `maximumFractionDigits`, which differs for HUF, ISK, UGX and others.
-- Fetching the monthly PaymentIntent is best effort: on error, log and send the receipt without `paid_as`.
+- `paid_as` only when `presentment_currency` (lowercased) is not `usd`; scaled by Stripe's minor units (its zero-decimal and three-decimal lists, otherwise 2; ISK and UGX are two-decimal), then formatted with `Intl.NumberFormat(locale, { style: 'currency', currency })`, pinning the fraction digits to Stripe's exponent when the amount has a fraction (HUF 200.45 is shown, not rounded). Never scale by Intl's `maximumFractionDigits`, which differs for HUF, ISK, UGX and others.
+- Fetching the monthly PaymentIntent is best effort: on error, or after 5 seconds in all (retries included), send the receipt without `paid_as`.
 - WordPress arg `paid_as`: `type string`, `sanitize_callback sanitize_text_field`, `default ''`, not required.
 
 ## Review Focus
