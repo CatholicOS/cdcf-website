@@ -187,3 +187,198 @@ function cdcf_offline_gift_title(array $gift): string
         '$' . number_format(((int) ($gift['amount_cents'] ?? 0)) / 100, 2),
     ]);
 }
+
+/**
+ * The receipt data for a saved gift, in the shape cdcf_donation_receipt_body()
+ * takes. The designation is named in the receipt's language when Polylang has
+ * that translation, else by its English title.
+ */
+function cdcf_offline_gift_from_post(int $post_id): array
+{
+    $locale      = (string) (get_field('gift_locale', $post_id) ?: 'en');
+    $designation = (int) get_field('gift_designation', $post_id);
+    $project     = '';
+    if ($designation > 0) {
+        $translated = function_exists('pll_get_post') ? (int) pll_get_post($designation, $locale) : 0;
+        $project    = (string) get_the_title($translated ?: $designation);
+    }
+
+    return [
+        'locale'        => $locale,
+        'amount_cents'  => (int) round(((float) get_field('gift_amount', $post_id)) * 100),
+        'date'          => (string) get_field('gift_date', $post_id),
+        'frequency'     => 'once',
+        'project_title' => $project,
+        'portal_url'    => '',
+        'donor_name'    => (string) get_field('gift_donor_name', $post_id),
+        'donor_address' => (string) get_field('gift_donor_address', $post_id),
+        'method'        => (string) get_field('gift_method', $post_id),
+        'reference'     => (string) get_field('gift_reference', $post_id),
+    ];
+}
+
+/**
+ * Queues an admin notice for the current user's next screen (the editor
+ * redirects after saving, so the notice must outlive this request).
+ *
+ * @param string $type success, warning or error.
+ */
+function cdcf_offline_gift_notice(string $type, string $message): void
+{
+    set_transient('cdcf_offline_gift_notice_' . get_current_user_id(), [$type, $message], 60);
+}
+
+/** admin_notices: prints and forgets the queued offline-gift notice. */
+function cdcf_offline_gift_render_notice(): void
+{
+    $key    = 'cdcf_offline_gift_notice_' . get_current_user_id();
+    $notice = get_transient($key);
+    if (!is_array($notice) || count($notice) !== 2) {
+        return;
+    }
+    delete_transient($key);
+    printf(
+        '<div class="notice notice-%s is-dismissible"><p>%s</p></div>',
+        esc_attr($notice[0]),
+        esc_html($notice[1])
+    );
+}
+
+/**
+ * acf/save_post (priority 20, after ACF has stored the fields): titles the
+ * gift, then sends its receipt when "Send receipt on save" is ticked. A sent
+ * receipt is logged and the box unticked, so saving again sends nothing; a
+ * failed one leaves the box ticked, so saving again retries.
+ *
+ * @param int|string $post_id ACF passes non-post ids ('options', 'user_1').
+ */
+function cdcf_offline_gift_after_save($post_id): void
+{
+    static $saving = false;
+    if ($saving || !is_numeric($post_id) || get_post_type((int) $post_id) !== 'offline_gift') {
+        return;
+    }
+    $post_id = (int) $post_id;
+    $gift    = cdcf_offline_gift_from_post($post_id);
+
+    // wp_update_post re-enters save_post, and ACF with it.
+    $saving = true;
+    wp_update_post(['ID' => $post_id, 'post_title' => cdcf_offline_gift_title($gift)]);
+    $saving = false;
+
+    if (!get_field('gift_send_receipt', $post_id)) {
+        return;
+    }
+    if (get_post_status($post_id) !== 'publish') {
+        cdcf_offline_gift_notice('warning', 'Publish the gift to send its receipt.');
+        return;
+    }
+    $email = trim((string) get_field('gift_donor_email', $post_id));
+    if (!is_email($email)) {
+        cdcf_offline_gift_notice('error', 'Add a valid donor email to send the receipt.');
+        return;
+    }
+
+    $sent = wp_mail(
+        $email,
+        cdcf_donation_email_strings($gift['locale'])['subject'],
+        cdcf_donation_receipt_body($gift),
+        ['Bcc: ' . cdcf_donation_notify_inbox()]
+    );
+    if (!$sent) {
+        cdcf_offline_gift_notice(
+            'error',
+            'The receipt could not be sent; the box is still ticked, so saving again retries.'
+        );
+        return;
+    }
+
+    add_post_meta($post_id, '_cdcf_gift_receipt_log', ['sent_at' => time(), 'to' => $email]);
+    update_field('gift_send_receipt', 0, $post_id);
+    cdcf_offline_gift_notice('success', 'Receipt sent to ' . $email . '.');
+}
+
+/** Every receipt sent for a gift, oldest first: [['sent_at' => int, 'to' => string], …]. */
+function cdcf_offline_gift_receipt_log(int $post_id): array
+{
+    return array_values(array_filter(
+        (array) get_post_meta($post_id, '_cdcf_gift_receipt_log', false),
+        static fn($entry) => is_array($entry) && isset($entry['sent_at'], $entry['to'])
+    ));
+}
+
+/** acf/prepare_field/name=gift_send_receipt: says "Resend" once a receipt went out. */
+function cdcf_offline_gift_receipt_label(array $field): array
+{
+    $post_id = (int) get_the_ID();
+    if ($post_id > 0 && cdcf_offline_gift_receipt_log($post_id) !== []) {
+        $field['label'] = 'Resend receipt on save';
+    }
+    return $field;
+}
+
+/** add_meta_boxes_offline_gift: the "Receipts sent" side box. */
+function cdcf_offline_gift_add_meta_box(): void
+{
+    add_meta_box('cdcf-offline-gift-log', 'Receipts sent', 'cdcf_offline_gift_log_meta_box', 'offline_gift', 'side');
+}
+
+/** Lists each receipt sent for the gift, or says none has been. */
+function cdcf_offline_gift_log_meta_box(WP_Post $post): void
+{
+    $log = cdcf_offline_gift_receipt_log((int) $post->ID);
+    if ($log === []) {
+        echo '<p>None yet.</p>';
+        return;
+    }
+    echo '<ul>';
+    foreach ($log as $entry) {
+        printf(
+            '<li>%s — %s</li>',
+            esc_html(wp_date('Y-m-d H:i', (int) $entry['sent_at'])),
+            esc_html((string) $entry['to'])
+        );
+    }
+    echo '</ul>';
+}
+
+/** manage_offline_gift_posts_columns: amount, date, method and receipt after the title. */
+function cdcf_offline_gift_columns(array $columns): array
+{
+    $out = [];
+    foreach ($columns as $key => $label) {
+        if ($key === 'date') {
+            continue; // the post date is when it was recorded, not received
+        }
+        $out[$key] = $label;
+        if ($key === 'title') {
+            $out['amount']    = 'Amount';
+            $out['gift_date'] = 'Date received';
+            $out['method']    = 'Method';
+            $out['receipt']   = 'Receipt sent';
+        }
+    }
+    return $out;
+}
+
+/** manage_offline_gift_posts_custom_column: prints one of the columns above. */
+function cdcf_offline_gift_column(string $column, int $post_id): void
+{
+    switch ($column) {
+        case 'amount':
+            echo esc_html('$' . number_format((float) get_field('gift_amount', $post_id), 2));
+            break;
+        case 'gift_date':
+            echo esc_html((string) get_field('gift_date', $post_id));
+            break;
+        case 'method':
+            $labels = cdcf_offline_gift_field_group()['fields'][5]['choices'];
+            $method = (string) get_field('gift_method', $post_id);
+            echo esc_html($labels[$method] ?? $method);
+            break;
+        case 'receipt':
+            $log = cdcf_offline_gift_receipt_log($post_id);
+            echo esc_html($log === [] ? '—' : wp_date('Y-m-d', (int) end($log)['sent_at']));
+            break;
+    }
+}
