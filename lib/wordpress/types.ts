@@ -154,6 +154,8 @@ export interface WPPost {
   title: string
   slug: string
   date: string
+  /** Publication time in UTC, without a zone designator. */
+  dateGmt?: string | null
   modified?: string
   content: string | null
   excerpt: string | null

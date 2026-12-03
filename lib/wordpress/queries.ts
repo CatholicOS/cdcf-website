@@ -333,6 +333,7 @@ const POST_CARD_FIELDS = `
   title
   slug
   date
+  dateGmt
   content
   excerpt
   featuredImage {

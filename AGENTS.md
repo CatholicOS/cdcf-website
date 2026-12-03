@@ -59,6 +59,7 @@ Headless CMS: Next.js 15 (App Router) frontend fetches content from WordPress vi
 - `lib/wordpress/queries.ts` — GraphQL query strings built from fragments
 - `lib/wordpress/api.ts` — Typed fetch functions (`getPage`, `getPosts`, `getProjects`, etc.) that map next-intl locale codes to Polylang uppercase codes (`en` → `EN`)
 - `lib/wordpress/types.ts` — TypeScript interfaces for all WordPress data
+- `lib/substack.ts` — reads the newsletter's Substack RSS feed (hourly) for the Blog page, which lists those posts among its articles as cards linking out to Substack (the full text stays there, so nothing is published twice); "Newsletter" in the News menu and the box under the list link to the publication
 
 ### Dual i18n System
 

@@ -7,6 +7,7 @@
     "news": "Nachrichten",
     "latestArticles": "Neueste Artikel",
     "ourAuthors": "Unsere Autoren",
+    "newsletter": "Newsletter",
     "contact": "Kontakt",
     "donate": "Spenden",
     "boardOfDirectors": "Vorstand",
@@ -251,7 +252,12 @@
     "share": "Share this post",
     "shareNative": "Share",
     "comments": "Comments",
-    "commentsComingSoon": "Comments are coming soon."
+    "commentsComingSoon": "Comments are coming soon.",
+    "substackBadge": "Substack",
+    "inEnglish": "Auf Englisch",
+    "newsletterHeading": "Unser Newsletter",
+    "newsletterBody": "Neuigkeiten der Stiftung, Beiträge aus unserer Gemeinschaft und die Projekte, die wir entwickeln, direkt in Ihr Postfach.",
+    "newsletterButton": "Auf Substack abonnieren"
   },
   "preview": {
     "banner": "Vorschaumodus – nicht veröffentlichter Entwurf wird angezeigt.",

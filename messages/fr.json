@@ -7,6 +7,7 @@
     "news": "Actualités",
     "latestArticles": "Derniers articles",
     "ourAuthors": "Nos auteurs",
+    "newsletter": "Lettre d’information",
     "contact": "Contact",
     "donate": "Faire un don",
     "boardOfDirectors": "Conseil d'Administration",
@@ -251,7 +252,12 @@
     "share": "Share this post",
     "shareNative": "Share",
     "comments": "Comments",
-    "commentsComingSoon": "Comments are coming soon."
+    "commentsComingSoon": "Comments are coming soon.",
+    "substackBadge": "Substack",
+    "inEnglish": "En anglais",
+    "newsletterHeading": "Recevez notre lettre d’information",
+    "newsletterBody": "Les nouvelles de la Fondation, des essais de notre communauté et les projets que nous construisons, dans votre boîte de réception.",
+    "newsletterButton": "S’abonner sur Substack"
   },
   "preview": {
     "banner": "Mode aperçu — affichage d'un brouillon non publié.",
