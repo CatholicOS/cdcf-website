@@ -88,12 +88,31 @@ export function buildAcknowledgmentPayload(
   }
 }
 
+/** Currencies Stripe counts in whole units (no minor unit). */
+const STRIPE_ZERO_DECIMAL = new Set(
+  'BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF UGX VND VUV XAF XOF XPF'.split(' ')
+)
+
+/** Currencies Stripe counts in thousandths. */
+const STRIPE_THREE_DECIMAL = new Set('BHD JOD KWD OMR TND'.split(' '))
+
+/**
+ * How many decimals Stripe's amounts carry for a currency. This is Stripe's
+ * convention, not ISO's or Intl's: Stripe sends HUF and ISK, for instance,
+ * with two decimals, where Intl shows none.
+ */
+function stripeMinorUnits(code: string): number {
+  if (STRIPE_ZERO_DECIMAL.has(code)) return 0
+  if (STRIPE_THREE_DECIMAL.has(code)) return 3
+  return 2
+}
+
 /**
  * The amount a donor paid in their own currency, formatted for their
  * receipt (e.g. "€230.00"), when Stripe's Adaptive Pricing charged them in
  * something other than dollars; '' for dollars or an unusable currency.
- * `amount` is in the currency's minor units, so a zero-decimal currency
- * (JPY) is not divided.
+ * `amount` is in Stripe's minor units for the currency (see
+ * stripeMinorUnits); Intl only formats the result.
  */
 export function formatPaidAs(
   amount: number,
@@ -107,8 +126,7 @@ export function formatPaidAs(
       style: 'currency',
       currency: code,
     })
-    const digits = format.resolvedOptions().maximumFractionDigits ?? 2
-    return format.format(amount / 10 ** digits)
+    return format.format(amount / 10 ** stripeMinorUnits(code))
   } catch {
     return ''
   }

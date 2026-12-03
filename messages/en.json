@@ -593,7 +593,7 @@
   },
   "donate": {
     "amountLabel": "Amount (USD)",
-    "bankNoteOnce": "Giving $250 or more? At checkout, choose <b>US bank account</b> (from a US bank) or <b>SEPA Direct Debit</b> (from a euro account): bank payments cost far less in fees than cards, so more of your gift goes to our work. They take a few business days to clear, and your receipt follows then.",
+    "bankNoteOnce": "Giving $250 or more? At checkout, choose <b>US bank account</b> (from a US bank) or <b>SEPA Direct Debit</b> (in the euro area): bank payments cost far less in fees than cards, so more of your gift goes to our work. They take a few business days to clear, and your receipt follows then.",
     "bankNoteMonthly": "Giving $250 or more? At checkout, choose <b>US bank account</b> if you give from a US bank: bank payments cost far less in fees than cards, so more of your gift goes to our work. They take a few business days to clear, and your receipt follows then.",
     "wireNote": "You can also give by wire transfer: email <email>info@catholicdigitalcommons.org</email> for our bank details.",
     "frequencyOnce": "One-time",

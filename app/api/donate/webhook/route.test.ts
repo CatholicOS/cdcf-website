@@ -534,6 +534,18 @@ describe('POST /api/donate/webhook', () => {
       listInvoicePayments.mockResolvedValue({
         data: [
           {
+            status: 'canceled',
+            payment: {
+              payment_intent: {
+                presentment_details: {
+                  presentment_amount: 1,
+                  presentment_currency: 'gbp',
+                },
+              },
+            },
+          },
+          {
+            status: 'paid',
             payment: {
               payment_intent: {
                 presentment_details: {

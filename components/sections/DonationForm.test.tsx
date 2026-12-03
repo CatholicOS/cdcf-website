@@ -365,6 +365,8 @@ describe('DonationForm bank-payment note', () => {
     typeInto(q<HTMLInputElement>(c, 'input[type="number"]'), '250')
     expect(note(c)).toContain('US bank account')
     expect(note(c)).toContain('SEPA Direct Debit')
+    // Stripe offers SEPA by where the donor is, not which account they hold.
+    expect(note(c)).toContain('in the euro area')
     expect(c.querySelector('a[href^="mailto:"]')).toBeNull()
   })
 

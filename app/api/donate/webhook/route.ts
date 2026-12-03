@@ -283,6 +283,8 @@ async function invoicePresentment(
     expand: ['data.payment.payment_intent'],
   })
   for (const entry of payments.data) {
+    // An invoice can also list attempts that were canceled or never paid.
+    if (entry.status !== 'paid') continue
     const intent = entry.payment?.payment_intent
     if (intent && typeof intent !== 'string' && intent.presentment_details) {
       return intent.presentment_details

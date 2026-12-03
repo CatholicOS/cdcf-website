@@ -14,7 +14,7 @@
 
 - Thresholds: `BANK_NOTE_MIN_CENTS = 25_000`, `WIRE_NOTE_MIN_CENTS = 1_000_000`, in `lib/donate/validation.ts`.
 - English copy, verbatim (other locales: faithful translations keeping the same `<b>` and `<email>` tags):
-  - `donate.bankNoteOnce`: `Giving $250 or more? At checkout, choose <b>US bank account</b> (from a US bank) or <b>SEPA Direct Debit</b> (from a euro account): bank payments cost far less in fees than cards, so more of your gift goes to our work. They take a few business days to clear, and your receipt follows then.`
+  - `donate.bankNoteOnce`: `Giving $250 or more? At checkout, choose <b>US bank account</b> (from a US bank) or <b>SEPA Direct Debit</b> (in the euro area): bank payments cost far less in fees than cards, so more of your gift goes to our work. They take a few business days to clear, and your receipt follows then.`
   - `donate.bankNoteMonthly`: `Giving $250 or more? At checkout, choose <b>US bank account</b> if you give from a US bank: bank payments cost far less in fees than cards, so more of your gift goes to our work. They take a few business days to clear, and your receipt follows then.`
   - `donate.wireNote`: `You can also give by wire transfer: email <email>info@catholicdigitalcommons.org</email> for our bank details.` (`<email>` renders `<a href="mailto:info@catholicdigitalcommons.org">`).
 - Receipt label `amount_paid`: en "Amount paid", it "Importo pagato", es "Importe pagado", fr "Montant payé", pt "Valor pago", de "Gezahlter Betrag". Line placed right after `Amount:`, only when `paid_as` is non-empty.

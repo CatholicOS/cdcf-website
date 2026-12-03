@@ -38,7 +38,7 @@ the note at every amount is noise for small gifts.
 whole-dollar amount is at least **$250** (`BANK_NOTE_MIN_CENTS = 25_000`).
 
 - One-time: _"Giving $250 or more? At checkout, choose **US bank account**
-  (from a US bank) or **SEPA Direct Debit** (from a euro account): bank
+  (from a US bank) or **SEPA Direct Debit** (in the euro area): bank
   payments cost far less in fees than cards, so more of your gift goes to our
   work. They take a few business days to clear, and your receipt follows
   then."_

@@ -593,7 +593,7 @@
   },
   "donate": {
     "amountLabel": "Importe (USD)",
-    "bankNoteOnce": "¿Va a donar $250 o más? Al pagar, elija <b>cuenta bancaria de EE. UU.</b> (desde un banco estadounidense) o <b>adeudo directo SEPA</b> (desde una cuenta en euros): los pagos bancarios tienen comisiones mucho más bajas que las tarjetas, así que una mayor parte de su donativo llega a nuestra labor. Tardan unos días hábiles en acreditarse, y su recibo llega entonces.",
+    "bankNoteOnce": "¿Va a donar $250 o más? Al pagar, elija <b>cuenta bancaria de EE. UU.</b> (desde un banco estadounidense) o <b>adeudo directo SEPA</b> (en la zona del euro): los pagos bancarios tienen comisiones mucho más bajas que las tarjetas, así que una mayor parte de su donativo llega a nuestra labor. Tardan unos días hábiles en acreditarse, y su recibo llega entonces.",
     "bankNoteMonthly": "¿Va a donar $250 o más? Al pagar, elija <b>cuenta bancaria de EE. UU.</b> si dona desde un banco estadounidense: los pagos bancarios tienen comisiones mucho más bajas que las tarjetas, así que una mayor parte de su donativo llega a nuestra labor. Tardan unos días hábiles en acreditarse, y su recibo llega entonces.",
     "wireNote": "También puede donar por transferencia bancaria: escriba a <email>info@catholicdigitalcommons.org</email> para recibir nuestros datos bancarios.",
     "frequencyOnce": "Único",

@@ -593,7 +593,7 @@
   },
   "donate": {
     "amountLabel": "Betrag (USD)",
-    "bankNoteOnce": "Sie spenden 250 $ oder mehr? Wählen Sie beim Bezahlen <b>US-Bankkonto</b> (bei einer US-Bank) oder <b>SEPA-Lastschrift</b> (bei einem Euro-Konto): Bankzahlungen kosten deutlich weniger Gebühren als Karten, so kommt mehr von Ihrer Spende unserer Arbeit zugute. Die Gutschrift dauert einige Werktage; Ihre Quittung folgt dann.",
+    "bankNoteOnce": "Sie spenden 250 $ oder mehr? Wählen Sie beim Bezahlen <b>US-Bankkonto</b> (bei einer US-Bank) oder <b>SEPA-Lastschrift</b> (im Euroraum): Bankzahlungen kosten deutlich weniger Gebühren als Karten, so kommt mehr von Ihrer Spende unserer Arbeit zugute. Die Gutschrift dauert einige Werktage; Ihre Quittung folgt dann.",
     "bankNoteMonthly": "Sie spenden 250 $ oder mehr? Wählen Sie beim Bezahlen <b>US-Bankkonto</b>, wenn Sie von einer US-Bank spenden: Bankzahlungen kosten deutlich weniger Gebühren als Karten, so kommt mehr von Ihrer Spende unserer Arbeit zugute. Die Gutschrift dauert einige Werktage; Ihre Quittung folgt dann.",
     "wireNote": "Sie können auch per Banküberweisung spenden: Schreiben Sie an <email>info@catholicdigitalcommons.org</email>, um unsere Bankverbindung zu erhalten.",
     "frequencyOnce": "Einmalig",
