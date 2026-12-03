@@ -17,6 +17,8 @@ export interface AcknowledgmentInput {
   projectTitle: string
   occurredAt: number
   portalUrl: string
+  /** What the donor paid in their own currency (see formatPaidAs), or ''. */
+  paidAs?: string
 }
 
 /** The body POSTed to WordPress `cdcf/v1/donation-acknowledgment`. */
@@ -32,6 +34,7 @@ export interface AcknowledgmentPayload {
   project_title: string
   occurred_at: number
   portal_url: string
+  paid_as: string
 }
 
 /**
@@ -81,5 +84,59 @@ export function buildAcknowledgmentPayload(
     project_title: input.projectTitle || '',
     occurred_at: input.occurredAt,
     portal_url: input.portalUrl || '',
+    paid_as: input.paidAs ?? '',
+  }
+}
+
+/** Currencies Stripe counts in whole units (no minor unit). Not ISK or UGX:
+ *  Stripe still sends those with two decimals, for backward compatibility. */
+const STRIPE_ZERO_DECIMAL = new Set(
+  'BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF VND VUV XAF XOF XPF'.split(' ')
+)
+
+/** Currencies Stripe counts in thousandths. */
+const STRIPE_THREE_DECIMAL = new Set('BHD JOD KWD OMR TND'.split(' '))
+
+/**
+ * How many decimals Stripe's amounts carry for a currency. This is Stripe's
+ * convention, not ISO's or Intl's: Stripe sends HUF and ISK, for instance,
+ * with two decimals, where Intl shows none.
+ */
+function stripeMinorUnits(code: string): number {
+  if (STRIPE_ZERO_DECIMAL.has(code)) return 0
+  if (STRIPE_THREE_DECIMAL.has(code)) return 3
+  return 2
+}
+
+/**
+ * The amount a donor paid in their own currency, formatted for their
+ * receipt (e.g. "€230.00"), when Stripe's Adaptive Pricing charged them in
+ * something other than dollars; '' for dollars or an unusable currency.
+ * `amount` is in Stripe's minor units for the currency (see
+ * stripeMinorUnits); Intl only formats the result.
+ */
+export function formatPaidAs(
+  amount: number,
+  currency: string,
+  locale: string
+): string {
+  const code = currency.toUpperCase()
+  if (code === '' || code === 'USD' || !Number.isFinite(amount)) return ''
+  try {
+    const exponent = stripeMinorUnits(code)
+    // Intl's own digits suit whole amounts (HUF 90,000, KWD 77.000); a
+    // fraction Stripe charged (HUF 200.45) is shown in full, not rounded.
+    const digits =
+      amount % 10 ** exponent === 0
+        ? {}
+        : { minimumFractionDigits: exponent, maximumFractionDigits: exponent }
+    const format = new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: code,
+      ...digits,
+    })
+    return format.format(amount / 10 ** exponent)
+  } catch {
+    return ''
   }
 }

@@ -14,6 +14,16 @@ amount, the date and the statement that no goods or services were provided.
 A gift refunded after its acknowledgment was sent leaves that acknowledgment
 standing, so tell the donor when you refund a large gift.
 
+## Bank-payment note
+
+From $250 (`BANK_NOTE_MIN_CENTS`), the form recommends paying by **US bank
+account** or, for a one-time gift, **SEPA Direct Debit**: their fees are
+capped (ACH: 0.8%, at most $5), where a card's grow with the gift. From
+$10,000 (`WIRE_NOTE_MIN_CENTS`) it adds that a donor can give by wire,
+asking `info@catholicdigitalcommons.org` for the bank details, which are never
+on the site or sent automatically. A wire is then recorded as an
+[offline gift](#offline-gifts).
+
 ## How a gift flows
 
 1. The form (`components/sections/DonationForm.tsx`) posts to
@@ -181,9 +191,21 @@ settings.
       Stripe's domain, so Apple Pay and Google Pay appear without it; confirm
       they are enabled under Settings → Payment methods.
 - [ ] **Payment methods.** Leave them to Stripe (the session sets no
-      `payment_method_types`), with Link on.
-- [ ] **Adaptive Pricing off.** Settings → Payments → Adaptive Pricing. Gifts
-      are USD only, which keeps the acknowledged amount unambiguous.
+      `payment_method_types`), and turn on, under Settings → Payments →
+      Payment methods: cards, Apple Pay, Google Pay, Link, **ACH Direct
+      Debit** and **SEPA Direct Debit** (the low-fee bank payments the form
+      recommends), and the local methods donors abroad use (Bancontact, EPS,
+      MB WAY, Satispay, BLIK, Pix, Pay by Bank, Canadian pre-authorized
+      debits). Keep Klarna off: paying a gift in instalments fits poorly and
+      its fees are among the highest. Bank debits clear after a few business
+      days; the receipt goes out then (`async_payment_succeeded`).
+- [ ] **Adaptive Pricing on.** Settings → Payments → Adaptive Pricing. A
+      donor abroad can pay in their own currency, which is also what makes
+      the local methods (SEPA, Bancontact…) appear, for one-time gifts only:
+      monthly gifts from abroad get cards and wallets. The donor pays Stripe's
+      2–4% conversion fee; the Foundation receives the dollar amount. The
+      receipt shows the dollars and adds "Amount paid" with what the donor
+      paid in their currency (`presentment_details`, sent as `paid_as`).
 - [ ] **Radar Lite.** The included plan covers card-testing prevention.
       Custom rules need Radar Plus, so the per-IP limit lives in
       `create-session`. Upgrade only if monitoring shows card testing getting

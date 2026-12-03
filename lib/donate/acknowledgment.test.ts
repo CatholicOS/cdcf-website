@@ -1,7 +1,11 @@
 // lib/donate/acknowledgment.test.ts
 import { describe, expect, it } from 'vitest'
 
-import { buildAcknowledgmentPayload, shouldAcknowledge } from './acknowledgment'
+import {
+  buildAcknowledgmentPayload,
+  formatPaidAs,
+  shouldAcknowledge,
+} from './acknowledgment'
 
 describe('shouldAcknowledge', () => {
   it('waits when a one-time gift completes checkout but has not cleared', () => {
@@ -84,7 +88,14 @@ describe('buildAcknowledgmentPayload', () => {
       project_title: 'BibleGet',
       occurred_at: 1755777600,
       portal_url: '',
+      paid_as: '',
     })
+  })
+
+  it('passes the amount paid in another currency through', () => {
+    expect(
+      buildAcknowledgmentPayload({ ...base, paidAs: '€230.00' }).paid_as
+    ).toBe('€230.00')
   })
 
   it('falls back to English when the locale is absent or unsupported', () => {
@@ -104,5 +115,37 @@ describe('buildAcknowledgmentPayload', () => {
   it('falls back to an empty donor name rather than emitting undefined', () => {
     const payload = buildAcknowledgmentPayload({ ...base, donorName: '' })
     expect(payload.donor_name).toBe('')
+  })
+})
+
+describe('formatPaidAs', () => {
+  it('formats a foreign amount in the donor locale', () => {
+    expect(formatPaidAs(23000, 'eur', 'en')).toBe('€230.00')
+    expect(formatPaidAs(23000, 'eur', 'it')).toBe('230,00\u00a0€')
+  })
+
+  it('reads a zero-decimal currency as whole units', () => {
+    expect(formatPaidAs(3500, 'jpy', 'en')).toBe('¥3,500')
+  })
+
+  it('says nothing for dollars, in any case', () => {
+    expect(formatPaidAs(25000, 'USD', 'en')).toBe('')
+    expect(formatPaidAs(25000, 'usd', 'en')).toBe('')
+  })
+
+  it("uses Stripe's minor units where they differ from Intl's", () => {
+    // Stripe sends HUF and ISK with two decimals; Intl shows none.
+    expect(formatPaidAs(9_000_000, 'huf', 'en')).toBe('HUF\u00a090,000')
+    expect(formatPaidAs(3_500_000, 'isk', 'en')).toBe('ISK\u00a035,000')
+    // UGX too, though Stripe lists it as zero-decimal (a legacy exception).
+    expect(formatPaidAs(50_000_000, 'ugx', 'en')).toBe('UGX\u00a0500,000')
+    // A fraction Stripe charged is shown, not rounded away.
+    expect(formatPaidAs(20_045, 'huf', 'en')).toBe('HUF\u00a0200.45')
+    // Three-decimal currencies at Stripe.
+    expect(formatPaidAs(77_000, 'kwd', 'en')).toBe('KWD\u00a077.000')
+  })
+
+  it('says nothing for an unknown currency code', () => {
+    expect(formatPaidAs(100, '', 'en')).toBe('')
   })
 })

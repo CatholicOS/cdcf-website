@@ -1044,6 +1044,7 @@ add_action('rest_api_init', function () {
             'frequency'     => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
             'locale'        => ['required' => false, 'type' => 'string',  'sanitize_callback' => 'sanitize_text_field', 'default' => 'en'],
             'project_title' => ['required' => false, 'type' => 'string',  'sanitize_callback' => 'sanitize_text_field', 'default' => ''],
+            'paid_as'       => ['required' => false, 'type' => 'string',  'sanitize_callback' => 'sanitize_text_field', 'default' => ''],
             'occurred_at'   => ['required' => true,  'type' => 'integer', 'sanitize_callback' => 'absint'],
             'portal_url'    => ['required' => false, 'type' => 'string',  'sanitize_callback' => 'esc_url_raw', 'default' => ''],
         ],

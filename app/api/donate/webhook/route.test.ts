@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const constructEvent = vi.fn()
 const createPortal = vi.fn()
 const retrieveCustomer = vi.fn()
+const listInvoicePayments = vi.fn()
 vi.mock('@/lib/stripe', () => ({
   getStripe: () => ({
     webhooks: { constructEvent },
     billingPortal: { sessions: { create: createPortal } },
     customers: { retrieve: retrieveCustomer },
+    invoicePayments: { list: listInvoicePayments },
   }),
 }))
 const postToWordPress = vi.fn()
@@ -49,6 +51,7 @@ describe('POST /api/donate/webhook', () => {
     constructEvent.mockReset()
     createPortal.mockReset()
     retrieveCustomer.mockReset()
+    listInvoicePayments.mockReset()
     postToWordPress.mockReset()
   })
 
@@ -457,6 +460,141 @@ describe('POST /api/donate/webhook', () => {
       const res = await POST(req())
 
       expect(res.status).toBe(500)
+    })
+  })
+
+  describe('amount paid in another currency', () => {
+    /** A paid one-time session, with any presentment details. */
+    function session(extra: Record<string, unknown> = {}) {
+      return {
+        id: 'evt_fx',
+        type: 'checkout.session.completed',
+        livemode: true,
+        created: 1,
+        data: {
+          object: {
+            mode: 'payment',
+            payment_status: 'paid',
+            amount_total: 25000,
+            customer_details: { email: 'eu@example.org' },
+            metadata: { frequency: 'once', locale: 'en' },
+            ...extra,
+          },
+        },
+      }
+    }
+
+    /** A paid renewal invoice for a monthly gift. */
+    const invoice = {
+      id: 'evt_inv',
+      type: 'invoice.paid',
+      livemode: true,
+      created: 1,
+      data: {
+        object: {
+          id: 'in_1',
+          customer: null,
+          customer_email: 'm@example.org',
+          amount_paid: 25000,
+          parent: {
+            subscription_details: {
+              metadata: { ...subscriptionMeta, locale: 'en' },
+            },
+          },
+        },
+      },
+    }
+
+    it('sends what a one-time donor paid in euros', async () => {
+      constructEvent.mockReturnValue(
+        session({
+          presentment_details: {
+            presentment_amount: 23000,
+            presentment_currency: 'eur',
+          },
+        })
+      )
+      await POST(req())
+      expect(postToWordPress).toHaveBeenCalledWith(
+        'cdcf/v1/donation-acknowledgment',
+        expect.objectContaining({ amount_cents: 25000, paid_as: '€230.00' })
+      )
+    })
+
+    it('sends nothing extra when the donor paid in dollars', async () => {
+      constructEvent.mockReturnValue(session())
+      await POST(req())
+      expect(postToWordPress).toHaveBeenCalledWith(
+        'cdcf/v1/donation-acknowledgment',
+        expect.objectContaining({ paid_as: '' })
+      )
+    })
+
+    it("reads a monthly gift's currency from the invoice's payment", async () => {
+      listInvoicePayments.mockResolvedValue({
+        data: [
+          {
+            status: 'canceled',
+            payment: {
+              payment_intent: {
+                presentment_details: {
+                  presentment_amount: 1,
+                  presentment_currency: 'gbp',
+                },
+              },
+            },
+          },
+          {
+            status: 'paid',
+            payment: {
+              payment_intent: {
+                presentment_details: {
+                  presentment_amount: 23000,
+                  presentment_currency: 'eur',
+                },
+              },
+            },
+          },
+        ],
+      })
+      constructEvent.mockReturnValue(invoice)
+      await POST(req())
+      expect(listInvoicePayments).toHaveBeenCalledWith(
+        expect.objectContaining({ invoice: 'in_1' }),
+        // Optional detail: a stalled lookup must not hold the receipt back.
+        { timeout: 5000, maxNetworkRetries: 0 }
+      )
+      expect(postToWordPress).toHaveBeenCalledWith(
+        'cdcf/v1/donation-acknowledgment',
+        expect.objectContaining({ paid_as: '€230.00' })
+      )
+    })
+
+    it('stops waiting for a stalled payment lookup after five seconds', async () => {
+      vi.useFakeTimers()
+      try {
+        listInvoicePayments.mockReturnValue(new Promise(() => {}))
+        constructEvent.mockReturnValue(invoice)
+        const done = POST(req())
+        await vi.advanceTimersByTimeAsync(5000)
+        await done
+        expect(postToWordPress).toHaveBeenCalledWith(
+          'cdcf/v1/donation-acknowledgment',
+          expect.objectContaining({ paid_as: '' })
+        )
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('still thanks a monthly donor when the payment lookup fails', async () => {
+      listInvoicePayments.mockRejectedValue(new Error('Stripe down'))
+      constructEvent.mockReturnValue(invoice)
+      await POST(req())
+      expect(postToWordPress).toHaveBeenCalledWith(
+        'cdcf/v1/donation-acknowledgment',
+        expect.objectContaining({ paid_as: '' })
+      )
     })
   })
 })

@@ -4,6 +4,7 @@ import type Stripe from 'stripe'
 
 import {
   buildAcknowledgmentPayload,
+  formatPaidAs,
   shouldAcknowledge,
 } from '@/lib/donate/acknowledgment'
 import {
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest) {
   let amountCents = 0
   let metadata: Record<string, string> = {}
   let customerId: string | null = null
+  let presentment: Presentment | null = null
 
   if (isCheckoutEvent) {
     const session = event.data.object as Stripe.Checkout.Session
@@ -76,6 +78,7 @@ export async function POST(request: NextRequest) {
     amountCents = session.amount_total ?? 0
     metadata = (session.metadata ?? {}) as Record<string, string>
     customerId = typeof session.customer === 'string' ? session.customer : null
+    presentment = session.presentment_details ?? null
 
     // Same guard as for invoices: only sessions this form created carry
     // frequency=once; a Payment Link or other Checkout is not a donation.
@@ -101,6 +104,18 @@ export async function POST(request: NextRequest) {
     // else (a manual invoice, another product) is not a donation.
     if (metadata.frequency !== 'monthly') {
       return NextResponse.json({ received: true })
+    }
+
+    if (invoice.id) {
+      try {
+        presentment = await withinMs(
+          invoicePresentment(invoice.id),
+          PRESENTMENT_LOOKUP_MS
+        )
+      } catch (error) {
+        // Non-fatal, like the portal link: thank the donor without it.
+        console.error('Failed to read the invoice payment currency:', error)
+      }
     }
   }
 
@@ -137,6 +152,13 @@ export async function POST(request: NextRequest) {
     projectTitle: metadata.project_title ?? '',
     occurredAt: event.created,
     portalUrl,
+    paidAs: presentment
+      ? formatPaidAs(
+          presentment.presentment_amount,
+          presentment.presentment_currency,
+          metadata.locale ?? 'en'
+        )
+      : '',
   })
 
   const sent = await postToWordPress('cdcf/v1/donation-acknowledgment', payload)
@@ -246,4 +268,52 @@ function endsAt(
     return subscription.ended_at ?? subscription.canceled_at ?? occurredAt
   }
   return occurredAt
+}
+
+/** How long a receipt waits for a monthly gift's currency, in all. */
+const PRESENTMENT_LOOKUP_MS = 5000
+
+/**
+ * A promise's value, or null once `ms` have passed: the SDK's own timeout
+ * restarts when it retries a dropped connection, so it cannot bound the
+ * total wait by itself.
+ */
+async function withinMs<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms)
+  })
+  try {
+    return await Promise.race([promise, expired])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** What Stripe's Adaptive Pricing charged the donor, in their currency. */
+type Presentment = { presentment_amount: number; presentment_currency: string }
+
+/**
+ * The currency a monthly gift's invoice was actually paid in. The invoice
+ * stays in dollars; the PaymentIntent behind its payment carries the
+ * donor's own currency when Adaptive Pricing converted it.
+ */
+async function invoicePresentment(
+  invoiceId: string
+): Promise<Presentment | null> {
+  const payments = await getStripe().invoicePayments.list(
+    { invoice: invoiceId, expand: ['data.payment.payment_intent'] },
+    // Optional detail: no long waits or retries (the library default is 80
+    // seconds with retries); withinMs bounds the whole lookup.
+    { timeout: PRESENTMENT_LOOKUP_MS, maxNetworkRetries: 0 }
+  )
+  for (const entry of payments.data) {
+    // An invoice can also list attempts that were canceled or never paid.
+    if (entry.status !== 'paid') continue
+    const intent = entry.payment?.payment_intent
+    if (intent && typeof intent !== 'string' && intent.presentment_details) {
+      return intent.presentment_details
+    }
+  }
+  return null
 }
