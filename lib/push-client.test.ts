@@ -238,13 +238,14 @@ describe('refreshPushSubscription', () => {
 })
 
 describe('disablePush and removeThisDevice', () => {
-  it('deletes on the server then unsubscribes', async () => {
+  it('unsubscribes and deletes on the server', async () => {
     permission = 'granted'
     subscription = sub()
     const s = subscription
     expect(await disablePush()).toBe('off')
     const del = fetchMock.mock.calls.find(([, i]) => i?.method === 'DELETE')
-    expect(JSON.parse(del![1].body)).toEqual({
+    if (!del) throw new Error('no DELETE request')
+    expect(JSON.parse(del[1].body)).toEqual({
       endpoint: 'https://push.example/1',
     })
     expect(s.unsubscribe).toHaveBeenCalled()

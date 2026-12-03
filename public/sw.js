@@ -35,7 +35,7 @@ self.addEventListener('notificationclick', (event) => {
   // Staging shares the backend, so pushes can carry another site's URL:
   // keep path, query and hash but never leave this origin.
   const own = self.location.origin
-  let url = own + '/'
+  let url = `${own}/`
   if (target.origin === own) {
     url = target.href
   } else if (target.protocol === 'https:' || target.protocol === 'http:') {

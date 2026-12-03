@@ -10,7 +10,9 @@ vi.mock('next-auth/react', () => ({
   signIn: vi.fn(),
 }))
 vi.mock('@/src/i18n/navigation', () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Link: ({ children, href }: { children: React.ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
 }))
 let finish: () => void = () => {}
 vi.mock('@/lib/push-client', () => ({
@@ -38,14 +40,18 @@ describe('AuthButton sign-out', () => {
   it('still posts once after the menu closes during the wait', async () => {
     const { container } = renderDom(<AuthButton />)
     await act(async () => {})
-    const trigger = container.querySelector('button[aria-haspopup]')
-    act(() =>
-      trigger!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    const trigger = container.querySelector<HTMLElement>(
+      'button[aria-haspopup]'
     )
-    act(() => (trigger as HTMLElement).focus())
-    const form = container.querySelector('form')!
-    expect(form).toBeTruthy()
-    const btn = form.querySelector('button')!
+    if (!trigger) throw new Error('no menu trigger')
+    act(() =>
+      trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    )
+    act(() => trigger.focus())
+    const form = container.querySelector('form')
+    if (!form) throw new Error('no sign-out form')
+    const btn = form.querySelector('button')
+    if (!btn) throw new Error('no sign-out button')
     act(() => btn.click())
     act(() => btn.click())
     // Menu closes (blur schedules close) while removal is pending.
