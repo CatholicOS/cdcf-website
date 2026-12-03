@@ -92,7 +92,7 @@ admin email) gets a Bcc. Once sent, the box unticks itself and the send is
 listed under **Receipts sent**, so saving again sends nothing. To resend, tick
 the box again (it then reads "Resend receipt on save"). If the email fails, the
 box stays ticked and an error says so; saving again retries. A draft is never
-receipted.
+receipted (a Private one is).
 
 Offline gifts are not in Stripe, so they are not in the Dashboard reports;
 the Offline gifts list is their record.

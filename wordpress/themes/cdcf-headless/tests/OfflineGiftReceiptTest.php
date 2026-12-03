@@ -131,6 +131,19 @@ final class OfflineGiftReceiptTest extends TestCase
         $this->assertSame([['warning', 'Publish the gift to send its receipt.']], $this->notices);
     }
 
+    /** A gift published with Private visibility is receipted like a public one. */
+    public function test_private_gift_sends(): void
+    {
+        $this->status = 'private';
+        Functions\expect('wp_mail')->once()->andReturn(true);
+        Functions\expect('add_post_meta')->once();
+        Functions\expect('update_field')->once()->with('gift_send_receipt', 0, 42);
+
+        cdcf_offline_gift_after_save(42);
+
+        $this->assertSame([['success', 'Receipt sent to donor@example.org.']], $this->notices);
+    }
+
     /** Other post types, and ACF's non-post ids, are left alone. */
     public function test_other_post_types_are_ignored(): void
     {

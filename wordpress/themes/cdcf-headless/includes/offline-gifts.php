@@ -269,7 +269,8 @@ function cdcf_offline_gift_after_save($post_id): void
     if (!get_field('gift_send_receipt', $post_id)) {
         return;
     }
-    if (get_post_status($post_id) !== 'publish') {
+    // Private is still published: only its visibility in wp-admin differs.
+    if (!in_array(get_post_status($post_id), ['publish', 'private'], true)) {
         cdcf_offline_gift_notice('warning', 'Publish the gift to send its receipt.');
         return;
     }
