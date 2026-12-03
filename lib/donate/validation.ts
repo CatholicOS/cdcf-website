@@ -65,3 +65,30 @@ export function validateProjectSlug(
   }
   return { ok: true, slug: value }
 }
+
+/** From this amount the form recommends a bank payment: its fee is capped
+ *  (ACH Direct Debit: 0.8%, at most $5), where a card's grows with the gift. */
+export const BANK_NOTE_MIN_CENTS = 25_000
+
+/** From this amount the form also mentions a wire transfer, by email. */
+export const WIRE_NOTE_MIN_CENTS = 1_000_000
+
+/** A line of the form's payment-method note (a `donate.*` message key). */
+export type BankNoteLine = 'bankNoteOnce' | 'bankNoteMonthly' | 'wireNote'
+
+/**
+ * Which note lines the form shows for an amount, in cents. Monthly gifts name
+ * only the US bank account: Stripe offers SEPA and other local methods for
+ * one-time gifts only, when a donor abroad pays in their own currency.
+ */
+export function bankNoteLines(
+  amountCents: number,
+  frequency: DonationFrequency
+): BankNoteLine[] {
+  if (!(amountCents >= BANK_NOTE_MIN_CENTS)) return []
+  const lines: BankNoteLine[] = [
+    frequency === 'monthly' ? 'bankNoteMonthly' : 'bankNoteOnce',
+  ]
+  if (amountCents >= WIRE_NOTE_MIN_CENTS) lines.push('wireNote')
+  return lines
+}

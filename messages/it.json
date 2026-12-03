@@ -593,6 +593,9 @@
   },
   "donate": {
     "amountLabel": "Importo (USD)",
+    "bankNoteOnce": "Doni $250 o più? Al pagamento scegli <b>conto bancario USA</b> (da una banca statunitense) o <b>addebito diretto SEPA</b> (da un conto in euro): i pagamenti bancari hanno commissioni molto più basse delle carte, così una parte maggiore del tuo dono va al nostro lavoro. L'accredito richiede alcuni giorni lavorativi e la ricevuta arriva subito dopo.",
+    "bankNoteMonthly": "Doni $250 o più? Al pagamento scegli <b>conto bancario USA</b> se doni da una banca statunitense: i pagamenti bancari hanno commissioni molto più basse delle carte, così una parte maggiore del tuo dono va al nostro lavoro. L'accredito richiede alcuni giorni lavorativi e la ricevuta arriva subito dopo.",
+    "wireNote": "Puoi anche donare con bonifico bancario: scrivi a <email>info@catholicdigitalcommons.org</email> per ricevere le nostre coordinate bancarie.",
     "frequencyOnce": "Una tantum",
     "frequencyMonthly": "Mensile",
     "designationLabel": "Sostieni (facoltativo)",

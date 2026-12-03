@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import clsx from 'clsx'
 
 import {
+  bankNoteLines,
   MAX_DONATION_CENTS,
   MIN_DONATION_CENTS,
   type DonationFrequency,
@@ -190,6 +191,24 @@ export default function DonationForm({
           className="w-full rounded-md border border-gray-300 px-3 py-2"
         />
       </label>
+
+      <div aria-live="polite" className="space-y-2 text-sm text-gray-700">
+        {bankNoteLines(amountCents, frequency).map((line) => (
+          <p key={line}>
+            {t.rich(line, {
+              b: (chunks) => <strong>{chunks}</strong>,
+              email: (chunks) => (
+                <a
+                  href="mailto:info@catholicdigitalcommons.org"
+                  className="underline"
+                >
+                  {chunks}
+                </a>
+              ),
+            })}
+          </p>
+        ))}
+      </div>
 
       {projects.length > 0 && (
         <label className="block">

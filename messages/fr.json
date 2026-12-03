@@ -593,6 +593,9 @@
   },
   "donate": {
     "amountLabel": "Montant (USD)",
+    "bankNoteOnce": "Vous donnez 250 $ ou plus ? Au paiement, choisissez <b>compte bancaire américain</b> (depuis une banque aux États-Unis) ou <b>prélèvement SEPA</b> (depuis un compte en euros) : les paiements bancaires coûtent bien moins de frais que les cartes, et une plus grande part de votre don va à notre travail. Leur encaissement prend quelques jours ouvrés, et votre reçu suit alors.",
+    "bankNoteMonthly": "Vous donnez 250 $ ou plus ? Au paiement, choisissez <b>compte bancaire américain</b> si vous donnez depuis une banque aux États-Unis : les paiements bancaires coûtent bien moins de frais que les cartes, et une plus grande part de votre don va à notre travail. Leur encaissement prend quelques jours ouvrés, et votre reçu suit alors.",
+    "wireNote": "Vous pouvez aussi donner par virement bancaire : écrivez à <email>info@catholicdigitalcommons.org</email> pour obtenir nos coordonnées bancaires.",
     "frequencyOnce": "Ponctuel",
     "frequencyMonthly": "Mensuel",
     "designationLabel": "Soutenir (facultatif)",

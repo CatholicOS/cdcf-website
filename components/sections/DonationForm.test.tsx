@@ -344,3 +344,44 @@ describe('parsePresets', () => {
     expect(parsePresets(null)).toEqual([10, 25, 50, 100])
   })
 })
+
+describe('DonationForm bank-payment note', () => {
+  /** The note's text, or '' when it shows nothing. */
+  function note(c: HTMLElement) {
+    return q(c, '[aria-live="polite"]').textContent ?? ''
+  }
+
+  it('shows nothing for small or empty amounts', () => {
+    const c = mount()
+    const amount = q<HTMLInputElement>(c, 'input[type="number"]')
+    typeInto(amount, '249')
+    expect(note(c)).toBe('')
+    typeInto(amount, '')
+    expect(note(c)).toBe('')
+  })
+
+  it('recommends US bank account or SEPA for a one-time gift of $250', () => {
+    const c = mount()
+    typeInto(q<HTMLInputElement>(c, 'input[type="number"]'), '250')
+    expect(note(c)).toContain('US bank account')
+    expect(note(c)).toContain('SEPA Direct Debit')
+    expect(c.querySelector('a[href^="mailto:"]')).toBeNull()
+  })
+
+  it('names only US bank account for a monthly gift', () => {
+    const c = mount()
+    typeInto(q<HTMLInputElement>(c, 'input[type="number"]'), '250')
+    act(() => buttonNamed(c, 'Monthly').click())
+    expect(note(c)).toContain('US bank account')
+    expect(note(c)).not.toContain('SEPA')
+  })
+
+  it('offers a wire transfer by email from $10,000', () => {
+    const c = mount()
+    typeInto(q<HTMLInputElement>(c, 'input[type="number"]'), '10000')
+    const link = q<HTMLAnchorElement>(c, 'a[href^="mailto:"]')
+    expect(link.getAttribute('href')).toBe(
+      'mailto:info@catholicdigitalcommons.org'
+    )
+  })
+})

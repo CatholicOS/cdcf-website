@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  bankNoteLines,
   MAX_DONATION_CENTS,
   MIN_DONATION_CENTS,
   isDonationFrequency,
@@ -121,5 +122,29 @@ describe('validateProjectSlug', () => {
       ok: false,
       reason: 'unknown_project',
     })
+  })
+})
+
+describe('bankNoteLines', () => {
+  it('shows nothing below $250 or for an unreadable amount', () => {
+    expect(bankNoteLines(24_999, 'once')).toEqual([])
+    expect(bankNoteLines(Number.NaN, 'once')).toEqual([])
+  })
+
+  it('recommends a bank payment from $250, by frequency', () => {
+    expect(bankNoteLines(25_000, 'once')).toEqual(['bankNoteOnce'])
+    expect(bankNoteLines(25_000, 'monthly')).toEqual(['bankNoteMonthly'])
+  })
+
+  it('adds the wire line from $10,000', () => {
+    expect(bankNoteLines(999_999, 'once')).toEqual(['bankNoteOnce'])
+    expect(bankNoteLines(1_000_000, 'once')).toEqual([
+      'bankNoteOnce',
+      'wireNote',
+    ])
+    expect(bankNoteLines(1_000_000, 'monthly')).toEqual([
+      'bankNoteMonthly',
+      'wireNote',
+    ])
   })
 })
