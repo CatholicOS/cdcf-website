@@ -215,6 +215,17 @@ export default async function EventPage({ params }: EventPageProps) {
           />
         )}
 
+        {event.writeupHtml && (
+          <section className="mt-12">
+            <h2 className="cdcf-heading text-2xl">{t('whatHappened')}</h2>
+            <div
+              className="prose prose-lg mt-4 max-w-none cdcf-content"
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
+              dangerouslySetInnerHTML={{ __html: event.writeupHtml }}
+            />
+          </section>
+        )}
+
         {event.press.length > 0 && (
           <div className="mt-12">
             <PressList items={event.press} locale={lang} />

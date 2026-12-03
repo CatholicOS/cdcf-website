@@ -221,7 +221,7 @@ function event(days: number): EventView {
     registrationUrl: 'https://example.org/register',
     price: 0,
     currency: 'USD',
-    hasWriteup: false,
+    writeupHtml: null,
     highlights: null,
     series: null,
     organizers: [],

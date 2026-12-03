@@ -118,32 +118,32 @@ The owner chose approach 1.
 `events`; `show_in_graphql`, single `event`, plural `events`; supports title,
 editor, excerpt, thumbnail):
 
-| Field                    | Type                                             | Translated                              | Notes                                                                                                                                          |
-| ------------------------ | ------------------------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| title                    | core                                             | yes                                     | Event name.                                                                                                                                    |
-| content                  | core                                             | yes                                     | Before the event: the description. After it: the write-up of what happened. One field, rewritten over time.                                    |
-| excerpt                  | core                                             | yes                                     | One or two sentences for cards.                                                                                                                |
-| featured image           | core                                             | —                                       | Cover image on cards and the event page.                                                                                                       |
-| `event_start`            | date_time_picker                                 | no                                      | Wall-clock time **at the venue**. Required.                                                                                                    |
-| `event_end`              | date_time_picker                                 | no                                      | Wall-clock time at the venue. Optional; defaults to the start.                                                                                 |
-| `event_timezone`         | select (IANA names)                              | no                                      | Required, e.g. `Europe/Rome`, `America/Denver`. Turns the wall-clock times into an instant.                                                    |
-| `event_attendance`       | select                                           | no                                      | `in_person` (default), `online`, `hybrid`. `online` hides the venue; `hybrid` shows the venue plus "Also online".                              |
-| `event_has_writeup`      | true/false                                       | no                                      | Set once the write-up has replaced the description. It decides the past-event label: "Read what happened" when set, "Event details" otherwise. |
-| `event_venue_name`       | text                                             | yes                                     | e.g. "Pontifical University of the Holy Cross".                                                                                                |
-| `event_street_address`   | text                                             | no                                      | e.g. "Piazza di Sant'Apollinare 49".                                                                                                           |
-| `event_postal_code`      | text                                             | no                                      | e.g. "00186".                                                                                                                                  |
-| `event_city`             | text                                             | yes                                     | e.g. "Rome" / "Roma". Shown on cards, and `addressLocality` in JSON-LD.                                                                        |
-| `event_region`           | text                                             | no                                      | Optional, e.g. "RM", "CO".                                                                                                                     |
-| `event_country`          | select (ISO 3166-1 alpha-2)                      | no                                      | Required unless online, e.g. `IT`, `US`. Displayed as the localized country name.                                                              |
-| `event_status`           | select                                           | no                                      | `scheduled` (default), `cancelled`, `postponed`, `rescheduled`.                                                                                |
-| `event_previous_start`   | date_time_picker                                 | no                                      | Only with `rescheduled`: the original start, in the same zone.                                                                                 |
-| `event_registration_url` | url                                              | no                                      | Shown only while the event is upcoming and not cancelled or postponed.                                                                         |
-| `event_price`            | number                                           | no                                      | Lowest price; `0` (default) for free. Used only in JSON-LD `offers`.                                                                           |
-| `event_price_currency`   | select (ISO 4217)                                | no                                      | Default `USD`; `EUR` etc.                                                                                                                      |
-| `event_highlights`       | text                                             | yes                                     | Optional short line for past-event cards, e.g. "60+ participants · 15+ projects".                                                              |
-| `event_series`           | relationship → `event_series`, max 1             | no (points at the same-language series) | Optional.                                                                                                                                      |
-| `event_organizers`       | relationship → `partner`, `acad_collab`; ordered | no (points at same-language siblings)   | Co-organizers besides CDCF.                                                                                                                    |
-| `event_press`            | relationship → `press_article`; ordered          | no (same ids in every language)         | Press coverage.                                                                                                                                |
+| Field                    | Type                                             | Translated                              | Notes                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| title                    | core                                             | yes                                     | Event name.                                                                                                                                                                                                                                 |
+| content                  | core                                             | yes                                     | The announcement. It stays as published after the event (owner's decision, 2026-12-03); results go in `event_writeup`.                                                                                                                      |
+| excerpt                  | core                                             | yes                                     | One or two sentences for cards.                                                                                                                                                                                                             |
+| featured image           | core                                             | —                                       | Cover image on cards and the event page.                                                                                                                                                                                                    |
+| `event_start`            | date_time_picker                                 | no                                      | Wall-clock time **at the venue**. Required.                                                                                                                                                                                                 |
+| `event_end`              | date_time_picker                                 | no                                      | Wall-clock time at the venue. Optional; defaults to the start.                                                                                                                                                                              |
+| `event_timezone`         | select (IANA names)                              | no                                      | Required, e.g. `Europe/Rome`, `America/Denver`. Turns the wall-clock times into an instant.                                                                                                                                                 |
+| `event_attendance`       | select                                           | no                                      | `in_person` (default), `online`, `hybrid`. `online` hides the venue; `hybrid` shows the venue plus "Also online".                                                                                                                           |
+| `event_venue_name`       | text                                             | yes                                     | e.g. "Pontifical University of the Holy Cross".                                                                                                                                                                                             |
+| `event_street_address`   | text                                             | no                                      | e.g. "Piazza di Sant'Apollinare 49".                                                                                                                                                                                                        |
+| `event_postal_code`      | text                                             | no                                      | e.g. "00186".                                                                                                                                                                                                                               |
+| `event_city`             | text                                             | yes                                     | e.g. "Rome" / "Roma". Shown on cards, and `addressLocality` in JSON-LD.                                                                                                                                                                     |
+| `event_region`           | text                                             | no                                      | Optional, e.g. "RM", "CO".                                                                                                                                                                                                                  |
+| `event_country`          | select (ISO 3166-1 alpha-2)                      | no                                      | Required unless online, e.g. `IT`, `US`. Displayed as the localized country name.                                                                                                                                                           |
+| `event_status`           | select                                           | no                                      | `scheduled` (default), `cancelled`, `postponed`, `rescheduled`.                                                                                                                                                                             |
+| `event_previous_start`   | date_time_picker                                 | no                                      | Only with `rescheduled`: the original start, in the same zone.                                                                                                                                                                              |
+| `event_registration_url` | url                                              | no                                      | Shown only while the event is upcoming and not cancelled or postponed.                                                                                                                                                                      |
+| `event_price`            | number                                           | no                                      | Lowest price; `0` (default) for free. Used only in JSON-LD `offers`.                                                                                                                                                                        |
+| `event_price_currency`   | select (ISO 4217)                                | no                                      | Default `USD`; `EUR` etc.                                                                                                                                                                                                                   |
+| `event_highlights`       | text                                             | yes                                     | Optional short line for past-event cards, e.g. "60+ participants · 15+ projects".                                                                                                                                                           |
+| `event_writeup`          | wysiwyg                                          | yes                                     | Optional, added after the event: a short summary of the turnout and results, shown below the announcement under "What happened". When the page-language post has one, past-event cards say "Read what happened", otherwise "Event details". |
+| `event_series`           | relationship → `event_series`, max 1             | no (points at the same-language series) | Optional.                                                                                                                                                                                                                                   |
+| `event_organizers`       | relationship → `partner`, `acad_collab`; ordered | no (points at same-language siblings)   | Co-organizers besides CDCF.                                                                                                                                                                                                                 |
+| `event_press`            | relationship → `press_article`; ordered          | no (same ids in every language)         | Press coverage.                                                                                                                                                                                                                             |
 
 **`event_series`** (Polylang-translated; `has_archive => false`; rewrite slug
 `events/series`; GraphQL single `eventSeries`, plural `eventSeriesItems`):
@@ -183,7 +183,6 @@ of field, and each is read from a different post:
   - the street address, postal code, region and country;
   - the status and the previous start;
   - the registration URL, price and currency;
-  - the write-up flag (`event_has_writeup`);
   - the series, the organizers and the press articles.
 
   The frontend asks GraphQL for the English sibling (`translation(language:
@@ -204,11 +203,10 @@ EN)`, a pattern `lib/wordpress/queries.ts` already uses). Related posts
   organizers and press are edited on the English event." Hiding those fields
   there is optional; it's the builder's call.
 
-- **Re-translating a new write-up is manual.** When the write-up replaces the
-  description on the English event, the editor runs **Translate All** (the
-  existing meta-box). Until then, other languages show their older
-  description. The `event_has_writeup` flag (shared) is what turns on "Read
-  what happened". Set it after Translate All.
+- **Re-translating a new write-up is manual.** When the write-up is added to
+  the English event, the editor runs **Translate All** (the existing
+  meta-box). Until then, other languages show no write-up and their cards say
+  "Event details".
 
 **Previews and links.** Add `event` and `event_series` to
 `CDCF_FRONTEND_ROUTABLE_TYPES` and `CDCF_FRONTEND_PREVIEWABLE_TYPES`
@@ -245,7 +243,7 @@ differently:
   (page content) → **Upcoming** → **Past** → CTA.
   - **Upcoming:** ascending by start, each with a register button. When
     there are none, the page (and only this page) says so in one line.
-  - **Past:** descending by start, each with "Read what happened" or "Event details" (see `event_has_writeup`). Show 12
+  - **Past:** descending by start, each with "Read what happened" or "Event details" (see `event_writeup`). Show 12
     at a time; pagination or "show more" is the builder's call.
 - **`/[lang]/events/[slug]` (one event).** Cover image, title, date and time,
   venue ("Online" for online events; venue plus "Also online" for hybrid ones), series link, co-organizers, then a register button
@@ -380,8 +378,10 @@ namespace, plus the `nav` key for the menu).
   - **Registration URL:** `https://luma.com/rerimg61`, kept for the record.
     It is not shown, since the event is past.
   - **Highlights:** "60+ participants · 15+ projects".
-  - **Write-up:** drafted from the outcomes the published coverage reports
-    (the owner's decision): 60+ participants, 15+ projects, the projects the
+  - **Description:** the announcement, written as before the event and
+    approved by the owner (published 2026-12-03).
+  - **Write-up** (`event_writeup`): drafted from the outcomes the published
+    coverage reports: 60+ participants, 15+ projects, the projects the
     articles name, and the V2S Hackathons that follow. Each claim is
     attributed to the coverage where it is the coverage's own. The owner
     approves the draft before publishing, then it is translated.

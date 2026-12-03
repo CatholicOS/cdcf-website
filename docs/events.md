@@ -1,8 +1,8 @@
 # Events
 
 The Events section lists the events the Foundation convenes or co-runs:
-upcoming ones with a register button, past ones with a write-up and press
-coverage. Design:
+upcoming ones with a register button, past ones with their announcement, an
+optional write-up and press coverage. Design:
 [`superpowers/specs/2026-12-02-events-design.md`](superpowers/specs/2026-12-02-events-design.md).
 
 ## Content types
@@ -11,7 +11,7 @@ All three sit under the **Events** menu in wp-admin.
 
 | Type           | Slug            | Translated | What it is                                                                                    |
 | -------------- | --------------- | ---------- | --------------------------------------------------------------------------------------------- |
-| Events         | `event`         | Yes        | One occurrence, with a date, a place and a write-up.                                          |
+| Events         | `event`         | Yes        | One occurrence, with a date, a place, its announcement and an optional write-up.              |
 | Event Series   | `event_series`  | Yes        | A recurring initiative (for example a hackathon series) that groups events.                   |
 | Press Articles | `press_article` | No         | A link to coverage elsewhere: outlet, URL, language and date. One post serves every language. |
 
@@ -23,12 +23,11 @@ The Events page itself (`/events`) is an ordinary WordPress page that uses the
 An event has two kinds of field.
 
 - **Translated fields** are edited in each language: title, content, excerpt,
-  venue name, city and the highlights line.
+  venue name, city, the highlights line and the write-up.
 - **Shared fields** are edited only on the **English** event, and every
   language reads them from there: start, end, time zone, attendance, street
   address, postal code, region, country, status, previous start, registration
-  URL, price, currency, "has write-up", series, co-organizers and press
-  coverage.
+  URL, price, currency, series, co-organizers and press coverage.
 
 Rescheduling, adding an organizer or adding press coverage is therefore one
 edit, and it shows in all six languages within a minute. The shared fields on
@@ -80,16 +79,22 @@ Once the event has ended no register button appears, whatever the status.
 
 ## After the event: the write-up
 
-1. Replace the description on the English event with the write-up of what
-   happened. State only what the Foundation has confirmed; do not invent
-   outcomes.
-2. Optionally fill in **Highlights line** (for example "60+ participants")
-   for the past-event card.
-3. Run **Translate All** again. It is not automatic: until you do, the other
-   languages keep the older description.
-4. Tick **Write-up has replaced the description**. The past-event card then
-   says "Read what happened" instead of "Event details". Tick it after the
-   translations are done.
+The description is the announcement, and it stays as it was published: do not
+rewrite it in the past tense or replace it once the event is over. Results
+go in two optional places instead:
+
+1. **Highlights line**, for example "60+ participants · 15+ projects", shown
+   on the past-event card.
+2. **Write-up**, a short summary of the turnout and the results. The event
+   page shows it below the announcement under "What happened", and the
+   past-event card then says "Read what happened" instead of "Event details".
+   State only what the Foundation has confirmed or the coverage reports, and
+   attribute figures to their source.
+
+Write both on the English event, then run **Translate All** again; it is not
+automatic, and until you do the other languages show no write-up. Translate
+All re-translates the whole event, so check the translations afterwards and
+re-apply any corrections made by hand (a venue name or title, say).
 
 ## Cancelled, postponed or rescheduled events
 

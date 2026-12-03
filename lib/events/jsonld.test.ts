@@ -24,7 +24,7 @@ const base: EventView = {
   registrationUrl: 'https://luma.com/rerimg61',
   price: 0,
   currency: 'EUR',
-  hasWriteup: false,
+  writeupHtml: null,
   highlights: null,
   series: null,
   organizers: [

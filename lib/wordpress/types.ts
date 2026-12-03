@@ -276,7 +276,6 @@ export interface WPEventShared {
   eventEnd: string | null
   eventTimezone: string[] | null
   eventAttendance: string[] | null
-  eventHasWriteup: boolean | null
   eventStreetAddress: string | null
   eventPostalCode: string | null
   eventRegion: string | null
@@ -306,6 +305,7 @@ export interface WPEventNode {
         eventVenueName: string | null
         eventCity: string | null
         eventHighlights: string | null
+        eventWriteup: string | null
       })
     | null
   /** The English sibling; null when there is none. */

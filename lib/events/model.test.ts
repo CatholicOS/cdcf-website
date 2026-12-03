@@ -28,7 +28,6 @@ function shared(o: SharedOpts = {}): WPEventShared {
     eventEnd: o.end ?? null,
     eventTimezone: [o.tz ?? 'Europe/Rome'],
     eventAttendance: ['in_person'],
-    eventHasWriteup: false,
     eventStreetAddress: null,
     eventPostalCode: null,
     eventRegion: null,
@@ -53,7 +52,12 @@ function view(n: Parameters<typeof toEventView>[0]): EventView {
 
 function node(
   opts: {
-    local?: { title?: string; city?: string; slug?: string }
+    local?: {
+      title?: string
+      city?: string
+      slug?: string
+      writeup?: string | null
+    }
     own?: SharedOpts
     english?: SharedOpts | null
   } = {}
@@ -71,6 +75,7 @@ function node(
       eventVenueName: 'Venue',
       eventCity: local.city ?? 'Rome',
       eventHighlights: null,
+      eventWriteup: local.writeup ?? null,
     },
     english: english === null ? null : { eventFields: shared(english) },
   }
@@ -282,6 +287,21 @@ describe('toEventView', () => {
     )
     expect(v.series).toEqual({ slug: 'serie', title: 'Serie' })
     expect(view(node()).series).toBeNull()
+  })
+})
+
+describe('toEventView write-up', () => {
+  it('reads the write-up from the page-language post', () => {
+    const v = view(node({ local: { writeup: '<p>Over 60 came.</p>' } }))
+    expect(v.writeupHtml).toBe('<p>Over 60 came.</p>')
+  })
+
+  it('treats a missing or blank write-up as none', () => {
+    expect(view(node()).writeupHtml).toBeNull()
+    expect(view(node({ local: { writeup: '' } })).writeupHtml).toBeNull()
+    expect(
+      view(node({ local: { writeup: '<p>&nbsp;</p>\n<p> </p>' } })).writeupHtml
+    ).toBeNull()
   })
 })
 
