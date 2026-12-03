@@ -13,6 +13,7 @@ import Logo from './Logo'
 import LanguageSwitcher from './LanguageSwitcher'
 import AuthButton from './AuthButton'
 import { useLocalizedHref } from './LocalizedPaths'
+import { SUBSTACK_URL } from '@/lib/substack'
 
 interface NavChild {
   href: string
@@ -253,6 +254,7 @@ export default function Header() {
         { href: '/blog', label: t('latestArticles') },
         { href: '/events', label: t('events') },
         { href: '/blog/authors', label: t('ourAuthors') },
+        { href: SUBSTACK_URL, label: t('newsletter') },
       ],
     },
     {

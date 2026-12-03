@@ -1,13 +1,110 @@
 import Image from 'next/image'
 import { Link } from '@/src/i18n/navigation'
 import type { WPPost } from '@/lib/wordpress/types'
+import type { FeedEntry, SubstackPost } from '@/lib/substack'
+
+/** Labels for Substack cards, translated by the caller. */
+export interface SubstackLabels {
+  /** The source badge ("Substack"). */
+  badge: string
+  /** "In English", on a non-English page; null on English pages. */
+  language: string | null
+}
 
 interface BlogFeedProps {
   posts: WPPost[]
   title?: string
+  /**
+   * WordPress articles and Substack posts already merged (`mergeFeed`);
+   * when given, shown instead of `posts`.
+   */
+  entries?: FeedEntry[]
+  substackLabels?: SubstackLabels
 }
 
-export default function BlogFeed({ posts, title }: BlogFeedProps) {
+/** A short date, the same way for both kinds of card. */
+function shortDate(date: string | null | undefined): string | null {
+  return date
+    ? new Date(date).toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      })
+    : null
+}
+
+/**
+ * A Substack post: the same card as an article, with a source badge, linking
+ * out to Substack where the full text lives. The subtitle comes from another
+ * site, so it is rendered as text.
+ */
+function SubstackCard({
+  post,
+  labels,
+}: {
+  post: SubstackPost
+  labels: SubstackLabels
+}) {
+  const dateStr = shortDate(post.date)
+  return (
+    <article className="cdcf-card group relative flex flex-col overflow-hidden p-0 cursor-pointer">
+      {post.image && (
+        <div className="aspect-video overflow-hidden">
+          <Image
+            src={post.image}
+            alt=""
+            width={800}
+            height={450}
+            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+          />
+        </div>
+      )}
+
+      <div className="flex flex-1 flex-col p-6">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
+          <span className="rounded-full bg-cdcf-gold/15 px-2.5 py-0.5 font-medium text-cdcf-navy">
+            {labels.badge}
+          </span>
+          {dateStr && <time dateTime={post.date}>{dateStr}</time>}
+          {post.author && (
+            <>
+              <span>&middot;</span>
+              <span>{post.author}</span>
+            </>
+          )}
+          {labels.language && (
+            <>
+              <span>&middot;</span>
+              <span>{labels.language}</span>
+            </>
+          )}
+        </div>
+
+        <h3 className="mt-2 font-serif text-lg font-bold text-cdcf-navy transition-colors group-hover:text-cdcf-gold">
+          <a href={post.url} className="after:absolute after:inset-0">
+            {post.title}
+            <span aria-hidden="true"> ↗</span>
+          </a>
+        </h3>
+
+        {post.excerpt && (
+          <p className="mt-2 flex-1 text-sm leading-relaxed text-gray-600">
+            {post.excerpt}
+          </p>
+        )}
+      </div>
+    </article>
+  )
+}
+
+export default function BlogFeed({
+  posts,
+  title,
+  entries,
+  substackLabels = { badge: 'Substack', language: null },
+}: BlogFeedProps) {
+  const list: FeedEntry[] =
+    entries ?? posts.map((post) => ({ kind: 'wp' as const, post }))
   return (
     <section className="py-16 sm:py-20">
       <div className="cdcf-section">
@@ -18,14 +115,18 @@ export default function BlogFeed({ posts, title }: BlogFeedProps) {
         )}
 
         <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-          {posts.map((post) => {
-            const dateStr = post.date
-              ? new Date(post.date).toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'short',
-                  day: 'numeric',
-                })
-              : null
+          {list.map((entry) => {
+            if (entry.kind === 'substack') {
+              return (
+                <SubstackCard
+                  key={entry.post.url}
+                  post={entry.post}
+                  labels={substackLabels}
+                />
+              )
+            }
+            const post = entry.post
+            const dateStr = shortDate(post.date)
 
             return (
               <article

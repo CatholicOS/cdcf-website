@@ -16,6 +16,7 @@ import {
 import { canonicalAbsoluteUrl, canonicalRedirectPath } from '@/lib/canonical'
 import { activePreviewId } from '@/lib/wordpress/preview'
 import PageRenderer from '@/components/sections/PageRenderer'
+import { getSubstackPosts } from '@/lib/substack'
 
 interface PageProps {
   params: Promise<{ lang: string; slug?: string[] }>
@@ -104,6 +105,7 @@ export default async function CatchAllPage({ params }: PageProps) {
     childPages,
     donatableProjects,
     events,
+    substackPosts,
   ] = await Promise.all([
     template === 'Blog' || template === 'Home'
       ? getPosts(lang, page.blogFields?.maxPosts || 6)
@@ -121,6 +123,7 @@ export default async function CatchAllPage({ params }: PageProps) {
     template === 'Home' || template === 'Blog' || template === 'Events'
       ? getEvents(lang)
       : Promise.resolve([]),
+    template === 'Blog' ? getSubstackPosts() : Promise.resolve([]),
   ])
 
   return (
@@ -133,6 +136,7 @@ export default async function CatchAllPage({ params }: PageProps) {
       isLogoSymbolism={isLogoSymbolism}
       fishExplanationHtml={fishExplanation?.content ?? undefined}
       childPages={childPages}
+      substackPosts={substackPosts}
       parentPath={pageSlug}
       donatableProjects={donatableProjects}
       locale={lang}

@@ -21,6 +21,7 @@ import PageRenderer from './PageRenderer'
 import { renderDom } from '@/components/testing/renderDom'
 import type { WPPage, WPPost, WPTeamMember } from '@/lib/wordpress/types'
 import type { EventView } from '@/lib/events/model'
+import { SUBSTACK_URL, type SubstackPost } from '@/lib/substack'
 
 let unmount = () => {}
 afterEach(() => unmount())
@@ -332,5 +333,79 @@ describe('PageRenderer events', () => {
       true
     )
     expect(precedes(past, byText(view.container, 'h3', 'Event 996'))).toBe(true)
+  })
+})
+
+describe('PageRenderer Blog with Substack', () => {
+  const blog = {
+    title: 'Blog',
+    content: null,
+    template: { templateName: 'Blog' },
+    blogFields: { maxPosts: 6 },
+  } as unknown as WPPage
+
+  const wpPost = {
+    title: 'A Post',
+    slug: 'a-post',
+    date: '2026-06-06T00:00:00',
+    excerpt: null,
+    featuredImage: null,
+    author: null,
+    tags: { nodes: [] },
+  } as unknown as WPPost
+
+  const substack: SubstackPost = {
+    title: 'A Community, Not a Product',
+    excerpt: 'What <b>we</b> build',
+    url: `${SUBSTACK_URL}/p/a-community-not-a-product`,
+    author: 'Stephanie Quesnelle',
+    date: '2026-12-01T19:20:32.000Z',
+    image: null,
+  }
+
+  it('lists a Substack post among the articles, newest first, linking out', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: blog,
+        posts: [wpPost],
+        substackPosts: [substack],
+      })
+    )
+    unmount = view.unmount
+    const card = byText(view.container, 'h3', 'A Community, Not a Product ↗')
+    expect(precedes(card, byText(view.container, 'h3', 'A Post'))).toBe(true)
+    expect(card.querySelector('a')?.getAttribute('href')).toBe(substack.url)
+    const article = card.closest('article')
+    expect(article?.textContent).toContain('substackBadge')
+    expect(article?.textContent).toContain('Stephanie Quesnelle')
+    // The subtitle is text from another site: shown, never parsed as HTML.
+    expect(article?.textContent).toContain('What <b>we</b> build')
+    expect(article?.querySelector('b')).toBeNull()
+    // English is the site's own language: no language note.
+    expect(article?.textContent).not.toContain('inEnglish')
+  })
+
+  it('marks a Substack post as English on the other languages', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: blog,
+        posts: [],
+        substackPosts: [substack],
+        locale: 'it',
+      })
+    )
+    unmount = view.unmount
+    const card = byText(view.container, 'h3', 'A Community, Not a Product ↗')
+    expect(card.closest('article')?.textContent).toContain('inEnglish')
+  })
+
+  it('invites readers to subscribe to the newsletter', async () => {
+    const view = renderDom(await PageRenderer({ page: blog, posts: [wpPost] }))
+    unmount = view.unmount
+    expect(view.container.textContent).toContain('newsletterHeading')
+    const subscribe = Array.from(view.container.querySelectorAll('a')).find(
+      (a) => a.textContent === 'newsletterButton'
+    )
+    expect(subscribe?.getAttribute('href')).toBe(`${SUBSTACK_URL}/subscribe`)
   })
 })

@@ -13,6 +13,8 @@ import HeroBanner from './HeroBanner'
 import StatsBar from './StatsBar'
 import ProjectGrid from './ProjectGrid'
 import BlogFeed from './BlogFeed'
+import NewsletterSignup from './NewsletterSignup'
+import { mergeFeed, type SubstackPost } from '@/lib/substack'
 import LogoGrid from './LogoGrid'
 import CommunitySection from './CommunitySection'
 import LocalGroupsSection from './LocalGroupsSection'
@@ -44,6 +46,8 @@ interface PageRendererProps {
   locale?: string
   /** Events in this language, for the Home and Blog strips and the Events page. */
   events?: EventView[]
+  /** The newsletter's posts on Substack, listed among the Blog's articles. */
+  substackPosts?: SubstackPost[]
 }
 
 export default async function PageRenderer({
@@ -59,6 +63,7 @@ export default async function PageRenderer({
   donatableProjects = [],
   locale = 'en',
   events = [],
+  substackPosts = [],
 }: PageRendererProps) {
   const template = page.template?.templateName || 'Default'
   const t = await getTranslations('about')
@@ -80,7 +85,8 @@ export default async function PageRenderer({
         renderProjects(page, projects, await getTranslations('projects'))}
       {template === 'Community' &&
         renderCommunity(page, await getTranslations('community'))}
-      {template === 'Blog' && (await renderBlog(posts, events, locale))}
+      {template === 'Blog' &&
+        (await renderBlog(page, posts, substackPosts, events, locale))}
       {template === 'Events' && (await renderEvents(page, events, locale))}
       {template === 'Contact' && renderContact(page)}
       {template === 'Donate' && (
@@ -280,14 +286,30 @@ function renderCommunity(page: WPPage, t: (key: string) => string) {
 }
 
 async function renderBlog(
+  page: WPPage,
   posts: WPPost[],
+  substackPosts: SubstackPost[],
   events: EventView[],
   locale: string
 ) {
+  const t = await getTranslations('blog')
+  const limit = page.blogFields?.maxPosts || 6
   return (
     <>
       {await UpcomingEventsStrip({ events, locale })}
-      <BlogFeed posts={posts} />
+      <BlogFeed
+        posts={posts}
+        entries={mergeFeed(posts, substackPosts, limit)}
+        substackLabels={{
+          badge: t('substackBadge'),
+          language: locale === 'en' ? null : t('inEnglish'),
+        }}
+      />
+      <NewsletterSignup
+        heading={t('newsletterHeading')}
+        body={t('newsletterBody')}
+        button={t('newsletterButton')}
+      />
     </>
   )
 }

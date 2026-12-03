@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: '*.gravatar.com',
       },
+      // Cover images of the newsletter's Substack posts in the Blog list.
+      {
+        protocol: 'https',
+        hostname: 'substackcdn.com',
+      },
     ],
   },
   async rewrites() {

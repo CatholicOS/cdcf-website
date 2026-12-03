@@ -7,6 +7,7 @@
     "news": "News",
     "latestArticles": "Latest Articles",
     "ourAuthors": "Our Authors",
+    "newsletter": "Newsletter",
     "contact": "Contact",
     "donate": "Donate",
     "boardOfDirectors": "Board of Directors",
@@ -251,7 +252,12 @@
     "share": "Share this post",
     "shareNative": "Share",
     "comments": "Comments",
-    "commentsComingSoon": "Comments are coming soon."
+    "commentsComingSoon": "Comments are coming soon.",
+    "substackBadge": "Substack",
+    "inEnglish": "In English",
+    "newsletterHeading": "Get our newsletter",
+    "newsletterBody": "News from the Foundation, essays from our community, and the projects we are building, delivered to your inbox.",
+    "newsletterButton": "Subscribe on Substack"
   },
   "preview": {
     "banner": "Preview mode — showing unpublished draft content.",
