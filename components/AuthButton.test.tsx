@@ -22,6 +22,12 @@ vi.mock('@/lib/push-client', () => ({
 import AuthButton from './AuthButton'
 import { renderDom } from '@/components/testing/renderDom'
 
+/** The value, failing the test when it is missing. */
+function present<T>(value: T | null | undefined): T {
+  expect(value).toBeTruthy()
+  return value as T
+}
+
 let submit: ReturnType<typeof vi.fn>
 beforeEach(() => {
   vi.stubGlobal(
@@ -40,18 +46,15 @@ describe('AuthButton sign-out', () => {
   it('still posts once after the menu closes during the wait', async () => {
     const { container } = renderDom(<AuthButton />)
     await act(async () => {})
-    const trigger = container.querySelector<HTMLElement>(
-      'button[aria-haspopup]'
+    const trigger = present(
+      container.querySelector<HTMLElement>('button[aria-haspopup]')
     )
-    if (!trigger) throw new Error('no menu trigger')
     act(() =>
       trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
     )
     act(() => trigger.focus())
-    const form = container.querySelector('form')
-    if (!form) throw new Error('no sign-out form')
-    const btn = form.querySelector('button')
-    if (!btn) throw new Error('no sign-out button')
+    const form = present(container.querySelector('form'))
+    const btn = present(form.querySelector('button'))
     act(() => btn.click())
     act(() => btn.click())
     // Menu closes (blur schedules close) while removal is pending.
