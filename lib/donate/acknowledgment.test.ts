@@ -1,7 +1,11 @@
 // lib/donate/acknowledgment.test.ts
 import { describe, expect, it } from 'vitest'
 
-import { buildAcknowledgmentPayload, shouldAcknowledge } from './acknowledgment'
+import {
+  buildAcknowledgmentPayload,
+  formatPaidAs,
+  shouldAcknowledge,
+} from './acknowledgment'
 
 describe('shouldAcknowledge', () => {
   it('waits when a one-time gift completes checkout but has not cleared', () => {
@@ -84,7 +88,14 @@ describe('buildAcknowledgmentPayload', () => {
       project_title: 'BibleGet',
       occurred_at: 1755777600,
       portal_url: '',
+      paid_as: '',
     })
+  })
+
+  it('passes the amount paid in another currency through', () => {
+    expect(
+      buildAcknowledgmentPayload({ ...base, paidAs: '€230.00' }).paid_as
+    ).toBe('€230.00')
   })
 
   it('falls back to English when the locale is absent or unsupported', () => {
@@ -104,5 +115,25 @@ describe('buildAcknowledgmentPayload', () => {
   it('falls back to an empty donor name rather than emitting undefined', () => {
     const payload = buildAcknowledgmentPayload({ ...base, donorName: '' })
     expect(payload.donor_name).toBe('')
+  })
+})
+
+describe('formatPaidAs', () => {
+  it('formats a foreign amount in the donor locale', () => {
+    expect(formatPaidAs(23000, 'eur', 'en')).toBe('€230.00')
+    expect(formatPaidAs(23000, 'eur', 'it')).toBe('230,00\u00a0€')
+  })
+
+  it('reads a zero-decimal currency as whole units', () => {
+    expect(formatPaidAs(3500, 'jpy', 'en')).toBe('¥3,500')
+  })
+
+  it('says nothing for dollars, in any case', () => {
+    expect(formatPaidAs(25000, 'USD', 'en')).toBe('')
+    expect(formatPaidAs(25000, 'usd', 'en')).toBe('')
+  })
+
+  it('says nothing for an unknown currency code', () => {
+    expect(formatPaidAs(100, '', 'en')).toBe('')
   })
 })

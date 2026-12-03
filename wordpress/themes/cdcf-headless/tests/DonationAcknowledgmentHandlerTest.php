@@ -51,6 +51,7 @@ final class DonationAcknowledgmentHandlerTest extends TestCase
             'project_title' => 'BibleGet',
             'occurred_at'   => 1755777600,
             'portal_url'    => '',
+            'paid_as'       => '',
         ], $overrides);
 
         $req = new WP_REST_Request();
@@ -118,6 +119,22 @@ final class DonationAcknowledgmentHandlerTest extends TestCase
             "—\nCatholic Digital Commons Foundation",
             $captured
         );
+    }
+
+    /** The amount a donor paid in their own currency reaches the receipt. */
+    public function test_body_carries_the_amount_paid(): void
+    {
+        $captured = '';
+        Functions\when('wp_mail')->alias(
+            function ($to, $subject, $body) use (&$captured) {
+                $captured = $body;
+                return true;
+            }
+        );
+
+        cdcf_rest_donation_acknowledgment($this->request(['paid_as' => '€46.00']));
+
+        $this->assertStringContainsString("Amount paid: €46.00\n", $captured);
     }
 
     /** Body is localized around the English sentence. */

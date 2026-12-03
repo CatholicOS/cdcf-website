@@ -92,6 +92,7 @@ function cdcf_donation_email_strings(string $locale): array {
             'subject'      => 'Thank you for your gift to the Catholic Digital Commons Foundation',
             'intro'        => 'Thank you for your generous support. The details of your gift are below.',
             'amount'       => 'Amount',
+            'amount_paid'  => 'Amount paid',
             'date'         => 'Date',
             'frequency'    => 'Frequency',
             'once'         => 'One-time gift',
@@ -111,6 +112,7 @@ function cdcf_donation_email_strings(string $locale): array {
             'subject'      => 'Grazie per il tuo dono alla Catholic Digital Commons Foundation',
             'intro'        => 'Grazie per il tuo generoso sostegno. Di seguito i dettagli del tuo dono.',
             'amount'       => 'Importo',
+            'amount_paid'  => 'Importo pagato',
             'date'         => 'Data',
             'frequency'    => 'Frequenza',
             'once'         => 'Dono una tantum',
@@ -130,6 +132,7 @@ function cdcf_donation_email_strings(string $locale): array {
             'subject'      => 'Gracias por su donativo a la Catholic Digital Commons Foundation',
             'intro'        => 'Gracias por su generoso apoyo. A continuación encontrará los detalles de su donativo.',
             'amount'       => 'Importe',
+            'amount_paid'  => 'Importe pagado',
             'date'         => 'Fecha',
             'frequency'    => 'Frecuencia',
             'once'         => 'Donativo único',
@@ -149,6 +152,7 @@ function cdcf_donation_email_strings(string $locale): array {
             'subject'      => 'Merci pour votre don à la Catholic Digital Commons Foundation',
             'intro'        => 'Merci pour votre généreux soutien. Les détails de votre don figurent ci-dessous.',
             'amount'       => 'Montant',
+            'amount_paid'  => 'Montant payé',
             'date'         => 'Date',
             'frequency'    => 'Fréquence',
             'once'         => 'Don ponctuel',
@@ -168,6 +172,7 @@ function cdcf_donation_email_strings(string $locale): array {
             'subject'      => 'Obrigado pela sua doação à Catholic Digital Commons Foundation',
             'intro'        => 'Obrigado pelo seu generoso apoio. Os detalhes da sua doação estão abaixo.',
             'amount'       => 'Valor',
+            'amount_paid'  => 'Valor pago',
             'date'         => 'Data',
             'frequency'    => 'Frequência',
             'once'         => 'Doação única',
@@ -187,6 +192,7 @@ function cdcf_donation_email_strings(string $locale): array {
             'subject'      => 'Vielen Dank für Ihre Spende an die Catholic Digital Commons Foundation',
             'intro'        => 'Vielen Dank für Ihre großzügige Unterstützung. Die Angaben zu Ihrer Spende finden Sie unten.',
             'amount'       => 'Betrag',
+            'amount_paid'  => 'Gezahlter Betrag',
             'date'         => 'Datum',
             'frequency'    => 'Häufigkeit',
             'once'         => 'Einmalige Spende',
@@ -211,7 +217,8 @@ function cdcf_donation_email_strings(string $locale): array {
  * The text of a gift receipt: a Stripe acknowledgment or an offline gift.
  *
  * Keys: locale, amount_cents (int), date (Y-m-d), frequency (once|monthly),
- * project_title, portal_url, and for an offline gift donor_name,
+ * project_title, portal_url, paid_as (the amount in the donor's own
+ * currency, e.g. "€230.00", when they paid in another), and for an offline gift donor_name,
  * donor_address (may span lines), method (wire|check|cash|other) and
  * reference. A missing or empty optional key leaves its line out, so a
  * Stripe gift's receipt is unchanged. The signature block and the English
@@ -232,6 +239,10 @@ function cdcf_donation_receipt_body(array $gift): string {
 
     $monthly = ($gift['frequency'] ?? '') === 'monthly';
     $lines[] = $s['amount'] . ': $' . number_format(((int) ($gift['amount_cents'] ?? 0)) / 100, 2);
+    // What a donor abroad paid in their own currency (Stripe Adaptive Pricing).
+    if ($opt('paid_as') !== '') {
+        $lines[] = $s['amount_paid'] . ': ' . $opt('paid_as');
+    }
     $lines[] = $s['date'] . ': ' . $opt('date');
     $lines[] = $s['frequency'] . ': ' . ($monthly ? $s['monthly'] : $s['once']);
 
@@ -317,6 +328,7 @@ function cdcf_rest_donation_acknowledgment(WP_REST_Request $request) {
         'frequency'     => (string) $request['frequency'],
         'project_title' => (string) $request['project_title'],
         'portal_url'    => (string) $request['portal_url'],
+        'paid_as'       => (string) $request['paid_as'],
     ]);
 
     $sent = wp_mail($recipient, cdcf_donation_email_strings($locale)['subject'], $body);

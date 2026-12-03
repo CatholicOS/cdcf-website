@@ -4,6 +4,7 @@ import type Stripe from 'stripe'
 
 import {
   buildAcknowledgmentPayload,
+  formatPaidAs,
   shouldAcknowledge,
 } from '@/lib/donate/acknowledgment'
 import {
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest) {
   let amountCents = 0
   let metadata: Record<string, string> = {}
   let customerId: string | null = null
+  let presentment: Presentment | null = null
 
   if (isCheckoutEvent) {
     const session = event.data.object as Stripe.Checkout.Session
@@ -76,6 +78,7 @@ export async function POST(request: NextRequest) {
     amountCents = session.amount_total ?? 0
     metadata = (session.metadata ?? {}) as Record<string, string>
     customerId = typeof session.customer === 'string' ? session.customer : null
+    presentment = session.presentment_details ?? null
 
     // Same guard as for invoices: only sessions this form created carry
     // frequency=once; a Payment Link or other Checkout is not a donation.
@@ -101,6 +104,15 @@ export async function POST(request: NextRequest) {
     // else (a manual invoice, another product) is not a donation.
     if (metadata.frequency !== 'monthly') {
       return NextResponse.json({ received: true })
+    }
+
+    if (invoice.id) {
+      try {
+        presentment = await invoicePresentment(invoice.id)
+      } catch (error) {
+        // Non-fatal, like the portal link: thank the donor without it.
+        console.error('Failed to read the invoice payment currency:', error)
+      }
     }
   }
 
@@ -137,6 +149,13 @@ export async function POST(request: NextRequest) {
     projectTitle: metadata.project_title ?? '',
     occurredAt: event.created,
     portalUrl,
+    paidAs: presentment
+      ? formatPaidAs(
+          presentment.presentment_amount,
+          presentment.presentment_currency,
+          metadata.locale ?? 'en'
+        )
+      : '',
   })
 
   const sent = await postToWordPress('cdcf/v1/donation-acknowledgment', payload)
@@ -246,4 +265,28 @@ function endsAt(
     return subscription.ended_at ?? subscription.canceled_at ?? occurredAt
   }
   return occurredAt
+}
+
+/** What Stripe's Adaptive Pricing charged the donor, in their currency. */
+type Presentment = { presentment_amount: number; presentment_currency: string }
+
+/**
+ * The currency a monthly gift's invoice was actually paid in. The invoice
+ * stays in dollars; the PaymentIntent behind its payment carries the
+ * donor's own currency when Adaptive Pricing converted it.
+ */
+async function invoicePresentment(
+  invoiceId: string
+): Promise<Presentment | null> {
+  const payments = await getStripe().invoicePayments.list({
+    invoice: invoiceId,
+    expand: ['data.payment.payment_intent'],
+  })
+  for (const entry of payments.data) {
+    const intent = entry.payment?.payment_intent
+    if (intent && typeof intent !== 'string' && intent.presentment_details) {
+      return intent.presentment_details
+    }
+  }
+  return null
 }

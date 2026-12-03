@@ -17,6 +17,8 @@ export interface AcknowledgmentInput {
   projectTitle: string
   occurredAt: number
   portalUrl: string
+  /** What the donor paid in their own currency (see formatPaidAs), or ''. */
+  paidAs?: string
 }
 
 /** The body POSTed to WordPress `cdcf/v1/donation-acknowledgment`. */
@@ -32,6 +34,7 @@ export interface AcknowledgmentPayload {
   project_title: string
   occurred_at: number
   portal_url: string
+  paid_as: string
 }
 
 /**
@@ -81,5 +84,32 @@ export function buildAcknowledgmentPayload(
     project_title: input.projectTitle || '',
     occurred_at: input.occurredAt,
     portal_url: input.portalUrl || '',
+    paid_as: input.paidAs ?? '',
+  }
+}
+
+/**
+ * The amount a donor paid in their own currency, formatted for their
+ * receipt (e.g. "€230.00"), when Stripe's Adaptive Pricing charged them in
+ * something other than dollars; '' for dollars or an unusable currency.
+ * `amount` is in the currency's minor units, so a zero-decimal currency
+ * (JPY) is not divided.
+ */
+export function formatPaidAs(
+  amount: number,
+  currency: string,
+  locale: string
+): string {
+  const code = currency.toUpperCase()
+  if (code === '' || code === 'USD' || !Number.isFinite(amount)) return ''
+  try {
+    const format = new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: code,
+    })
+    const digits = format.resolvedOptions().maximumFractionDigits ?? 2
+    return format.format(amount / 10 ** digits)
+  } catch {
+    return ''
   }
 }

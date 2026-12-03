@@ -104,6 +104,22 @@ final class DonationReceiptBodyTest extends TestCase
         );
     }
 
+    /** A gift paid in another currency shows that amount after the dollars. */
+    public function test_amount_paid_line_follows_amount(): void
+    {
+        $body = cdcf_donation_receipt_body($this->gift(['amount_cents' => 25000, 'paid_as' => '€230.00']));
+
+        $this->assertStringContainsString("Amount: \$250.00\nAmount paid: €230.00\n", $body);
+    }
+
+    /** Every language names the amount paid. */
+    public function test_every_locale_has_amount_paid(): void
+    {
+        foreach (['en', 'it', 'es', 'fr', 'pt', 'de'] as $locale) {
+            $this->assertNotEmpty(cdcf_donation_email_strings($locale)['amount_paid'] ?? '', $locale);
+        }
+    }
+
     /** Every language carries every label an offline receipt needs. */
     public function test_every_locale_has_every_new_key(): void
     {
