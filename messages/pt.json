@@ -505,6 +505,9 @@
       "someone": "Alguém",
       "unreadMarker": "Por ler",
       "pagination": "Páginas",
+      "pushLabel": "Notificações no telemóvel",
+      "pushUnsupported": "Não disponível neste navegador. Num iPhone, adicione primeiro o site ao ecrã principal.",
+      "pushDenied": "Bloqueadas neste navegador. Permita as notificações para este site nas definições do site do navegador.",
       "event": {
         "submission_received": "Nova proposta: {title}",
         "referral_received": "Nova recomendação da comunidade: {title}",

@@ -1,0 +1,208 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  disablePush,
+  enablePush,
+  pushState,
+  refreshPushSubscription,
+  removeThisDevice,
+  urlBase64ToUint8Array,
+} from './push-client'
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+
+const sub = (endpoint = 'https://push.example/1') => ({
+  endpoint,
+  toJSON: () => ({ endpoint, keys: { p256dh: 'P', auth: 'A' } }),
+  unsubscribe: vi.fn(() => {
+    subscription = null
+    return Promise.resolve(true)
+  }),
+})
+
+let fetchMock: ReturnType<typeof vi.fn>
+let subscription: ReturnType<typeof sub> | null
+let registration: {
+  pushManager: {
+    getSubscription: ReturnType<typeof vi.fn>
+    subscribe: ReturnType<typeof vi.fn>
+  }
+}
+let permission: string
+let requestPermission: ReturnType<typeof vi.fn>
+let register: ReturnType<typeof vi.fn>
+
+function install() {
+  subscription = null
+  registration = {
+    pushManager: {
+      getSubscription: vi.fn(() => Promise.resolve(subscription)),
+      subscribe: vi.fn(() => {
+        subscription = sub()
+        return Promise.resolve(subscription)
+      }),
+    },
+  }
+  register = vi.fn(() => Promise.resolve(registration))
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: {
+      register,
+      getRegistration: vi.fn(() => Promise.resolve(registration)),
+      ready: Promise.resolve(registration),
+    },
+  })
+  vi.stubGlobal('PushManager', class {})
+  requestPermission = vi.fn(() => Promise.resolve(permission))
+  vi.stubGlobal('Notification', {
+    get permission() {
+      return permission
+    },
+    requestPermission,
+  })
+}
+
+beforeEach(() => {
+  permission = 'default'
+  localStorage.clear()
+  fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/push/key') return json({ key: 'BAAA' })
+    if (init?.method === 'POST') return json({ saved: true }, 201)
+    if (init?.method === 'DELETE') return json({ deleted: true })
+    return json({}, 404)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  install()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  Reflect.deleteProperty(navigator, 'serviceWorker')
+})
+
+const posts = () =>
+  fetchMock.mock.calls.filter(
+    ([u, i]) => u === '/api/push/subscriptions' && i?.method === 'POST'
+  )
+
+describe('urlBase64ToUint8Array', () => {
+  it('decodes url-safe base64', () => {
+    expect([...urlBase64ToUint8Array('-_8')]).toEqual([251, 255])
+  })
+})
+
+describe('pushState', () => {
+  it('is unsupported without PushManager', async () => {
+    vi.stubGlobal('PushManager', undefined)
+    expect(await pushState()).toBe('unsupported')
+  })
+
+  it('is disabled when the server key is empty', async () => {
+    fetchMock.mockImplementation(async () => json({ key: '' }))
+    expect(await pushState()).toBe('disabled')
+  })
+
+  it('is denied when permission is denied', async () => {
+    permission = 'denied'
+    expect(await pushState()).toBe('denied')
+  })
+
+  it('is off without a subscription and on with one', async () => {
+    expect(await pushState()).toBe('off')
+    subscription = sub()
+    expect(await pushState()).toBe('on')
+  })
+})
+
+describe('enablePush', () => {
+  it('registers, subscribes, posts and returns on', async () => {
+    permission = 'default'
+    requestPermission.mockImplementation(() => {
+      permission = 'granted'
+      return Promise.resolve('granted')
+    })
+    expect(await enablePush('it')).toBe('on')
+    expect(register).toHaveBeenCalledWith('/sw.js', { scope: '/' })
+    expect(registration.pushManager.subscribe.mock.calls[0][0]).toMatchObject({
+      userVisibleOnly: true,
+    })
+    const [, init] = posts()[0]
+    expect(JSON.parse(init.body)).toEqual({
+      endpoint: 'https://push.example/1',
+      keys: { p256dh: 'P', auth: 'A' },
+      lang: 'it',
+    })
+    expect(localStorage.getItem('cdcf_push_saved_at')).toBeTruthy()
+  })
+
+  it('returns denied without posting when permission is refused', async () => {
+    requestPermission.mockResolvedValue('denied')
+    permission = 'denied'
+    expect(await enablePush('en')).toBe('denied')
+    expect(posts()).toHaveLength(0)
+  })
+
+  it('does not stay on when the server refuses the subscription', async () => {
+    permission = 'granted'
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === '/api/push/key'
+        ? json({ key: 'BAAA' })
+        : init?.method === 'POST'
+          ? json({ code: 'push_disabled' }, 503)
+          : json({ deleted: true })
+    )
+    expect(await enablePush('en')).toBe('off')
+    expect(localStorage.getItem('cdcf_push_saved_at')).toBeNull()
+  })
+})
+
+describe('refreshPushSubscription', () => {
+  it('re-posts only after 24 hours', async () => {
+    vi.useFakeTimers()
+    permission = 'granted'
+    subscription = sub()
+    localStorage.setItem('cdcf_push_saved_at', String(Date.now()))
+    await refreshPushSubscription('en')
+    expect(posts()).toHaveLength(0)
+    vi.setSystemTime(Date.now() + 25 * 3600 * 1000)
+    await refreshPushSubscription('en')
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('does nothing when off', async () => {
+    permission = 'granted'
+    await refreshPushSubscription('en')
+    expect(posts()).toHaveLength(0)
+  })
+})
+
+describe('disablePush and removeThisDevice', () => {
+  it('deletes on the server then unsubscribes', async () => {
+    permission = 'granted'
+    subscription = sub()
+    const s = subscription
+    expect(await disablePush()).toBe('off')
+    const del = fetchMock.mock.calls.find(([, i]) => i?.method === 'DELETE')
+    expect(JSON.parse(del![1].body)).toEqual({
+      endpoint: 'https://push.example/1',
+    })
+    expect(s.unsubscribe).toHaveBeenCalled()
+    expect(localStorage.getItem('cdcf_push_saved_at')).toBeNull()
+  })
+
+  it('swallows a network error', async () => {
+    subscription = sub()
+    fetchMock.mockRejectedValue(new Error('offline'))
+    await expect(removeThisDevice()).resolves.toBeUndefined()
+  })
+
+  it('resolves when unsupported', async () => {
+    vi.stubGlobal('PushManager', undefined)
+    await expect(removeThisDevice()).resolves.toBeUndefined()
+  })
+})

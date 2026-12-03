@@ -345,6 +345,16 @@ plugin keeps job records in MySQL, so a queued submitter email stores only
 the project id, template and variables; the address, link and token are
 worked out when the job runs.
 
+Phone notifications are a per-device switch at the bottom of the bell
+(`components/review/PushToggle.tsx`, `lib/push-client.ts`). Turning it on
+registers `public/sw.js` (no `fetch` handler; clicks open same-origin URLs only)
+and saves the browser's Web Push subscription through `/api/push/*`, which
+reaches the `cdcf/v1/push` routes in the table above. WordPress sends only when
+both VAPID constants are set; unset, `/api/push/key` returns an empty key and
+the switch is hidden. Signing out removes the device's subscription first.
+iPhone delivers only to a site added to the Home Screen. See
+[docs/push-notifications.md](docs/push-notifications.md).
+
 Members see every event in the header bell (`components/review/NotificationBell.tsx`,
 which polls `/api/review/inbox/count` every 55 seconds while the tab is visible, just inside
 the 60-second bearer-token cache, and again on navigation) and on

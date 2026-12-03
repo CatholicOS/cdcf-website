@@ -7,6 +7,7 @@ import { ChevronDownIcon, UserIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
 import { Link } from '@/src/i18n/navigation'
 import { NotificationBell } from '@/components/review/NotificationBell'
+import { removeThisDevice } from '@/lib/push-client'
 
 /**
  * Header sign-in / sign-out control.
@@ -204,6 +205,17 @@ export default function AuthButton() {
               action="/api/auth/zitadel-signout"
               method="POST"
               className="block"
+              onSubmit={(e) => {
+                // Drop this device's push subscription first (best effort,
+                // at most 2 s), then submit the same real form POST;
+                // form.submit() does not fire onSubmit again.
+                e.preventDefault()
+                const form = e.currentTarget
+                void Promise.race([
+                  removeThisDevice(),
+                  new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+                ]).finally(() => form.submit())
+              }}
             >
               <button
                 type="submit"

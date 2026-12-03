@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { BellIcon } from '@heroicons/react/24/outline'
 import { Link, usePathname, useRouter } from '@/src/i18n/navigation'
 import { jsonInit, reviewFetch } from '@/lib/review-client'
@@ -13,6 +13,8 @@ import {
 } from '@/lib/review-inbox'
 import type { InboxCount, InboxItem, InboxPage } from '@/lib/review-types'
 import { InboxItemSummary } from './InboxItemSummary'
+import { PushToggle } from './PushToggle'
+import { refreshPushSubscription } from '@/lib/push-client'
 
 // Just under a minute: WordPress caches a verified bearer token for 60 s,
 // so a poll inside that window skips the identity provider round-trip.
@@ -33,6 +35,7 @@ const isPage = (d: unknown): d is InboxPage =>
  */
 export function NotificationBell() {
   const t = useTranslations('Review.inbox')
+  const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
   const [unread, setUnread] = useState(0)
@@ -77,6 +80,11 @@ export function NotificationBell() {
     lastPath.current = pathname
     void refreshCount()
   }, [pathname, refreshCount])
+
+  // Keep this device's subscription row alive (at most once a day).
+  useEffect(() => {
+    void refreshPushSubscription(locale)
+  }, [locale])
 
   useEffect(() => {
     const onChanged = () => void refreshCount()
@@ -251,6 +259,7 @@ export function NotificationBell() {
               {t('viewAll')}
             </Link>
           </div>
+          <PushToggle />
         </section>
       )}
     </div>

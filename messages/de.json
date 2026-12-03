@@ -505,6 +505,9 @@
       "someone": "Jemand",
       "unreadMarker": "Ungelesen",
       "pagination": "Seiten",
+      "pushLabel": "Benachrichtigungen auf dem Telefon",
+      "pushUnsupported": "In diesem Browser nicht verfügbar. Fügen Sie auf einem iPhone die Website zuerst zum Home-Bildschirm hinzu.",
+      "pushDenied": "In diesem Browser blockiert. Erlauben Sie Benachrichtigungen für diese Website in den Website-Einstellungen des Browsers.",
       "event": {
         "submission_received": "Neue Einreichung: {title}",
         "referral_received": "Neue Community-Empfehlung: {title}",
