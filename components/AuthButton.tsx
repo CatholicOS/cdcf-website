@@ -126,7 +126,11 @@ export default function AuthButton() {
 
   return (
     <div className="flex items-center gap-1">
-      {hasReviewAccess && <NotificationBell />}
+      {hasReviewAccess && (
+        <NotificationBell
+          userKey={session.user.email ?? session.user.name ?? undefined}
+        />
+      )}
       <div className="relative">
         <button
           type="button"

@@ -11,6 +11,7 @@
   },
   "config": {
     "allow-plugins": false,
+    "platform-check": false,
     "platform": {
       "php": "8.3"
     }

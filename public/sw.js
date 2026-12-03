@@ -34,10 +34,23 @@ self.addEventListener('notificationclick', (event) => {
   }
   // Staging shares the backend, so pushes can carry another site's URL:
   // keep path, query and hash but never leave this origin.
-  const url =
-    target.origin === self.location.origin
-      ? target.href
-      : self.location.origin + target.pathname + target.search + target.hash
+  const own = self.location.origin
+  let url = own + '/'
+  if (target.origin === own) {
+    url = target.href
+  } else if (target.protocol === 'https:' || target.protocol === 'http:') {
+    try {
+      // Assigning onto this origin's URL cannot change the host, even for a
+      // path like //evil.example/p.
+      const local = new URL(own)
+      local.pathname = target.pathname
+      local.search = target.search
+      local.hash = target.hash
+      if (local.origin === own) url = local.href
+    } catch {
+      /* fall back to the home page */
+    }
+  }
   event.waitUntil(
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })

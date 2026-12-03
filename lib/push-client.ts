@@ -1,6 +1,7 @@
 export type PushState = 'unsupported' | 'disabled' | 'denied' | 'off' | 'on'
 
 const SAVED_AT = 'cdcf_push_saved_at'
+const SAVED_FOR = 'cdcf_push_saved_for'
 const RESAVE_MS = 24 * 60 * 60 * 1000
 
 export function urlBase64ToUint8Array(base64: string): Uint8Array {
@@ -18,10 +19,29 @@ function supported(): boolean {
   )
 }
 
-function remember(on: boolean) {
+/** SHA-256 hex of the member's identifier; never the identifier itself. */
+async function fingerprint(userKey?: string): Promise<string> {
+  if (!userKey) return ''
   try {
-    if (on) localStorage.setItem(SAVED_AT, String(Date.now()))
-    else localStorage.removeItem(SAVED_AT)
+    const bytes = new TextEncoder().encode(userKey)
+    const digest = await crypto.subtle.digest('SHA-256', bytes)
+    return Array.from(new Uint8Array(digest), (b) =>
+      b.toString(16).padStart(2, '0')
+    ).join('')
+  } catch {
+    return ''
+  }
+}
+
+function remember(on: boolean, savedFor = '') {
+  try {
+    if (on) {
+      localStorage.setItem(SAVED_AT, String(Date.now()))
+      localStorage.setItem(SAVED_FOR, savedFor)
+    } else {
+      localStorage.removeItem(SAVED_AT)
+      localStorage.removeItem(SAVED_FOR)
+    }
   } catch {
     /* storage unavailable */
   }
@@ -88,7 +108,10 @@ function whenActive(reg: ServiceWorkerRegistration): Promise<boolean> {
   })
 }
 
-export async function enablePush(lang: string): Promise<PushState> {
+export async function enablePush(
+  lang: string,
+  userKey?: string
+): Promise<PushState> {
   if (!supported()) return 'unsupported'
   try {
     // First, before any network await: iOS needs the user gesture.
@@ -111,7 +134,7 @@ export async function enablePush(lang: string): Promise<PushState> {
       await sub.unsubscribe().catch(() => false)
       return 'off'
     }
-    remember(true)
+    remember(true, await fingerprint(userKey))
     return 'on'
   } catch {
     return 'off'
@@ -148,15 +171,27 @@ export async function disablePush(): Promise<PushState> {
   return pushState()
 }
 
-/** Keeps the server row alive: re-saves at most once per 24 hours. */
-export async function refreshPushSubscription(lang: string): Promise<void> {
+/**
+ * Keeps the server row alive: re-saves at most once per 24 hours, and at
+ * once when a different member is signed in than the one it was saved for
+ * (a shared device).
+ */
+export async function refreshPushSubscription(
+  lang: string,
+  userKey?: string
+): Promise<void> {
   try {
     if (!supported() || Notification.permission !== 'granted') return
     const sub = await currentSubscription()
     if (!sub) return
+    const who = await fingerprint(userKey)
     const saved = Number(localStorage.getItem(SAVED_AT) ?? 0)
-    if (Date.now() - saved < RESAVE_MS) return
-    if (await save(sub, lang)) remember(true)
+    const savedFor = localStorage.getItem(SAVED_FOR) ?? ''
+    const sameMember = who === '' || savedFor === who
+    if (sameMember && Date.now() - saved < RESAVE_MS) return
+    // Feature switched off server-side: nothing to keep alive.
+    if ((await serverKey()) === '') return
+    if (await save(sub, lang)) remember(true, who)
   } catch {
     /* best effort */
   }

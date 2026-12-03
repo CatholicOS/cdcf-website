@@ -787,8 +787,13 @@ require_once __DIR__ . '/includes/review/decision.php';
 require_once __DIR__ . '/includes/review/attachments.php';
 require_once __DIR__ . '/includes/handlers/review.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
+// A broken vendor/ must never take the CMS down: push just stays off.
 if (is_readable(__DIR__ . '/vendor/autoload.php')) {
-    require_once __DIR__ . '/vendor/autoload.php';
+    try {
+        require_once __DIR__ . '/vendor/autoload.php';
+    } catch (\Throwable $e) {
+        error_log('[cdcf-push] vendor autoload unavailable');
+    }
 }
 require_once __DIR__ . '/includes/push/subscriptions.php';
 require_once __DIR__ . '/includes/push/strings.php';

@@ -169,8 +169,17 @@ final class PushSendTest extends TestCase
         $this->assertSame([], $this->payloads);
     }
 
+    public function test_send_skips_a_user_with_no_devices(): void
+    {
+        $this->subs = [];
+
+        $this->assertSame('skipped', cdcf_push_send_review(7, 3));
+        $this->assertSame([], $this->payloads);
+    }
+
     public function test_send_queues_only_ids_when_the_queue_is_available(): void
     {
+        $this->subs = [$this->sub(1)];
         Functions\when('cdcf_review_enqueue_email')->alias(function (array $p): bool {
             $this->payloads[] = $p;
             return true;

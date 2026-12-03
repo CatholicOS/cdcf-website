@@ -33,7 +33,7 @@ const isPage = (d: unknown): d is InboxPage =>
  * them read. The dropdown shows the latest notifications. Every failure
  * keeps the last known state.
  */
-export function NotificationBell() {
+export function NotificationBell({ userKey }: { userKey?: string }) {
   const t = useTranslations('Review.inbox')
   const locale = useLocale()
   const router = useRouter()
@@ -83,8 +83,8 @@ export function NotificationBell() {
 
   // Keep this device's subscription row alive (at most once a day).
   useEffect(() => {
-    void refreshPushSubscription(locale)
-  }, [locale])
+    void refreshPushSubscription(locale, userKey)
+  }, [locale, userKey])
 
   useEffect(() => {
     const onChanged = () => void refreshCount()
@@ -259,7 +259,7 @@ export function NotificationBell() {
               {t('viewAll')}
             </Link>
           </div>
-          <PushToggle />
+          <PushToggle userKey={userKey} />
         </section>
       )}
     </div>

@@ -42,8 +42,17 @@ define('CDCF_PUSH_VAPID_SUBJECT', 'mailto:info@catholicdigitalcommons.org');
 ```
 
 If either key is unset the feature is off and nothing is sent. Keep the
-private key out of the repository. The PHP extensions `gmp`, `bcmath`,
-`openssl`, `curl` and `mbstring` must be available.
+private key out of the repository. The PHP extensions `openssl`, `curl` and
+`mbstring` must be available. Either `gmp` or `bcmath` is recommended: the
+library works without both, but encryption is slower.
+
+Rotating the VAPID keys invalidates every existing subscription (a browser
+subscription is bound to the key it was created with). Members must turn the
+switch off and on again.
+
+Staging shares the WordPress backend, so a device subscribed on staging
+receives the same notifications, and tapping one opens the page on the site
+the device was installed from.
 
 ## Subscription lifetime
 
@@ -56,7 +65,7 @@ private key out of the repository. The PHP extensions `gmp`, `bcmath`,
 
 On Android:
 
-1. Sign in on Chrome and turn notifications on from the review page.
+1. Sign in on Chrome and turn notifications on from the switch in the header bell's dropdown.
 2. Have another member record an event, for example a reply to your review.
 3. The notification appears with the event label and project title;
    tapping it opens the workspace at the event.
@@ -66,7 +75,7 @@ the Home Screen:
 
 1. Open the site in Safari, tap Share, then Add to Home Screen.
 2. Open the app from the Home Screen icon and sign in.
-3. Turn notifications on from the review page and accept the prompt.
+3. Turn notifications on from the header bell's dropdown and accept the prompt.
 4. Trigger an event as above, with the app closed.
 
 ## Privacy

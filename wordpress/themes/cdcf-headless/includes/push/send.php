@@ -131,7 +131,8 @@ function cdcf_push_deliver_review(int $user_id, int $event_id): string {
  * @return 'queued'|'sent'|'skipped'|'failed'
  */
 function cdcf_push_send_review(int $user_id, int $event_id): string {
-    if (!cdcf_push_enabled()) {
+    // No devices: nothing to send, so no queue record either.
+    if (!cdcf_push_enabled() || cdcf_push_user_subscriptions($user_id) === []) {
         return 'skipped';
     }
     if (cdcf_review_enqueue_email(['push' => ['user_id' => $user_id, 'event_id' => $event_id]])) {

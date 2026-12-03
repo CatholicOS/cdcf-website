@@ -295,6 +295,30 @@ final class ReviewMailerTest extends TestCase
         $job->execute();
     }
 
+    public function test_push_job_delivers_by_id_and_succeeds_even_when_delivery_fails(): void
+    {
+        $calls = [];
+        Functions\when('cdcf_push_deliver_review')->alias(function (int $uid, int $eid) use (&$calls): string {
+            $calls[] = [$uid, $eid];
+            return 'failed';
+        });
+        $job = new CDCF_Review_Email_Job(['push' => ['user_id' => 7, 'event_id' => 3]]);
+
+        $this->assertTrue($job->execute()['success']);
+        $this->assertSame([[7, 3]], $calls);
+    }
+
+    public function test_push_job_succeeds_when_delivery_throws(): void
+    {
+        Functions\when('cdcf_push_deliver_review')->alias(function (): string {
+            throw new \RuntimeException('boom');
+        });
+        Functions\when('error_log')->justReturn(true);
+        $job = new CDCF_Review_Email_Job(['push' => ['user_id' => 7, 'event_id' => 3]]);
+
+        $this->assertTrue($job->execute()['success']);
+    }
+
     public function test_a_job_that_keeps_failing_stops_retrying_after_three_attempts(): void
     {
         $error = new \RuntimeException('wp_mail failed');

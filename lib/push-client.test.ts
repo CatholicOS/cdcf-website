@@ -206,6 +206,30 @@ describe('refreshPushSubscription', () => {
     expect(posts()).toHaveLength(1)
   })
 
+  it('re-posts at once when another member is signed in', async () => {
+    permission = 'granted'
+    subscription = sub()
+    await enablePush('en', 'a@example.org')
+    expect(posts()).toHaveLength(1)
+    expect(localStorage.getItem('cdcf_push_saved_for')).not.toContain('a@')
+    await refreshPushSubscription('en', 'a@example.org')
+    expect(posts()).toHaveLength(1)
+    await refreshPushSubscription('en', 'b@example.org')
+    expect(posts()).toHaveLength(2)
+    await refreshPushSubscription('en', 'b@example.org')
+    expect(posts()).toHaveLength(2)
+  })
+
+  it('does not post when the server has no key', async () => {
+    permission = 'granted'
+    subscription = sub()
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/push/key' ? json({ key: '' }) : json({})
+    )
+    await refreshPushSubscription('en', 'a@example.org')
+    expect(posts()).toHaveLength(0)
+  })
+
   it('does nothing when off', async () => {
     permission = 'granted'
     await refreshPushSubscription('en')

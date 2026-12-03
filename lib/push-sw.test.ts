@@ -106,4 +106,35 @@ describe('public/sw.js', () => {
     expect(openWindow).toHaveBeenCalledTimes(1)
     expect(openWindow).toHaveBeenCalledWith('https://cdcf.example/x?a=1#y')
   })
+
+  describe('notificationclick targets', () => {
+    const cases: [string, string][] = [
+      [
+        'https://cdcf.example/review/5?x=1#e-3',
+        'https://cdcf.example/review/5?x=1#e-3',
+      ],
+      [
+        'https://other.example/review/5?x=1#e-3',
+        'https://cdcf.example/review/5?x=1#e-3',
+      ],
+      [
+        'https://evil.example//evil2.com/p',
+        'https://cdcf.example//evil2.com/p',
+      ],
+      ['mailto:a@b', 'https://cdcf.example/'],
+      ['javascript:x', 'https://cdcf.example/'],
+      ['data:text/html,x', 'https://cdcf.example/'],
+    ]
+    for (const [input, expected] of cases) {
+      it(`opens ${expected} for ${input}`, async () => {
+        await clickEvent(input)
+        expect(openWindow).toHaveBeenCalledTimes(1)
+        const opened = new URL(
+          (openWindow.mock.calls[0] as unknown[])[0] as string
+        )
+        expect(opened.origin).toBe('https://cdcf.example')
+        expect(opened.href).toBe(expected)
+      })
+    }
+  })
 })

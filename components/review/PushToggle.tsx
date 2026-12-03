@@ -14,7 +14,7 @@ import {
  * Per-device switch for phone notifications, at the bottom of the bell.
  * Hidden when the server has no push keys configured.
  */
-export function PushToggle() {
+export function PushToggle({ userKey }: { userKey?: string }) {
   const t = useTranslations('Review.inbox')
   const locale = useLocale()
   const [state, setState] = useState<PushState | null>(null)
@@ -43,7 +43,9 @@ export function PushToggle() {
   const flip = async () => {
     setBusy(true)
     try {
-      setState(state === 'on' ? await disablePush() : await enablePush(locale))
+      setState(
+        state === 'on' ? await disablePush() : await enablePush(locale, userKey)
+      )
     } finally {
       setBusy(false)
     }
