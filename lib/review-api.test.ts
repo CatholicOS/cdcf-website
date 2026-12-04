@@ -16,6 +16,8 @@ import {
   ReviewApiError,
   askSubmitter,
   decideProject,
+  deletePushSubscription,
+  fetchPushKey,
   fetchInbox,
   fetchInboxCount,
   fetchReviewAttachment,
@@ -26,6 +28,7 @@ import {
   patchReviewEntry,
   postReviewEntry,
   saveMyReview,
+  savePushSubscription,
   uploadReviewAttachment,
 } from './review-api'
 
@@ -327,5 +330,45 @@ describe('inbox', () => {
     expect(url).toBe('https://wp.example.org/wp-json/cdcf/v1/review/inbox/read')
     expect(init.method).toBe('POST')
     expect(JSON.parse(init.body)).toEqual({ all: true })
+  })
+})
+
+describe('push', () => {
+  it('fetches the public key without a bearer header', async () => {
+    mockedGetAccessToken.mockReturnValue(null)
+    fetchMock.mockResolvedValue(jsonResponse(200, { key: 'K' }))
+    expect(await fetchPushKey()).toEqual({ key: 'K' })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://wp.example.org/wp-json/cdcf/v1/push/key')
+    expect(init.headers.Authorization).toBeUndefined()
+  })
+
+  it('flattens the subscription for WordPress', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(201, { saved: true }))
+    await savePushSubscription(session, {
+      endpoint: 'https://push.example/1',
+      keys: { p256dh: 'P', auth: 'A' },
+      lang: 'it',
+    })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toContain('/cdcf/v1/push/subscriptions')
+    expect(init.method).toBe('POST')
+    expect(init.headers.Authorization).toBe('Bearer token-abc')
+    expect(JSON.parse(init.body)).toEqual({
+      endpoint: 'https://push.example/1',
+      p256dh: 'P',
+      auth: 'A',
+      lang: 'it',
+    })
+  })
+
+  it('deletes by endpoint', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { deleted: true }))
+    expect(await deletePushSubscription(session, 'https://p/1')).toEqual({
+      deleted: true,
+    })
+    const [, init] = fetchMock.mock.calls[0]
+    expect(init.method).toBe('DELETE')
+    expect(JSON.parse(init.body)).toEqual({ endpoint: 'https://p/1' })
   })
 })

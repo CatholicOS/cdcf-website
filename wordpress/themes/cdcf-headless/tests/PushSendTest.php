@@ -1,0 +1,227 @@
+<?php
+
+declare(strict_types=1);
+
+use Brain\Monkey;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Tests for includes/push/send.php. cdcf_push_transmit() is the only
+ * function that touches minishlink/web-push; it is replaced here.
+ */
+final class PushSendTest extends TestCase
+{
+    private array $event;
+    private array $subs = [];
+    private array $deleted = [];
+    private array $results = [];
+    private array $transmitted = [];
+    private array $statuses = [];
+    private array $payloads = [];
+    private array $staleDeleted = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Monkey\setUp();
+        $this->deleted = $this->results = $this->transmitted = $this->statuses = $this->payloads = $this->staleDeleted = [];
+        $this->event = ['id' => 3, 'project_id' => 42, 'type' => 'decision_recorded', 'actor_user_id' => 8, 'entry_id' => null, 'data' => [], 'created_at' => 'x'];
+        $this->subs = [];
+        Functions\when('cdcf_review_get_event')->alias(fn(int $id) => $id === 3 ? $this->event : null);
+        Functions\when('get_post')->alias(static fn($id) => (object) ['ID' => $id]);
+        Functions\when('get_post_field')->justReturn('Liturgy <Helper> & Co');
+        Functions\when('cdcf_review_can')->alias(static fn(int $uid) => $uid === 7);
+        Functions\when('get_user_locale')->justReturn('it_IT');
+        Functions\when('cdcf_review_is_referral')->justReturn(false);
+        Functions\when('cdcf_push_enabled')->justReturn(true);
+        Functions\when('cdcf_push_user_subscriptions')->alias(fn(int $uid) => $this->subs);
+        Functions\when('cdcf_push_delete_by_id')->alias(function (int $id): void {
+            $this->deleted[] = $id;
+        });
+        Functions\when('cdcf_push_delete_if_stale')->alias(function (int $id, string $cutoff): void {
+            $this->staleDeleted[] = [$id, $cutoff];
+        });
+        Functions\when('cdcf_push_record_result')->alias(function (int $id, bool $ok): void {
+            $this->results[] = [$id, $ok];
+        });
+        Functions\when('cdcf_push_transmit')->alias(function (array $sub, string $json): int {
+            $this->transmitted[] = [$sub['id'], $json];
+            return $this->statuses[$sub['id']] ?? 201;
+        });
+        Functions\when('cdcf_review_enqueue_email')->alias(function (array $p): bool {
+            $this->payloads[] = $p;
+            return false;
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        Monkey\tearDown();
+        parent::tearDown();
+    }
+
+    private function sub(int $id, int $daysOld = 1): array
+    {
+        return [
+            'id' => $id, 'endpoint' => "https://push.example/$id", 'p256dh' => 'P', 'auth' => 'A',
+            'refreshed_at' => gmdate('Y-m-d H:i:s', time() - $daysOld * 86400), 'failures' => 0,
+        ];
+    }
+
+    public function test_labels_exist_for_every_type_and_language(): void
+    {
+        foreach (['en', 'it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            foreach (['submission_received', 'referral_received', 'submitter_answered', 'decision_recorded', 'admin_override', 'reply_posted'] as $type) {
+                $this->assertNotEmpty(cdcf_push_review_label($type, $lang), "$type/$lang");
+            }
+        }
+        $this->assertSame('New submission', cdcf_push_review_label('submission_received', 'en'));
+        $this->assertSame('Nuova risposta alla tua revisione', cdcf_push_review_label('reply_posted', 'it'));
+        $this->assertNull(cdcf_push_review_label('vote_changed', 'en'));
+    }
+
+    public function test_payload_has_label_raw_title_url_and_tag(): void
+    {
+        $p = cdcf_push_review_payload(7, 3);
+
+        $this->assertSame('Decisione registrata', $p['title']);
+        $this->assertSame('Liturgy <Helper> & Co', $p['body']);
+        $this->assertSame(cdcf_review_workspace_url(42, 'it') . '#decision', $p['url']);
+        $this->assertSame('review-42', $p['tag']);
+        $this->assertSame(['title', 'body', 'url', 'tag'], array_keys($p));
+    }
+
+    public function test_payload_uses_referral_label_for_a_referral(): void
+    {
+        Functions\when('cdcf_review_is_referral')->justReturn(true);
+        $this->event['type'] = 'submission_received';
+
+        $this->assertSame('Nuova segnalazione', cdcf_push_review_payload(7, 3)['title']);
+    }
+
+    public function test_payload_is_null_for_unnotified_type_non_member_or_missing_event(): void
+    {
+        $this->event['type'] = 'vote_changed';
+        $this->assertNull(cdcf_push_review_payload(7, 3));
+        $this->event['type'] = 'decision_recorded';
+        $this->assertNull(cdcf_push_review_payload(9, 3));
+        $this->assertNull(cdcf_push_review_payload(7, 99));
+    }
+
+    public function test_a_gone_device_is_deleted_and_the_next_still_gets_it(): void
+    {
+        $this->subs = [$this->sub(1), $this->sub(2)];
+        $this->statuses = [1 => 410, 2 => 201];
+
+        $this->assertSame('sent', cdcf_push_deliver_review(7, 3));
+        $this->assertSame([1], $this->deleted);
+        $this->assertSame([[2, true]], $this->results);
+        $this->assertCount(2, $this->transmitted);
+    }
+
+    public function test_a_stale_row_is_deleted_without_a_transmit(): void
+    {
+        $this->subs = [$this->sub(1, 61)];
+
+        $this->assertSame('skipped', cdcf_push_deliver_review(7, 3));
+        $this->assertSame([], $this->deleted);
+        $this->assertCount(1, $this->staleDeleted);
+        $this->assertSame(1, $this->staleDeleted[0][0]);
+        $this->assertEqualsWithDelta(time() - 60 * 86400, strtotime($this->staleDeleted[0][1] . ' UTC'), 5);
+        $this->assertSame([], $this->transmitted);
+    }
+
+    public function test_a_queued_delivery_is_skipped_when_push_is_disabled(): void
+    {
+        Functions\when('cdcf_push_enabled')->justReturn(false);
+        $this->subs = [$this->sub(1), $this->sub(2, 61)];
+
+        $this->assertSame('skipped', cdcf_push_deliver_review(7, 3));
+        $this->assertSame([], $this->results);
+        $this->assertSame([], $this->deleted);
+        $this->assertSame([], $this->staleDeleted);
+        $this->assertSame([], $this->transmitted);
+    }
+
+    public function test_a_server_error_records_a_failure(): void
+    {
+        $this->subs = [$this->sub(1)];
+        $this->statuses = [1 => 500];
+
+        $this->assertSame('failed', cdcf_push_deliver_review(7, 3));
+        $this->assertSame([[1, false]], $this->results);
+        $this->assertSame([], $this->deleted);
+    }
+
+    public function test_a_transport_error_records_a_failure(): void
+    {
+        $this->subs = [$this->sub(1)];
+        $this->statuses = [1 => 0];
+
+        $this->assertSame('failed', cdcf_push_deliver_review(7, 3));
+    }
+
+    public function test_the_transmitted_json_is_the_payload(): void
+    {
+        $this->subs = [$this->sub(1)];
+        cdcf_push_deliver_review(7, 3);
+
+        $this->assertSame(cdcf_push_review_payload(7, 3), json_decode($this->transmitted[0][1], true));
+    }
+
+    public function test_a_non_member_gets_nothing(): void
+    {
+        $this->subs = [$this->sub(1)];
+
+        $this->assertSame('skipped', cdcf_push_deliver_review(9, 3));
+        $this->assertSame([], $this->transmitted);
+    }
+
+    public function test_send_does_nothing_when_keys_are_unset(): void
+    {
+        Functions\when('cdcf_push_enabled')->justReturn(false);
+        $this->subs = [$this->sub(1)];
+
+        $this->assertSame('skipped', cdcf_push_send_review(7, 3));
+        $this->assertSame([], $this->transmitted);
+        $this->assertSame([], $this->payloads);
+    }
+
+    public function test_send_skips_a_user_with_no_devices(): void
+    {
+        $this->subs = [];
+
+        $this->assertSame('skipped', cdcf_push_send_review(7, 3));
+        $this->assertSame([], $this->payloads);
+    }
+
+    public function test_send_queues_only_ids_when_the_queue_is_available(): void
+    {
+        $this->subs = [$this->sub(1)];
+        Functions\when('cdcf_review_enqueue_email')->alias(function (array $p): bool {
+            $this->payloads[] = $p;
+            return true;
+        });
+
+        $this->assertSame('queued', cdcf_push_send_review(7, 3));
+        $this->assertSame([['push' => ['user_id' => 7, 'event_id' => 3]]], $this->payloads);
+        $this->assertSame([], $this->transmitted);
+    }
+
+    public function test_send_delivers_inline_without_the_queue(): void
+    {
+        $this->subs = [$this->sub(1)];
+
+        $this->assertSame('sent', cdcf_push_send_review(7, 3));
+        $this->assertCount(1, $this->transmitted);
+    }
+
+    public function test_the_subscription_uses_aes128gcm(): void
+    {
+        $sub = cdcf_push_build_subscription($this->sub(1));
+
+        $this->assertSame('aes128gcm', $sub->getContentEncoding());
+        $this->assertSame('https://push.example/1', $sub->getEndpoint());
+    }
+}

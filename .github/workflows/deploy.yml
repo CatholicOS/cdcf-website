@@ -183,6 +183,10 @@ jobs:
             --exclude='./.phpunit.cache'
             --exclude='./.phpunit.result.cache'
           )
+          # Install the theme's runtime deps (web-push) from the lock; the
+          # push sender is inert without vendor/.
+          composer install --no-dev --no-interaction --no-progress \
+            --working-dir=wordpress/themes/cdcf-headless
           tar "${DEV_EXCLUDES[@]}" -czf /tmp/wp-theme-${BUNDLE_TAG}.tar.gz -C wordpress/themes/cdcf-headless .
           tar "${DEV_EXCLUDES[@]}" -czf /tmp/wp-plugin-redis-translations-${BUNDLE_TAG}.tar.gz -C wordpress/plugins/cdcf-redis-translations .
           # Install cdcf-mcp's runtime deps (the MCP adapter) from the lock and

@@ -95,9 +95,11 @@ function assertId(id: number): void {
 }
 
 interface WpRequestInit {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   json?: unknown
   body?: FormData
+  /** Public route: send no Authorization header and need no session. */
+  anonymous?: boolean
 }
 
 async function wpRequest<T>(
@@ -105,7 +107,9 @@ async function wpRequest<T>(
   path: string,
   init: WpRequestInit = {}
 ): Promise<T> {
-  const headers = bearerHeader(session)
+  const headers: Record<string, string> = init.anonymous
+    ? {}
+    : bearerHeader(session)
   let body: BodyInit | undefined
   if (init.json !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -298,4 +302,42 @@ export function markInboxRead(
     method: 'POST',
     json: payload,
   })
+}
+
+export function fetchPushKey(): Promise<{ key: string }> {
+  return wpRequest<{ key: string }>(null, '/cdcf/v1/push/key', {
+    anonymous: true,
+  })
+}
+
+export interface PushSubscriptionPayload {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+  lang: string
+}
+
+export function savePushSubscription(
+  session: Session | null,
+  body: PushSubscriptionPayload
+): Promise<{ saved: boolean }> {
+  return wpRequest<{ saved: boolean }>(session, '/cdcf/v1/push/subscriptions', {
+    method: 'POST',
+    json: {
+      endpoint: body.endpoint,
+      p256dh: body.keys.p256dh,
+      auth: body.keys.auth,
+      lang: body.lang,
+    },
+  })
+}
+
+export function deletePushSubscription(
+  session: Session | null,
+  endpoint: string
+): Promise<{ deleted: boolean }> {
+  return wpRequest<{ deleted: boolean }>(
+    session,
+    '/cdcf/v1/push/subscriptions',
+    { method: 'DELETE', json: { endpoint } }
+  )
 }

@@ -37,6 +37,16 @@ function cdcf_review_email_members_on_event($event_id, $project_id, $type, $acto
             error_log('[cdcf-review] member email raised an error: ' . (string) $type);
         }
     }
+    // The same recipients also get a push to their devices, after every
+    // email: a push never delays or affects an email, and its failure is
+    // only logged.
+    foreach ($recipients as $uid) {
+        try {
+            cdcf_push_send_review($uid, (int) $event_id);
+        } catch (\Throwable $e) {
+            error_log('[cdcf-push] notification raised an error: ' . (string) $type);
+        }
+    }
 }
 
 /** @return list<int> */

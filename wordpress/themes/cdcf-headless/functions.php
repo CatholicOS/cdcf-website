@@ -786,6 +786,19 @@ require_once __DIR__ . '/includes/review/member-emails.php';
 require_once __DIR__ . '/includes/review/decision.php';
 require_once __DIR__ . '/includes/review/attachments.php';
 require_once __DIR__ . '/includes/handlers/review.php';
+// Composer runtime dependencies (minishlink/web-push), when installed.
+// A broken vendor/ must never take the CMS down: push just stays off.
+if (is_readable(__DIR__ . '/vendor/autoload.php')) {
+    try {
+        require_once __DIR__ . '/vendor/autoload.php';
+    } catch (\Throwable $e) {
+        error_log('[cdcf-push] vendor autoload unavailable');
+    }
+}
+require_once __DIR__ . '/includes/push/subscriptions.php';
+require_once __DIR__ . '/includes/push/strings.php';
+require_once __DIR__ . '/includes/push/send.php';
+require_once __DIR__ . '/includes/handlers/push.php';
 require_once __DIR__ . '/includes/admin/review-access.php';
 // The queued email job needs the redis-queue plugin's base class, which
 // is loaded (plugins load before the theme) only when that plugin is
@@ -798,6 +811,8 @@ if (class_exists('Soderlind\\RedisQueue\\Jobs\\Abstract_Base_Job')) {
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);
 add_action('admin_init', 'cdcf_review_maybe_upgrade');
 add_action('rest_api_init', 'cdcf_review_maybe_upgrade', 5);
+add_action('admin_init', 'cdcf_push_maybe_upgrade');
+add_action('rest_api_init', 'cdcf_push_maybe_upgrade', 5);
 add_action('acf/save_post', 'cdcf_review_flush_on_about_save', 20);
 add_action('added_post_meta', 'cdcf_review_flush_on_post_meta', 10, 3);
 add_action('updated_post_meta', 'cdcf_review_flush_on_post_meta', 10, 3);
@@ -836,6 +851,35 @@ add_action('rest_api_init', function () {
             'args'                => $args[$route],
         ]);
     }
+});
+
+add_action('rest_api_init', function () {
+    register_rest_route('cdcf/v1', '/push/key', [
+        'methods'             => 'GET',
+        'callback'            => 'cdcf_rest_push_key',
+        'permission_callback' => '__return_true',
+    ]);
+    register_rest_route('cdcf/v1', '/push/subscriptions', [
+        [
+            'methods'             => 'POST',
+            'callback'            => 'cdcf_rest_push_subscribe',
+            'permission_callback' => 'cdcf_rest_review_permission_view',
+            'args'                => [
+                'endpoint' => ['type' => 'string', 'required' => true, 'sanitize_callback' => 'esc_url_raw'],
+                'p256dh'   => ['type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field'],
+                'auth'     => ['type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field'],
+                'lang'     => ['type' => 'string', 'sanitize_callback' => 'sanitize_key'],
+            ],
+        ],
+        [
+            'methods'             => 'DELETE',
+            'callback'            => 'cdcf_rest_push_unsubscribe',
+            'permission_callback' => 'cdcf_rest_review_permission_signed_in',
+            'args'                => [
+                'endpoint' => ['type' => 'string', 'required' => true, 'sanitize_callback' => 'esc_url_raw'],
+            ],
+        ],
+    ]);
 });
 
 add_action('rest_api_init', function () {

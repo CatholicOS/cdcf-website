@@ -10,6 +10,13 @@
     "test": "phpunit"
   },
   "config": {
-    "allow-plugins": false
+    "allow-plugins": false,
+    "platform-check": false,
+    "platform": {
+      "php": "8.3"
+    }
+  },
+  "require": {
+    "minishlink/web-push": "^9"
   }
 }

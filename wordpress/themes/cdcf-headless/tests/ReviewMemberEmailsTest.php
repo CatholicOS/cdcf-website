@@ -46,7 +46,18 @@ final class ReviewMemberEmailsTest extends TestCase
         });
         Functions\when('cdcf_review_enqueue_email')->justReturn(false);
         Functions\when('cdcf_review_is_referral')->justReturn(false);
+        $this->pushed = [];
+        Functions\when('cdcf_push_send_review')->alias(function (int $uid, int $eid): string {
+            $this->pushed[] = [$uid, $eid];
+            if ($this->pushThrows) {
+                throw new \RuntimeException('boom');
+            }
+            return 'queued';
+        });
     }
+
+    private array $pushed = [];
+    private bool $pushThrows = false;
 
     private function base(): string
     {
@@ -223,5 +234,52 @@ final class ReviewMemberEmailsTest extends TestCase
     {
         $this->assertSame('it', cdcf_review_user_language(7));
         $this->assertSame('en', cdcf_review_user_language(9));
+    }
+
+    public function test_event_hook_also_pushes_once_per_recipient(): void
+    {
+        cdcf_review_email_members_on_event(3, 40, 'decision_recorded', 8, null, ['decision' => 'cdcf']);
+
+        $this->assertSame([[7, 3], [9, 3]], $this->pushed);
+    }
+
+    public function test_a_throwing_push_still_emails_every_recipient(): void
+    {
+        $this->pushThrows = true;
+        Patchwork\redefine('error_log', static fn(string $msg): bool => true);
+        Functions\when('cdcf_review_send_member_email')->alias(function (int $uid, int $eid): string {
+            $this->mails[] = ['to' => $uid];
+            return 'sent';
+        });
+
+        cdcf_review_email_members_on_event(3, 40, 'decision_recorded', 8, null, ['decision' => 'cdcf']);
+
+        $this->assertSame([7, 9], array_column($this->mails, 'to'));
+        $this->assertCount(2, $this->pushed);
+    }
+
+    public function test_every_email_goes_out_before_any_push(): void
+    {
+        $order = [];
+        Functions\when('cdcf_review_send_member_email')->alias(function (int $uid) use (&$order): string {
+            $order[] = "email $uid";
+            return 'sent';
+        });
+        Functions\when('cdcf_push_send_review')->alias(function (int $uid) use (&$order): string {
+            $order[] = "push $uid";
+            return 'queued';
+        });
+
+        cdcf_review_email_members_on_event(3, 40, 'decision_recorded', 8, null, ['decision' => 'cdcf']);
+
+        $this->assertSame(['email 7', 'email 9', 'push 7', 'push 9'], $order);
+    }
+
+    public function test_a_backfilled_event_neither_emails_nor_pushes(): void
+    {
+        cdcf_review_email_members_on_event(3, 40, 'admin_override', null, null, ['backfill' => true]);
+
+        $this->assertSame([], $this->pushed);
+        $this->assertSame([], $this->mails);
     }
 }

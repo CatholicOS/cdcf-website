@@ -7,6 +7,7 @@ import { ChevronDownIcon, UserIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
 import { Link } from '@/src/i18n/navigation'
 import { NotificationBell } from '@/components/review/NotificationBell'
+import { removeThisDevice } from '@/lib/push-client'
 
 /**
  * Header sign-in / sign-out control.
@@ -23,6 +24,7 @@ export default function AuthButton() {
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
   const [hasReviewAccess, setHasReviewAccess] = useState(false)
+  const signingOut = useRef(false)
   const closeTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const openDropdown = useCallback(() => {
@@ -124,7 +126,11 @@ export default function AuthButton() {
 
   return (
     <div className="flex items-center gap-1">
-      {hasReviewAccess && <NotificationBell />}
+      {hasReviewAccess && (
+        <NotificationBell
+          userKey={session.user.email ?? session.user.name ?? undefined}
+        />
+      )}
       <div className="relative">
         <button
           type="button"
@@ -204,6 +210,26 @@ export default function AuthButton() {
               action="/api/auth/zitadel-signout"
               method="POST"
               className="block"
+              onSubmit={(e) => {
+                // Drop this device's push subscription first (best effort,
+                // at most 2 s), then POST a fresh form appended to <body>:
+                // the menu may unmount during the wait, and submitting a
+                // detached form does nothing.
+                e.preventDefault()
+                if (signingOut.current) return
+                signingOut.current = true
+                void Promise.race([
+                  removeThisDevice(),
+                  new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+                ]).finally(() => {
+                  const form = document.createElement('form')
+                  form.method = 'POST'
+                  form.action = '/api/auth/zitadel-signout'
+                  form.hidden = true
+                  document.body.append(form)
+                  form.submit()
+                })
+              }}
             >
               <button
                 type="submit"

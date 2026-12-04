@@ -38,6 +38,17 @@ class CDCF_Review_Email_Job extends \Soderlind\RedisQueue\Jobs\Abstract_Base_Job
     {
         $member    = $this->get_payload_value('member');
         $submitter = $this->get_payload_value('submitter');
+        $push      = $this->get_payload_value('push');
+        if (is_array($push)) {
+            // A device push: best effort, never retried. Failures are
+            // recorded against the subscription, not the job.
+            try {
+                cdcf_push_deliver_review((int) ($push['user_id'] ?? 0), (int) ($push['event_id'] ?? 0));
+            } catch (\Throwable $e) {
+                error_log('[cdcf-push] queued notification raised an error');
+            }
+            return $this->success();
+        }
         if (is_array($member)) {
             // A member email: built now, so the stored job holds only ids.
             $sent = cdcf_review_deliver_member_email(

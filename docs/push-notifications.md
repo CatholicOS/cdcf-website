@@ -1,0 +1,90 @@
+# Push notifications
+
+Council and Board members can receive a notification on their phone when a
+review event happens. Notifications use Web Push (VAPID) and need no
+third-party account. Design:
+`docs/superpowers/specs/2026-12-03-push-notifications-design.md`.
+
+## What is sent
+
+The recipients are exactly those of the member emails: a new submission or
+referral, the submitter's answer, a recorded decision and an administrator
+override reach every member except the one who acted, and a reply reaches
+the author of the review it answers. Events recorded by the DB migration
+(`backfill`) send nothing.
+
+The payload is `{ title, body, url, tag }`: an event label in the member's
+language, the project title, the workspace link and `review-<project id>`.
+Nothing from a review or the discussion is ever sent.
+
+Sending goes through the Redis queue (`CDCF_Review_Email_Job`, `push`
+payload) and runs inline when the queue is unavailable, never through
+WP-Cron. A push failure never affects the email and a push job is never
+retried.
+
+## Configuration
+
+Generate a VAPID key pair once, in the theme directory (after
+`composer install`):
+
+```bash
+cd wordpress/themes/cdcf-headless
+php -r 'require "vendor/autoload.php"; print_r(Minishlink\WebPush\VAPID::createVapidKeys());'
+```
+
+Define the keys in `wp-config.php`:
+
+```php
+define('CDCF_PUSH_VAPID_PUBLIC_KEY', '<publicKey>');
+define('CDCF_PUSH_VAPID_PRIVATE_KEY', '<privateKey>');
+// Optional; defaults to mailto:info@catholicdigitalcommons.org
+define('CDCF_PUSH_VAPID_SUBJECT', 'mailto:info@catholicdigitalcommons.org');
+```
+
+If either key is unset the feature is off and nothing is sent. Keep the
+private key out of the repository. The PHP extensions `openssl`, `curl` and
+`mbstring` must be available. Either `gmp` or `bcmath` is recommended: the
+library works without both, but encryption is slower.
+
+Rotating the VAPID keys invalidates every existing subscription (a browser
+subscription is bound to the key it was created with). Members must turn the
+switch off and on again.
+
+Staging shares the WordPress backend, so a device subscribed on staging
+receives the same notifications, and tapping one opens the page on the site
+the device was installed from.
+
+## Subscription lifetime
+
+- A row not refreshed for 60 days is skipped and deleted by the next send
+  that reaches it.
+- Five consecutive failures delete a row.
+- A `404` or `410` from the push service deletes it at once.
+- Only endpoints on the browsers' push services are accepted (Google FCM,
+  Mozilla, Apple, Windows; `CDCF_PUSH_SERVICE_HOSTS` in
+  `includes/push/subscriptions.php`), https with no port, so a member
+  cannot make WordPress send requests to another host. Sends do not follow
+  redirects. A new browser whose push service is not listed is refused with
+  `invalid_endpoint` until its host is added.
+
+## Testing
+
+On Android:
+
+1. Sign in on Chrome and turn notifications on from the switch in the header bell's dropdown.
+2. Have another member record an event, for example a reply to your review.
+3. The notification appears with the event label and project title;
+   tapping it opens the workspace at the event.
+
+On an iPhone (iOS 16.4 or later), Web Push works only for a site added to
+the Home Screen:
+
+1. Open the site in Safari, tap Share, then Add to Home Screen.
+2. Open the app from the Home Screen icon and sign in.
+3. Turn notifications on from the header bell's dropdown and accept the prompt.
+4. Trigger an event as above, with the app closed.
+
+## Privacy
+
+For the privacy policy: a device's push address is stored to send review
+notifications and deleted on sign-out or when the device turns them off.

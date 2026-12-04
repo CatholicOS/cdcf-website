@@ -511,6 +511,9 @@
       "someone": "Someone",
       "unreadMarker": "Unread",
       "pagination": "Pages",
+      "pushLabel": "Phone notifications",
+      "pushUnsupported": "Not available in this browser. On an iPhone, add the site to the Home Screen first.",
+      "pushDenied": "Blocked in this browser. Allow notifications for this site in the browser's site settings.",
       "event": {
         "submission_received": "New submission: {title}",
         "referral_received": "New community referral: {title}",
