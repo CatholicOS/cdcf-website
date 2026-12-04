@@ -163,6 +163,61 @@ describe('enablePush', () => {
   })
 })
 
+describe('enablePush cleanup', () => {
+  it('is cancelled by removeThisDevice before it saves', async () => {
+    permission = 'granted'
+    let release: (s: ReturnType<typeof sub>) => void = () => {}
+    registration.pushManager.subscribe.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve
+        })
+    )
+    const pending = enablePush('en')
+    await new Promise((r) => setTimeout(r, 0))
+    await removeThisDevice()
+    const created = sub()
+    subscription = created
+    release(created)
+    expect(await pending).toBe('off')
+    expect(posts()).toHaveLength(0)
+    expect(created.unsubscribe).toHaveBeenCalled()
+    expect(localStorage.getItem('cdcf_push_saved_at')).toBeNull()
+  })
+
+  it('unsubscribes a new subscription when the save rejects', async () => {
+    permission = 'granted'
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      throw new Error('offline')
+    })
+    expect(await enablePush('en')).toBe('off')
+    expect(subscription).toBeNull()
+  })
+
+  it('unsubscribes a new subscription when the save is refused', async () => {
+    permission = 'granted'
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/push/key' ? json({ key: 'BAAA' }) : json({}, 503)
+    )
+    expect(await enablePush('en')).toBe('off')
+    expect(subscription).toBeNull()
+  })
+
+  it('keeps a pre-existing subscription when the save fails', async () => {
+    permission = 'granted'
+    const existing = sub()
+    subscription = existing
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      throw new Error('offline')
+    })
+    expect(await enablePush('en')).toBe('off')
+    expect(existing.unsubscribe).not.toHaveBeenCalled()
+    expect(subscription).toBe(existing)
+  })
+})
+
 describe('enablePush ordering', () => {
   it('asks for permission before any network call', async () => {
     const order: string[] = []
@@ -228,6 +283,21 @@ describe('refreshPushSubscription', () => {
     )
     await refreshPushSubscription('en', 'a@example.org')
     expect(posts()).toHaveLength(0)
+  })
+
+  it('still re-saves when local storage throws', async () => {
+    permission = 'granted'
+    subscription = sub()
+    const broken = () => {
+      throw new DOMException('denied', 'SecurityError')
+    }
+    vi.stubGlobal('localStorage', {
+      getItem: broken,
+      setItem: broken,
+      removeItem: broken,
+    })
+    await refreshPushSubscription('en')
+    expect(posts()).toHaveLength(1)
   })
 
   it('does nothing when off', async () => {

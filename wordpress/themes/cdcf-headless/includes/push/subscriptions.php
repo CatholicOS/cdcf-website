@@ -194,6 +194,18 @@ function cdcf_push_delete_by_id(int $id): void {
 }
 
 /**
+ * Delete a row only while it is still stale, in one statement, so a device
+ * that re-registered after the caller read it is not removed.
+ *
+ * @param string $cutoff UTC 'Y-m-d H:i:s'; rows refreshed before it are stale.
+ */
+function cdcf_push_delete_if_stale(int $id, string $cutoff): void {
+    global $wpdb;
+    $table = cdcf_push_table();
+    $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE id = %d AND refreshed_at < %s", $id, $cutoff));
+}
+
+/**
  * Record a send outcome: success clears the failure count; a failure
  * counts, and CDCF_PUSH_MAX_FAILURES consecutive ones delete the row.
  */

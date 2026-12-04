@@ -4,6 +4,9 @@ const SAVED_AT = 'cdcf_push_saved_at'
 const SAVED_FOR = 'cdcf_push_saved_for'
 const RESAVE_MS = 24 * 60 * 60 * 1000
 
+/** Bumped by sign-out so a pending enablePush() cannot keep a subscription. */
+let generation = 0
+
 export function urlBase64ToUint8Array(base64: string): Uint8Array {
   const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
   const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
@@ -113,6 +116,8 @@ export async function enablePush(
   userKey?: string
 ): Promise<PushState> {
   if (!supported()) return 'unsupported'
+  const started = generation
+  let created: PushSubscription | null = null
   try {
     // First, before any network await: iOS needs the user gesture.
     const permission = await Notification.requestPermission()
@@ -124,25 +129,35 @@ export async function enablePush(
       scope: '/',
     })
     if (!(await whenActive(reg))) return await pushState()
-    const sub =
-      (await reg.pushManager.getSubscription()) ??
-      (await reg.pushManager.subscribe({
+    let sub = await reg.pushManager.getSubscription()
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(key) as BufferSource,
-      }))
+      })
+      created = sub
+    }
+    // Signed out meanwhile: do not keep or save what was just created.
+    if (generation !== started) {
+      await created?.unsubscribe().catch(() => false)
+      return 'off'
+    }
     if (!(await save(sub, lang))) {
-      await sub.unsubscribe().catch(() => false)
+      await created?.unsubscribe().catch(() => false)
       return 'off'
     }
     remember(true, await fingerprint(userKey))
     return 'on'
   } catch {
+    // The save never completed: do not leave a device the server lacks.
+    await created?.unsubscribe().catch(() => false)
     return 'off'
   }
 }
 
 /** Deletes this device's row and subscription; never throws. */
 export async function removeThisDevice(): Promise<void> {
+  generation += 1
   try {
     if (!supported()) return
     const sub = await currentSubscription()
@@ -185,8 +200,14 @@ export async function refreshPushSubscription(
     const sub = await currentSubscription()
     if (!sub) return
     const who = await fingerprint(userKey)
-    const saved = Number(localStorage.getItem(SAVED_AT) ?? 0)
-    const savedFor = localStorage.getItem(SAVED_FOR) ?? ''
+    let saved = 0
+    let savedFor = ''
+    try {
+      saved = Number(localStorage.getItem(SAVED_AT) ?? 0)
+      savedFor = localStorage.getItem(SAVED_FOR) ?? ''
+    } catch {
+      /* storage unavailable: treat as never saved, so re-save */
+    }
     const sameMember = who === '' || savedFor === who
     if (sameMember && Date.now() - saved < RESAVE_MS) return
     // Feature switched off server-side: nothing to keep alive.

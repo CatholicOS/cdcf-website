@@ -19,12 +19,13 @@ final class PushSendTest extends TestCase
     private array $transmitted = [];
     private array $statuses = [];
     private array $payloads = [];
+    private array $staleDeleted = [];
 
     protected function setUp(): void
     {
         parent::setUp();
         Monkey\setUp();
-        $this->deleted = $this->results = $this->transmitted = $this->statuses = $this->payloads = [];
+        $this->deleted = $this->results = $this->transmitted = $this->statuses = $this->payloads = $this->staleDeleted = [];
         $this->event = ['id' => 3, 'project_id' => 42, 'type' => 'decision_recorded', 'actor_user_id' => 8, 'entry_id' => null, 'data' => [], 'created_at' => 'x'];
         $this->subs = [];
         Functions\when('cdcf_review_get_event')->alias(fn(int $id) => $id === 3 ? $this->event : null);
@@ -37,6 +38,9 @@ final class PushSendTest extends TestCase
         Functions\when('cdcf_push_user_subscriptions')->alias(fn(int $uid) => $this->subs);
         Functions\when('cdcf_push_delete_by_id')->alias(function (int $id): void {
             $this->deleted[] = $id;
+        });
+        Functions\when('cdcf_push_delete_if_stale')->alias(function (int $id, string $cutoff): void {
+            $this->staleDeleted[] = [$id, $cutoff];
         });
         Functions\when('cdcf_push_record_result')->alias(function (int $id, bool $ok): void {
             $this->results[] = [$id, $ok];
@@ -121,7 +125,22 @@ final class PushSendTest extends TestCase
         $this->subs = [$this->sub(1, 61)];
 
         $this->assertSame('skipped', cdcf_push_deliver_review(7, 3));
-        $this->assertSame([1], $this->deleted);
+        $this->assertSame([], $this->deleted);
+        $this->assertCount(1, $this->staleDeleted);
+        $this->assertSame(1, $this->staleDeleted[0][0]);
+        $this->assertEqualsWithDelta(time() - 60 * 86400, strtotime($this->staleDeleted[0][1] . ' UTC'), 5);
+        $this->assertSame([], $this->transmitted);
+    }
+
+    public function test_a_queued_delivery_is_skipped_when_push_is_disabled(): void
+    {
+        Functions\when('cdcf_push_enabled')->justReturn(false);
+        $this->subs = [$this->sub(1), $this->sub(2, 61)];
+
+        $this->assertSame('skipped', cdcf_push_deliver_review(7, 3));
+        $this->assertSame([], $this->results);
+        $this->assertSame([], $this->deleted);
+        $this->assertSame([], $this->staleDeleted);
         $this->assertSame([], $this->transmitted);
     }
 

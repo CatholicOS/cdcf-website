@@ -101,6 +101,10 @@ function cdcf_push_transmit(array $subscription, string $json): int {
  * @return 'sent'|'skipped'|'failed' 'sent' when any device got it.
  */
 function cdcf_push_deliver_review(int $user_id, int $event_id): string {
+    // Keys removed after the job was queued: not a device failure.
+    if (!cdcf_push_enabled()) {
+        return 'skipped';
+    }
     $payload = cdcf_push_review_payload($user_id, $event_id);
     if ($payload === null) {
         return 'skipped';
@@ -112,7 +116,7 @@ function cdcf_push_deliver_review(int $user_id, int $event_id): string {
     foreach (cdcf_push_user_subscriptions($user_id) as $sub) {
         $refreshed = strtotime($sub['refreshed_at'] . ' UTC');
         if ($refreshed === false || $refreshed < $cutoff) {
-            cdcf_push_delete_by_id($sub['id']);
+            cdcf_push_delete_if_stale($sub['id'], gmdate('Y-m-d H:i:s', $cutoff));
             continue;
         }
         $status = cdcf_push_transmit($sub, $json);

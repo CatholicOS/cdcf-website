@@ -91,6 +91,15 @@ final class PushSubscriptionsTest extends TestCase
         $this->assertStringContainsString('DELETE FROM wp_cdcf_push_subscriptions WHERE id = 4', $this->wpdb->queries[0]);
     }
 
+    public function test_delete_if_stale_carries_the_cutoff_in_the_same_statement(): void
+    {
+        cdcf_push_delete_if_stale(4, '2026-10-01 00:00:00');
+        $this->assertStringContainsString(
+            "DELETE FROM wp_cdcf_push_subscriptions WHERE id = 4 AND refreshed_at < '2026-10-01 00:00:00'",
+            $this->wpdb->queries[0]
+        );
+    }
+
     public function test_success_resets_failures(): void
     {
         cdcf_push_record_result(4, true);
