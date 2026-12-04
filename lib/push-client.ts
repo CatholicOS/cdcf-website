@@ -111,18 +111,40 @@ function whenActive(reg: ServiceWorkerRegistration): Promise<boolean> {
   })
 }
 
+/**
+ * Runs `fn` while holding the origin-wide push lock, so enables in several
+ * tabs, which share one subscription, never interleave. Without the Web
+ * Locks API it runs directly.
+ */
+function withPushLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = (navigator as Navigator & { locks?: LockManager }).locks
+  return locks?.request ? locks.request('cdcf-push', fn) : fn()
+}
+
 export async function enablePush(
   lang: string,
   userKey?: string
 ): Promise<PushState> {
   if (!supported()) return 'unsupported'
   const started = generation
-  let created: PushSubscription | null = null
   try {
-    // First, before any network await: iOS needs the user gesture.
+    // First, before any other await: iOS needs the user gesture.
     const permission = await Notification.requestPermission()
     if (permission === 'denied') return 'denied'
     if (permission !== 'granted') return 'off'
+  } catch {
+    return 'off'
+  }
+  return withPushLock(() => subscribeAndSave(lang, userKey, started))
+}
+
+async function subscribeAndSave(
+  lang: string,
+  userKey: string | undefined,
+  started: number
+): Promise<PushState> {
+  let created: PushSubscription | null = null
+  try {
     const key = await serverKey()
     if (key === '') return 'disabled'
     const reg = await navigator.serviceWorker.register('/sw.js', {

@@ -218,6 +218,42 @@ describe('enablePush cleanup', () => {
   })
 })
 
+describe('enablePush across tabs', () => {
+  it("a failed enable does not undo another tab's saved subscription", async () => {
+    permission = 'granted'
+    // The browser's lock manager, shared by every tab of the origin.
+    let queue: Promise<unknown> = Promise.resolve()
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: (_name: string, fn: () => Promise<unknown>) => {
+          const run = queue.then(fn, fn)
+          queue = run.catch(() => undefined)
+          return run
+        },
+      },
+    })
+    let post = 0
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method !== 'POST') return json({})
+      post += 1
+      if (post === 1) {
+        // Tab A's save is slow and then fails.
+        await new Promise((r) => setTimeout(r, 20))
+        throw new Error('offline')
+      }
+      return json({ saved: true }, 201)
+    })
+    const tabA = enablePush('en')
+    const tabB = enablePush('en')
+    expect(await tabA).toBe('off')
+    expect(await tabB).toBe('on')
+    expect(subscription).not.toBeNull()
+    Reflect.deleteProperty(navigator, 'locks')
+  })
+})
+
 describe('enablePush ordering', () => {
   it('asks for permission before any network call', async () => {
     const order: string[] = []
