@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import { decodeUrl } from '@/lib/decode-url'
 import { Link } from '@/src/i18n/navigation'
 import type { WPPost } from '@/lib/wordpress/types'
 import type { FeedEntry, SubstackPost } from '@/lib/substack'
@@ -137,9 +138,7 @@ export default function BlogFeed({
                 {post.featuredImage?.node && (
                   <div className="aspect-video overflow-hidden">
                     <Image
-                      src={decodeURIComponent(
-                        post.featuredImage.node.sourceUrl
-                      )}
+                      src={decodeUrl(post.featuredImage.node.sourceUrl)}
                       alt={post.featuredImage.node.altText || post.title}
                       width={800}
                       height={450}

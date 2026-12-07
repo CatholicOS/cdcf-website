@@ -15,6 +15,7 @@ import ShareButtons from '@/components/blog/ShareButtons'
 import DisqusComments from '@/components/blog/DisqusComments'
 import AuthorBio from '@/components/blog/AuthorBio'
 import JsonLd from '@/components/JsonLd'
+import { decodeUrl } from '@/lib/decode-url'
 
 /** Locale-aware absolute URL (default locale has no prefix). */
 function absoluteUrl(lang: string, path: string): string {
@@ -55,7 +56,7 @@ export async function generateMetadata({
       ...(image && {
         images: [
           {
-            url: decodeURIComponent(image.sourceUrl),
+            url: decodeUrl(image.sourceUrl),
             width: image.mediaDetails?.width,
             height: image.mediaDetails?.height,
             alt: image.altText || post.title,
@@ -67,7 +68,7 @@ export async function generateMetadata({
       card: image ? 'summary_large_image' : 'summary',
       title: post.title,
       description,
-      ...(image && { images: [decodeURIComponent(image.sourceUrl)] }),
+      ...(image && { images: [decodeUrl(image.sourceUrl)] }),
     },
     // A draft has no public URL, so no canonical.
     ...(!previewId && {
@@ -123,7 +124,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     headline: post.title.slice(0, 110),
     datePublished: post.date,
     dateModified: post.modified || post.date,
-    ...(image && { image: [decodeURIComponent(image.sourceUrl)] }),
+    ...(image && { image: [decodeUrl(image.sourceUrl)] }),
     ...(post.excerpt && { description: stripHtml(post.excerpt).slice(0, 250) }),
     ...(authorName && {
       author: {
@@ -148,7 +149,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       {image && (
         <div className="relative h-64 w-full sm:h-80 lg:h-96">
           <Image
-            src={decodeURIComponent(image.sourceUrl)}
+            src={decodeUrl(image.sourceUrl)}
             alt={image.altText || post.title}
             fill
             className="object-cover"
