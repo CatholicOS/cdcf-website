@@ -1,4 +1,12 @@
-import { defaultLocale } from '@/src/i18n/routing'
+import { defaultLocale, locales } from '@/src/i18n/routing'
+
+/** Whether a slash-trimmed path starts with a non-default locale segment. */
+function hasLocalePrefix(path: string): boolean {
+  const first = path.split('/')[0]
+  return (
+    first !== defaultLocale && (locales as readonly string[]).includes(first)
+  )
+}
 
 /** Strip leading and trailing slashes. */
 function trimSlashes(value: string): string {
@@ -28,8 +36,17 @@ export function canonicalRedirectPath(
   const prefix = lang === defaultLocale ? '' : `${lang}/`
   const requested = trimSlashes(`${prefix}${slugSegments?.join('/') ?? ''}`)
   const canonical = trimSlashes(pageUri)
+  if (canonical === requested) return null
 
-  return canonical === requested ? null : `/${canonical}`
+  // A page with no translation in `lang` falls back to the English page,
+  // whose uri has no locale prefix. Redirecting there loops: next-intl
+  // sends an unprefixed path back to /<lang>/… for a visitor whose
+  // NEXT_LOCALE cookie or Accept-Language names another language. Such a
+  // page is rendered in place instead; its canonical link (generateMetadata)
+  // still points at the English URL.
+  if (lang !== defaultLocale && !hasLocalePrefix(canonical)) return null
+
+  return `/${canonical}`
 }
 
 /** Build an absolute canonical URL from a site origin and a page `uri`. */
