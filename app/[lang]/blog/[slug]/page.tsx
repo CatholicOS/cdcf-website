@@ -55,7 +55,7 @@ export async function generateMetadata({
       ...(image && {
         images: [
           {
-            url: image.sourceUrl,
+            url: decodeURIComponent(image.sourceUrl),
             width: image.mediaDetails?.width,
             height: image.mediaDetails?.height,
             alt: image.altText || post.title,
@@ -67,7 +67,7 @@ export async function generateMetadata({
       card: image ? 'summary_large_image' : 'summary',
       title: post.title,
       description,
-      ...(image && { images: [image.sourceUrl] }),
+      ...(image && { images: [decodeURIComponent(image.sourceUrl)] }),
     },
     // A draft has no public URL, so no canonical.
     ...(!previewId && {
@@ -123,7 +123,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     headline: post.title.slice(0, 110),
     datePublished: post.date,
     dateModified: post.modified || post.date,
-    ...(image && { image: [image.sourceUrl] }),
+    ...(image && { image: [decodeURIComponent(image.sourceUrl)] }),
     ...(post.excerpt && { description: stripHtml(post.excerpt).slice(0, 250) }),
     ...(authorName && {
       author: {
@@ -148,7 +148,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       {image && (
         <div className="relative h-64 w-full sm:h-80 lg:h-96">
           <Image
-            src={image.sourceUrl}
+            src={decodeURIComponent(image.sourceUrl)}
             alt={image.altText || post.title}
             fill
             className="object-cover"
