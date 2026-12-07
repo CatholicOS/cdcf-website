@@ -29,6 +29,11 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: 'substackcdn.com',
       },
+      // Direct Substack S3 URLs (RSS feed enclosures)
+      {
+        protocol: 'https',
+        hostname: 'substack-post-media.s3.amazonaws.com',
+      },
     ],
   },
   async rewrites() {
