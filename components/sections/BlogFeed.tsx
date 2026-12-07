@@ -137,7 +137,7 @@ export default function BlogFeed({
                 {post.featuredImage?.node && (
                   <div className="aspect-video overflow-hidden">
                     <Image
-                      src={post.featuredImage.node.sourceUrl}
+                      src={decodeURIComponent(post.featuredImage.node.sourceUrl)}
                       alt={post.featuredImage.node.altText || post.title}
                       width={800}
                       height={450}
