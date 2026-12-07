@@ -38,11 +38,14 @@ function tagText(xml: string, tag: string): string {
   return decodeEntities(raw).trim()
 }
 
-/** The cover image, kept only when it is served by Substack's CDN. */
+/** The cover image from the RSS enclosure (Substack CDN or direct S3). */
 function coverImage(itemXml: string): string | null {
   const match = /<enclosure\b[^>]*\burl="([^"]+)"/.exec(itemXml)
   const url = match ? decodeEntities(match[1]) : ''
-  return url.startsWith('https://substackcdn.com/') ? url : null
+  // Accept both Substack CDN URLs and direct S3 URLs
+  if (url.startsWith('https://substackcdn.com/')) return url
+  if (url.startsWith('https://substack-post-media.s3.amazonaws.com/')) return url
+  return null
 }
 
 /**
