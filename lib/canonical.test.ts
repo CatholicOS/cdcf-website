@@ -39,12 +39,29 @@ describe('canonicalRedirectPath', () => {
     ).toBe('/it/governance-2/ricerca')
   })
 
-  it('redirects an English-fallback request to the English canonical', () => {
-    // /it/some-page with no IT translation falls back to EN content,
-    // whose uri carries no locale prefix.
-    expect(canonicalRedirectPath('it', ['some-page'], '/some-page/')).toBe(
-      '/some-page'
+  it('does not redirect an English-fallback request', () => {
+    // /it/about/bylaws has no IT translation and falls back to EN content,
+    // whose uri carries no locale prefix. Redirecting to /about/bylaws
+    // loops: next-intl sends an unprefixed path back to /it/… for a visitor
+    // whose NEXT_LOCALE cookie or Accept-Language is Italian. The page is
+    // rendered in place; its canonical link points at the English URL.
+    expect(
+      canonicalRedirectPath('it', ['about', 'bylaws'], '/about/bylaws/')
+    ).toBeNull()
+    expect(canonicalRedirectPath('de', ['some-page'], '/some-page/')).toBeNull()
+  })
+
+  it('still redirects an English request to the English canonical', () => {
+    expect(canonicalRedirectPath('en', ['bylaws'], '/about/bylaws/')).toBe(
+      '/about/bylaws'
     )
+  })
+
+  it('still redirects to a localized uri of another non-default language', () => {
+    // Prefixed targets cannot loop; only unprefixed (English) ones can.
+    expect(
+      canonicalRedirectPath('it', ['manifest'], '/de/about-6/manifest/')
+    ).toBe('/de/about-6/manifest')
   })
 
   it('returns null when the page uri is missing', () => {
