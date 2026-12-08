@@ -44,7 +44,8 @@ function coverImage(itemXml: string): string | null {
   const url = match ? decodeEntities(match[1]) : ''
   // Accept both Substack CDN URLs and direct S3 URLs
   if (url.startsWith('https://substackcdn.com/')) return url
-  if (url.startsWith('https://substack-post-media.s3.amazonaws.com/')) return url
+  if (url.startsWith('https://substack-post-media.s3.amazonaws.com/'))
+    return url
   return null
 }
 
