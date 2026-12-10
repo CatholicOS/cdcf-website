@@ -5,13 +5,19 @@ import type { HeroFields } from '@/lib/wordpress/types'
 
 interface HeroBannerProps {
   hero: HeroFields
+  /**
+   * A short band for pages whose own content must start on the first
+   * screen (the Donate page's form): less padding, a smaller heading and
+   * no logo.
+   */
+  compact?: boolean
 }
 
 /**
  * The hero at the top of a page: tagline, subtitle, optional logo and up to
  * two buttons, on a gradient, a solid colour or a darkened image.
  */
-export default function HeroBanner({ hero }: HeroBannerProps) {
+export default function HeroBanner({ hero, compact = false }: HeroBannerProps) {
   const bgStyle = hero.heroBgStyle?.[0] || 'gradient'
   const alignment = hero.heroAlignment?.[0] || 'center'
 
@@ -38,7 +44,8 @@ export default function HeroBanner({ hero }: HeroBannerProps) {
       className={clsx(
         // Tall enough to read as a heading, short enough that the page's
         // own content starts on the first screen.
-        'relative overflow-hidden py-12 sm:py-16 lg:py-20',
+        'relative overflow-hidden',
+        compact ? 'py-8 sm:py-10' : 'py-12 sm:py-16 lg:py-20',
         bgClasses
       )}
       style={
@@ -60,8 +67,15 @@ export default function HeroBanner({ hero }: HeroBannerProps) {
         </div>
       )}
 
-      <div className={clsx('cdcf-section relative flex flex-col', alignClass)}>
-        {hero.heroShowLogo && (
+      <div
+        className={clsx(
+          'relative flex flex-col',
+          // cdcf-section's own vertical padding would double the band's.
+          compact ? 'mx-auto max-w-7xl px-4 sm:px-6 lg:px-8' : 'cdcf-section',
+          alignClass
+        )}
+      >
+        {hero.heroShowLogo && !compact && (
           <Image
             src="/logo.svg"
             alt=""
@@ -75,7 +89,10 @@ export default function HeroBanner({ hero }: HeroBannerProps) {
         {hero.heroTagline && (
           <h1
             className={clsx(
-              'font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl',
+              'font-display font-bold tracking-tight',
+              compact
+                ? 'text-3xl sm:text-4xl'
+                : 'text-4xl sm:text-5xl lg:text-6xl',
               textColor
             )}
           >
@@ -86,7 +103,8 @@ export default function HeroBanner({ hero }: HeroBannerProps) {
         {hero.heroSubtitle && (
           <div
             className={clsx(
-              'mt-6 max-w-2xl text-lg leading-relaxed sm:text-xl',
+              'max-w-2xl leading-relaxed',
+              compact ? 'mt-3 text-base sm:text-lg' : 'mt-6 text-lg sm:text-xl',
               textColor === 'text-white' ? 'text-gray-200' : 'text-gray-600'
             )}
             // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.

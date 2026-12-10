@@ -30,9 +30,9 @@ export function parsePresets(raw: string | null): number[] {
 }
 
 /**
- * The Donate page body: the editor's appeal, the form and the tax
- * disclaimer, or the thank-you copy once Stripe sends the donor back with
- * ?status=success.
+ * The Donate page body: the form with its tax disclaimer beside the
+ * editor's appeal (form first on a phone), or the thank-you copy once
+ * Stripe sends the donor back with ?status=success.
  */
 export default async function DonationSection({
   page,
@@ -42,30 +42,37 @@ export default async function DonationSection({
   const t = await getTranslations('donate')
   const fields = page.donateFields
 
+  // The form comes first in the markup, so on a phone it is the first
+  // thing under the hero; on a wide screen it moves to the right column,
+  // beside the appeal.
   const form = (
-    <>
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:gap-16">
+      <div className="lg:col-start-2 lg:row-start-1">
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+          <DonationForm
+            locale={locale}
+            projects={projects}
+            presetAmounts={parsePresets(fields?.donatePresetAmounts ?? null)}
+          />
+        </div>
+
+        {fields?.donateTaxDisclaimer && (
+          <div
+            className="prose prose-sm mt-6 text-gray-600"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
+            dangerouslySetInnerHTML={{ __html: fields.donateTaxDisclaimer }}
+          />
+        )}
+      </div>
+
       {fields?.donateAppealBody && (
         <div
-          className="prose mx-auto mb-8"
+          className="prose lg:col-start-1 lg:row-start-1"
           // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
           dangerouslySetInnerHTML={{ __html: fields.donateAppealBody }}
         />
       )}
-
-      <DonationForm
-        locale={locale}
-        projects={projects}
-        presetAmounts={parsePresets(fields?.donatePresetAmounts ?? null)}
-      />
-
-      {fields?.donateTaxDisclaimer && (
-        <div
-          className="prose mx-auto mt-8 text-sm"
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
-          dangerouslySetInnerHTML={{ __html: fields.donateTaxDisclaimer }}
-        />
-      )}
-    </>
+    </div>
   )
 
   return (
