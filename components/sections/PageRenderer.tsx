@@ -75,7 +75,9 @@ export default async function PageRenderer({
         (page.hero.heroTagline ||
           page.hero.heroSubtitle ||
           page.hero.heroPrimaryBtnLabel ||
-          page.hero.heroSecondaryBtnLabel) && <HeroBanner hero={page.hero} />}
+          page.hero.heroSecondaryBtnLabel) && (
+          <HeroBanner hero={page.hero} compact={template === 'Donate'} />
+        )}
 
       {/* Template-specific sections */}
       {template === 'Home' &&
