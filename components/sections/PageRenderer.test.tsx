@@ -406,6 +406,48 @@ describe('PageRenderer Blog with Substack', () => {
     )
   })
 
+  it("shows the post's Substack section as a tag, untranslated", async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: blog,
+        posts: [],
+        substackPosts: [{ ...substack, section: 'Essays & Analysis' }],
+        locale: 'it',
+      })
+    )
+    unmount = view.unmount
+    const article = byText(
+      view.container,
+      'h3',
+      'A Community, Not a Product ↗'
+    ).closest('article')
+    const tag = Array.from(article?.querySelectorAll('span') ?? []).find(
+      (span) => span.textContent === 'Essays & Analysis'
+    )
+    expect(tag?.className).toContain('rounded-full')
+    expect(tag?.className).toContain('bg-cdcf-navy/5')
+    // A tag at the foot of the card, not in the date line with the chip.
+    expect(tag?.parentElement?.className).toContain('mt-4')
+    expect(article?.textContent).toContain('substackBadge')
+  })
+
+  it('shows no section tag when the post has none', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: blog,
+        posts: [],
+        substackPosts: [{ ...substack, section: null }],
+      })
+    )
+    unmount = view.unmount
+    const article = byText(
+      view.container,
+      'h3',
+      'A Community, Not a Product ↗'
+    ).closest('article')
+    expect(article?.querySelector('.bg-cdcf-navy\\/5')).toBeNull()
+  })
+
   it('marks a Substack post as English on the other languages', async () => {
     const view = renderDom(
       await PageRenderer({
