@@ -94,6 +94,15 @@ function SubstackCard({
             {post.excerpt}
           </p>
         )}
+
+        {/* The Substack section, as a tag like the articles' own. */}
+        {post.section && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <span className="rounded-full bg-cdcf-navy/5 px-2.5 py-0.5 text-xs font-medium text-cdcf-navy">
+              {post.section}
+            </span>
+          </div>
+        )}
       </div>
     </article>
   )
