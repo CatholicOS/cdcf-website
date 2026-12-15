@@ -234,9 +234,9 @@ describe("groupByMonth", () => {
     const groups = groupByMonth(
       mergeFeed(
         [
-          { slug: "feb", date: "2026-02-15T15:56:54" },
+          { slug: "feb", dateGmt: "2026-02-15T15:56:54" },
           { slug: "none", date: null },
-          { slug: "jan", date: "2027-01-01T00:30:00" },
+          { slug: "jan", dateGmt: "2027-01-01T00:30:00" },
         ] as WPPost[],
         [{ url: "s", date: "2026-12-31T23:30:00.000Z" }] as SubstackPost[],
       ),
