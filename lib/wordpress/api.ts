@@ -135,44 +135,6 @@ export async function getPostBySlug(
   }
 }
 
-/**
- * Fetch a page by database id with draft auth, for preview rendering.
- * Returns the exact post being edited (no translation fallback) including
- * unpublished drafts. See lib/wordpress/preview.ts.
- */
-export async function getPagePreview(id: number): Promise<WPPage | null> {
-  try {
-    const data = await wpQuery<{ page: WPPage | null }>(
-      GET_PAGE_BY_ID,
-      { id: String(id) },
-      { draft: true }
-    )
-    return data.page ?? null
-  } catch (error) {
-    console.error('Failed to fetch page preview:', error)
-    return null
-  }
-}
-
-/**
- * Fetch a post by database id with draft auth, for preview rendering.
- * Returns the exact post being edited (no translation fallback) including
- * unpublished drafts. See lib/wordpress/preview.ts.
- */
-export async function getPostPreview(id: number): Promise<WPPost | null> {
-  try {
-    const data = await wpQuery<{ post: WPPost | null }>(
-      GET_POST_BY_ID,
-      { id: String(id) },
-      { draft: true }
-    )
-    return data.post ?? null
-  } catch (error) {
-    console.error('Failed to fetch post preview:', error)
-    return null
-  }
-}
-
 function toTranslationOrigin(
   post: WPTranslationOrigin | null | undefined
 ): TranslationOrigin | null {
@@ -219,6 +181,44 @@ export async function getTranslationOriginPreview(
     return toTranslationOrigin(data.post)
   } catch (error) {
     console.error('Failed to fetch translation origin preview:', error)
+    return null
+  }
+}
+
+/**
+ * Fetch a page by database id with draft auth, for preview rendering.
+ * Returns the exact post being edited (no translation fallback) including
+ * unpublished drafts. See lib/wordpress/preview.ts.
+ */
+export async function getPagePreview(id: number): Promise<WPPage | null> {
+  try {
+    const data = await wpQuery<{ page: WPPage | null }>(
+      GET_PAGE_BY_ID,
+      { id: String(id) },
+      { draft: true }
+    )
+    return data.page ?? null
+  } catch (error) {
+    console.error('Failed to fetch page preview:', error)
+    return null
+  }
+}
+
+/**
+ * Fetch a post by database id with draft auth, for preview rendering.
+ * Returns the exact post being edited (no translation fallback) including
+ * unpublished drafts. See lib/wordpress/preview.ts.
+ */
+export async function getPostPreview(id: number): Promise<WPPost | null> {
+  try {
+    const data = await wpQuery<{ post: WPPost | null }>(
+      GET_POST_BY_ID,
+      { id: String(id) },
+      { draft: true }
+    )
+    return data.post ?? null
+  } catch (error) {
+    console.error('Failed to fetch post preview:', error)
     return null
   }
 }
