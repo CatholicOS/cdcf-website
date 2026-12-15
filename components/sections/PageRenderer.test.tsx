@@ -397,6 +397,23 @@ describe('PageRenderer Blog with Substack', () => {
     )
     unmount = view.unmount
     expect(view.container.querySelectorAll('article')).toHaveLength(1)
+    expect(view.container.querySelector('a[href="/blog/page/2"]')).toBeTruthy()
+    // The index covers every article, not only the ones on this page.
+    expect(
+      view.container.querySelector('a[href="/blog/all#2026"]')
+    ).toBeTruthy()
+  })
+
+  it('offers no further page when every entry is shown', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: { ...blog, blogFields: { maxPosts: 2 } },
+        blogEntries: mergeFeed([wpPost], [substack]),
+      })
+    )
+    unmount = view.unmount
+    expect(view.container.querySelector('a[href="/blog/page/2"]')).toBeNull()
+    expect(view.container.querySelector('a[href="/blog/all"]')).toBeTruthy()
   })
 
   it("dates a card by the UTC day, whatever the server's zone", async () => {

@@ -13,7 +13,13 @@ import StatsBar from './StatsBar'
 import ProjectGrid from './ProjectGrid'
 import BlogFeed from './BlogFeed'
 import NewsletterSignup from './NewsletterSignup'
-import { blogPageSize, paginate, type FeedEntry } from '@/lib/blog-list'
+import BlogNav from '@/components/blog/BlogNav'
+import {
+  blogPageSize,
+  groupByMonth,
+  paginate,
+  type FeedEntry,
+} from '@/lib/blog-list'
 import LogoGrid from './LogoGrid'
 import CommunitySection from './CommunitySection'
 import LocalGroupsSection from './LocalGroupsSection'
@@ -302,6 +308,11 @@ async function renderBlog(
           language: locale === 'en' ? null : t('inEnglish'),
         }}
       />
+      {await BlogNav({
+        page: 1,
+        totalPages: current?.totalPages ?? 1,
+        years: groupByMonth(blogEntries).map(({ year }) => year),
+      })}
       <NewsletterSignup
         heading={t('newsletterHeading')}
         body={t('newsletterBody')}

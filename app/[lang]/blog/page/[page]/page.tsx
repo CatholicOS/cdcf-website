@@ -1,0 +1,86 @@
+import { cache } from 'react'
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { getTranslations, setRequestLocale } from 'next-intl/server'
+import { blogPageSize, getBlogEntries, paginate } from '@/lib/blog-list'
+import { canonicalAbsoluteUrl } from '@/lib/canonical'
+import { localizeHref } from '@/lib/localized-href'
+import { getLocalizedPagePaths, getPage } from '@/lib/wordpress/api'
+import { permanentRedirect } from '@/src/i18n/navigation'
+import { defaultLocale } from '@/src/i18n/routing'
+import BlogNav from '@/components/blog/BlogNav'
+import BlogFeed from '@/components/sections/BlogFeed'
+
+interface BlogListPageProps {
+  params: Promise<{ lang: string; page: string }>
+}
+
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL || 'https://catholicdigitalcommons.org'
+
+/**
+ * The page of the list an address names, or null when there is none. Only
+ * the plain number counts, so a page has one address ("02" is not page 2).
+ */
+const loadPage = cache(async (lang: string, page: string) => {
+  if (!/^[1-9]\d*$/.test(page)) return null
+  const [blogPage, entries] = await Promise.all([
+    getPage('blog', lang),
+    getBlogEntries(lang),
+  ])
+  const current = paginate(entries, Number(page), blogPageSize(blogPage))
+  return current && { ...current, title: blogPage?.title || 'Blog' }
+})
+
+export async function generateMetadata({
+  params,
+}: BlogListPageProps): Promise<Metadata> {
+  const { lang, page } = await params
+  const current = await loadPage(lang, page)
+  if (!current) return {}
+  const t = await getTranslations({ locale: lang, namespace: 'blog' })
+  const label = t('pageOf', { page: current.page, total: current.totalPages })
+  const prefix = lang === defaultLocale ? '' : `${lang}/`
+  return {
+    title: `${current.title} – ${label}`,
+    alternates: {
+      canonical: canonicalAbsoluteUrl(
+        SITE_URL,
+        `${prefix}blog/page/${current.page}`
+      ),
+    },
+  }
+}
+
+/** The blog list from page 2 on; page 1 is the Blog page itself. */
+export default async function BlogListPage({ params }: BlogListPageProps) {
+  const { lang, page } = await params
+  setRequestLocale(lang)
+
+  const blogPath = localizeHref('/blog', await getLocalizedPagePaths(lang))
+  if (page === '1') permanentRedirect({ href: blogPath, locale: lang })
+
+  const current = await loadPage(lang, page)
+  if (!current) notFound()
+
+  const t = await getTranslations('blog')
+  return (
+    <>
+      <div className="cdcf-section pb-0 text-center">
+        <h1 className="cdcf-heading text-3xl sm:text-4xl">{current.title}</h1>
+      </div>
+      <BlogFeed
+        entries={current.entries}
+        substackLabels={{
+          badge: t('substackBadge'),
+          language: lang === defaultLocale ? null : t('inEnglish'),
+        }}
+      />
+      <BlogNav
+        page={current.page}
+        totalPages={current.totalPages}
+        blogPath={blogPath}
+      />
+    </>
+  )
+}
