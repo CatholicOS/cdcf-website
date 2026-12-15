@@ -66,7 +66,7 @@ export default async function BlogListPage({ params }: BlogListPageProps) {
   const t = await getTranslations('blog')
   return (
     <>
-      <div className="cdcf-section pb-0 text-center">
+      <div className="cdcf-section -mb-16 pb-0 text-center">
         <h1 className="cdcf-heading text-3xl sm:text-4xl">{current.title}</h1>
       </div>
       <BlogFeed

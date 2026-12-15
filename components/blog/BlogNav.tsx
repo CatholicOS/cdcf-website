@@ -27,7 +27,7 @@ export default async function BlogNav({
 
   if (page === 1) {
     return (
-      <div className="cdcf-section flex flex-col items-center gap-6 pt-0 text-sm">
+      <div className="cdcf-section -mt-16 flex flex-col items-center gap-6 pt-0 text-sm">
         {totalPages > 1 && (
           <Link href="/blog/page/2" className="cdcf-btn-secondary">
             {t('seeMore')}
@@ -53,7 +53,7 @@ export default async function BlogNav({
   return (
     <nav
       aria-label={t('pagination')}
-      className="cdcf-section flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-0 text-sm text-gray-600"
+      className="cdcf-section -mt-16 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-0 text-sm text-gray-600"
     >
       <Link
         href={page === 2 ? blogPath : `/blog/page/${page - 1}`}
