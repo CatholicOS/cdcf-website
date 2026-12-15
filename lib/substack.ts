@@ -4,14 +4,25 @@ import type { WPPost } from './wordpress/types'
 /** The Foundation's Substack publication (newsletter). */
 export const SUBSTACK_URL = 'https://catholicdigitalcommons.substack.com'
 
-/** How long the Blog page waits for the feed, headers and body together. */
-const FEED_TIMEOUT_MS = 8000
+/** How long the Blog page waits for Substack, headers and body together. */
+const SUBSTACK_TIMEOUT_MS = 8000
 
 /** Posts per archive request: Substack rejects a `limit` above 25. */
 const ARCHIVE_PAGE_SIZE = 25
 
-/** Archive pages read at most, well past what the RSS feed carries. */
-const ARCHIVE_MAX_PAGES = 4
+/** Archive pages read at most: 500 posts. */
+const ARCHIVE_MAX_PAGES = 20
+
+/**
+ * Where a post's cover image may come from: Substack's CDN and storage, and
+ * Unsplash, whose stock photos can be picked in the Substack editor. Each
+ * host also needs an entry in `next.config.ts`.
+ */
+const IMAGE_ORIGINS = [
+  'https://substackcdn.com/',
+  'https://substack-post-media.s3.amazonaws.com/',
+  'https://images.unsplash.com/',
+]
 
 /** Substack's API may refuse clients that do not name themselves. */
 const USER_AGENT =
@@ -26,11 +37,11 @@ export interface SubstackPost {
   author: string
   /** ISO 8601. */
   date: string
-  /** Cover image on Substack's CDN, or null. */
+  /** Cover image from one of `IMAGE_ORIGINS`, or null. */
   image: string | null
   /**
    * The Substack section the post was published in (e.g. "Essays &
-   * Analysis"), or null when it has none or the archive could not be read.
+   * Analysis"), or null when it has none or the post came from the RSS feed.
    * Substack data, so it is shown untranslated.
    */
   section?: string | null
@@ -38,8 +49,7 @@ export interface SubstackPost {
 
 /** One page of Substack's archive API, reduced to what the blog uses. */
 export interface SubstackArchivePage {
-  /** Post URL (`canonical_url`, the RSS `<link>`) → section name. */
-  sections: Map<string, string>
+  posts: SubstackPost[]
   /** Where the next page starts, or null on the last page. */
   nextCursor: string | null
 }
@@ -62,15 +72,15 @@ function tagText(xml: string, tag: string): string {
   return decodeEntities(raw).trim()
 }
 
-/** The cover image from the RSS enclosure (Substack CDN or direct S3). */
+/** The cover image's URL when it is on an allowed host, or null. */
+function substackImage(url: string): string | null {
+  return IMAGE_ORIGINS.some((origin) => url.startsWith(origin)) ? url : null
+}
+
+/** The cover image from the RSS enclosure. */
 function coverImage(itemXml: string): string | null {
   const match = /<enclosure\b[^>]*\burl="([^"]+)"/.exec(itemXml)
-  const url = match ? decodeEntities(match[1]) : ''
-  // Accept both Substack CDN URLs and direct S3 URLs
-  if (url.startsWith('https://substackcdn.com/')) return url
-  if (url.startsWith('https://substack-post-media.s3.amazonaws.com/'))
-    return url
-  return null
+  return match ? substackImage(decodeEntities(match[1])) : null
 }
 
 /**
@@ -106,28 +116,53 @@ function nonEmpty(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
+/** `value` as an object with unknown fields; empty for anything else. */
+function fieldsOf(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+/** One archive post, or null when it has no title, date or own URL. */
+function parseArchivePost(value: unknown): SubstackPost | null {
+  const fields = fieldsOf(value)
+  const title = nonEmpty(fields.title)
+  const url = nonEmpty(fields.canonical_url)
+  const time = Date.parse(nonEmpty(fields.post_date) ?? '')
+  if (!title || !url?.startsWith(`${SUBSTACK_URL}/p/`) || Number.isNaN(time)) {
+    return null
+  }
+  const bylines = Array.isArray(fields.publishedBylines)
+    ? fields.publishedBylines
+    : []
+  return {
+    title,
+    excerpt: nonEmpty(fields.subtitle) ?? nonEmpty(fields.description) ?? '',
+    url,
+    author: bylines
+      .map((byline) => nonEmpty(fieldsOf(byline).name))
+      .filter(Boolean)
+      .join(', '),
+    date: new Date(time).toISOString(),
+    image: substackImage(nonEmpty(fields.cover_image) ?? ''),
+    section: nonEmpty(fields.section_name),
+  }
+}
+
 /**
- * The sections in one page of `/api/v1/archive` JSON: `{ posts, nextCursor }`
- * (a bare array of posts is accepted too). Posts without a URL or a section
- * are skipped; anything malformed yields an empty page.
+ * The posts in one page of `/api/v1/archive` JSON: `{ posts, nextCursor }`
+ * (a bare array of posts is accepted too), by the same rules as the feed.
+ * Anything malformed yields an empty page.
  */
 export function parseSubstackArchive(json: unknown): SubstackArchivePage {
-  const sections = new Map<string, string>()
-  const body =
-    json && typeof json === 'object' && !Array.isArray(json)
-      ? (json as Record<string, unknown>)
-      : {}
+  const body = fieldsOf(json)
   const posts = Array.isArray(json) ? json : body.posts
-  if (Array.isArray(posts)) {
-    for (const post of posts) {
-      if (!post || typeof post !== 'object') continue
-      const fields = post as Record<string, unknown>
-      const url = nonEmpty(fields.canonical_url)
-      const section = nonEmpty(fields.section_name)
-      if (url && section) sections.set(url, section)
-    }
+  return {
+    posts: Array.isArray(posts)
+      ? posts.map(parseArchivePost).filter((post) => post !== null)
+      : [],
+    nextCursor: nonEmpty(body.nextCursor),
   }
-  return { sections, nextCursor: nonEmpty(body.nextCursor) }
 }
 
 /** Fetch options shared by the feed and the archive. */
@@ -141,7 +176,7 @@ function substackInit(signal: AbortSignal): RequestInit {
   }
 }
 
-/** The publication's posts from the RSS feed; none when it fails. */
+/** The latest posts, from the RSS feed; none when it fails. */
 async function readFeed(signal: AbortSignal): Promise<SubstackPost[]> {
   try {
     const response = await fetch(`${SUBSTACK_URL}/feed`, substackInit(signal))
@@ -157,12 +192,13 @@ async function readFeed(signal: AbortSignal): Promise<SubstackPost[]> {
 }
 
 /**
- * Post URL → section name, from the archive API (the RSS feed carries no
- * sections). Best effort: pages read before a failure are kept, and a
- * failure only leaves posts without a section.
+ * Every post, from the archive API. Best effort: pages read before a failure
+ * are kept.
  */
-async function readSections(signal: AbortSignal): Promise<Map<string, string>> {
-  const sections = new Map<string, string>()
+async function readArchive(signal: AbortSignal): Promise<SubstackPost[]> {
+  // By URL: a post published between two requests shifts the pages, so the
+  // same post can come back twice.
+  const posts = new Map<string, SubstackPost>()
   let cursor: string | null = null
   try {
     for (let page = 0; page < ARCHIVE_MAX_PAGES; page++) {
@@ -180,32 +216,30 @@ async function readSections(signal: AbortSignal): Promise<Map<string, string>> {
         break
       }
       const result = parseSubstackArchive(await response.json())
-      for (const [url, name] of result.sections) sections.set(url, name)
+      for (const post of result.posts) posts.set(post.url, post)
       cursor = result.nextCursor
       if (!cursor) break
     }
   } catch (error) {
     console.error('Failed to read the Substack archive:', error)
   }
-  return sections
+  return [...posts.values()]
 }
 
 /**
- * The publication's posts, refreshed hourly, each with its section when the
- * archive could be read; none when the feed cannot be reached, so the blog
- * still shows its own articles.
+ * All of the publication's posts, refreshed hourly. The RSS feed, which only
+ * carries the latest ones and no sections, stands in when the archive cannot
+ * be read. None when neither can, so the blog still shows its own articles.
  */
 export async function getSubstackPosts(): Promise<SubstackPost[]> {
-  // One deadline for both: the page waits for whichever is slower.
-  const signal = AbortSignal.timeout(FEED_TIMEOUT_MS)
-  const [posts, sections] = await Promise.all([
+  // One deadline for both, asked at once: a stalled archive would otherwise
+  // use up the time before the feed is tried.
+  const signal = AbortSignal.timeout(SUBSTACK_TIMEOUT_MS)
+  const [archive, feed] = await Promise.all([
+    readArchive(signal),
     readFeed(signal),
-    readSections(signal),
   ])
-  return posts.map((post) => ({
-    ...post,
-    section: sections.get(post.url) ?? null,
-  }))
+  return archive.length > 0 ? archive : feed
 }
 
 /**
