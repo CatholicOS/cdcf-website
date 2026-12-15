@@ -10,10 +10,13 @@ const linkClass =
 function ArticleRow({
   entry,
   source,
+  substackLang,
 }: {
   entry: FeedEntry
   /** Labels of a Substack post: "Substack", and its language if it differs. */
   source: string[]
+  /** Language of Substack titles, when it is not the page's own. */
+  substackLang?: string
 }) {
   const date = entryDate(entry)
   const author =
@@ -37,7 +40,7 @@ function ArticleRow({
             {entry.post.title}
           </Link>
         ) : (
-          <a href={entry.post.url} className={linkClass}>
+          <a href={entry.post.url} lang={substackLang} className={linkClass}>
             {entry.post.title}
             <span aria-hidden="true"> ↗</span>
           </a>
@@ -114,6 +117,7 @@ export default async function ArticleIndex({
                     key={entry.kind === 'wp' ? entry.post.slug : entry.post.url}
                     entry={entry}
                     source={source}
+                    substackLang={locale === defaultLocale ? undefined : 'en'}
                   />
                 ))}
               </ul>

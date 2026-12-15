@@ -112,6 +112,16 @@ describe('ArticleIndex', () => {
     expect(row(root, 'Newest')?.textContent).not.toContain('inEnglish')
   })
 
+  it('gives the language of a Substack title on the other languages only', async () => {
+    const lang = (root: ParentNode, title: string) =>
+      row(root, title)?.querySelector('a')?.getAttribute('lang')
+    const italian = await show('it')
+    expect(lang(italian, 'On Substack')).toBe('en')
+    expect(lang(italian, 'Newest')).toBeNull()
+    unmount()
+    expect(lang(await show('en'), 'On Substack')).toBeNull()
+  })
+
   it('lists an article without an author', async () => {
     expect(row(await show(), 'Oldest')?.textContent).toBe('6Oldest')
   })

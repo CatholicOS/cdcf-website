@@ -49,6 +49,8 @@ function SubstackCard({
   labels: SubstackLabels
 }) {
   const dateStr = shortDate({ kind: 'substack', post })
+  // Tells screen readers to read the English text as English.
+  const lang = labels.language ? 'en' : undefined
   return (
     <article className="cdcf-card group relative flex flex-col overflow-hidden p-0 cursor-pointer">
       {post.image && (
@@ -85,14 +87,21 @@ function SubstackCard({
         </div>
 
         <h3 className="mt-2 font-serif text-lg font-bold text-cdcf-navy transition-colors group-hover:text-cdcf-gold">
-          <a href={post.url} className="after:absolute after:inset-0">
+          <a
+            href={post.url}
+            lang={lang}
+            className="after:absolute after:inset-0"
+          >
             {post.title}
             <span aria-hidden="true"> ↗</span>
           </a>
         </h3>
 
         {post.excerpt && (
-          <p className="mt-2 flex-1 text-sm leading-relaxed text-gray-600">
+          <p
+            lang={lang}
+            className="mt-2 flex-1 text-sm leading-relaxed text-gray-600"
+          >
             {post.excerpt}
           </p>
         )}
