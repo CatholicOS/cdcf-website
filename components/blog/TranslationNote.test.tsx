@@ -73,7 +73,7 @@ describe('TranslationNote', () => {
     ['es', 'en', 'Traducido automáticamente del inglés.'],
     ['fr', 'en', "Traduit automatiquement de l'anglais."],
     ['pt', 'it', 'Traduzido automaticamente do italiano.'],
-    ['de', 'en', 'Automatisch übersetzt aus dem Englischen.'],
+    ['de', 'en', 'Automatisch aus dem Englischen übersetzt.'],
   ] as const)('reads naturally in %s from %s', (page, locale, expected) => {
     expect(text(show(page, { locale, slug: null }))).toBe(expected)
   })

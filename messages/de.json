@@ -249,7 +249,7 @@
   },
   "blog": {
     "backToBlog": "Back to Blog",
-    "translatedFrom": "Automatisch übersetzt aus dem {language, select, en {Englischen} it {Italienischen} es {Spanischen} fr {Französischen} pt {Portugiesischen} de {Deutschen} other {Englischen}}.",
+    "translatedFrom": "Automatisch aus dem {language, select, en {Englischen} it {Italienischen} es {Spanischen} fr {Französischen} pt {Portugiesischen} de {Deutschen} other {Englischen}} übersetzt.",
     "readOriginal": "Original lesen",
     "share": "Share this post",
     "shareNative": "Share",

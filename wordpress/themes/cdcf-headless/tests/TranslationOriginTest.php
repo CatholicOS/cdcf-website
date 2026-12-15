@@ -41,10 +41,22 @@ final class TranslationOriginTest extends TestCase
     /** Give the source post its own mark: the language it came from. */
     private function stubSourceMark(string $mark): void
     {
+        $this->stubMarks([100 => $mark]);
+    }
+
+    /**
+     * Give posts their marks, and make them one translation group.
+     *
+     * @param array<int, string>    $marks Post id => language it came from.
+     * @param array<string, int>    $group Language => post id.
+     */
+    private function stubMarks(array $marks, array $group = []): void
+    {
         Functions\when('get_field')->alias(
             static fn(string $name, int $post_id): ?string =>
-                $name === 'translated_from' && $post_id === 100 && $mark !== '' ? $mark : null
+                $name === 'translated_from' ? ($marks[$post_id] ?? null) : null
         );
+        Functions\when('pll_get_post_translations')->justReturn($group);
     }
 
     /** An article translated straight from its original. */
@@ -77,6 +89,25 @@ final class TranslationOriginTest extends TestCase
         $this->assertSame([
             ['field_translated_from', 'en', 99],
             ['field_translated_from', '', 100],
+        ], $this->writes);
+    }
+
+    /** Spanish must not go on naming an Italian text that is gone. */
+    public function test_retranslating_the_original_corrects_the_other_translations(): void
+    {
+        $this->stubMarks(
+            [100 => 'it', 101 => 'it', 102 => '', 103 => 'fr'],
+            ['en' => 100, 'it' => 99, 'es' => 101, 'de' => 102, 'pt' => 103]
+        );
+
+        cdcf_record_translation_origin(99, 100, 'en', 'it');
+
+        // German was reviewed by a person and Portuguese names another
+        // original: both stay as they are.
+        $this->assertSame([
+            ['field_translated_from', 'en', 99],
+            ['field_translated_from', '', 100],
+            ['field_translated_from', 'en', 101],
         ], $this->writes);
     }
 }

@@ -103,7 +103,7 @@ Messages, next to `backToBlog` in `blog`. `translatedFrom` is an ICU `select` on
 - **es:** Traducido automáticamente del inglés / del italiano / del español / del francés / del portugués / del alemán.
 - **fr:** Traduit automatiquement de l'anglais / de l'italien / de l'espagnol / du français / du portugais / de l'allemand.
 - **pt:** Traduzido automaticamente do inglês / do italiano / do espanhol / do francês / do português / do alemão.
-- **de:** Automatisch übersetzt aus dem Englischen / Italienischen / Spanischen / Französischen / Portugiesischen / Deutschen.
+- **de:** Automatisch aus dem Englischen / Italienischen / Spanischen / Französischen / Portugiesischen / Deutschen übersetzt.
 
 `readOriginal`: Read the original · Leggi l'originale · Leer el original · Lire l'original · Ler o original · Original lesen
 
