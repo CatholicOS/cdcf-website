@@ -21,6 +21,7 @@ import PageRenderer from './PageRenderer'
 import { renderDom } from '@/components/testing/renderDom'
 import type { WPPage, WPPost, WPTeamMember } from '@/lib/wordpress/types'
 import type { EventView } from '@/lib/events/model'
+import { mergeFeed } from '@/lib/blog-list'
 import { SUBSTACK_URL, type SubstackPost } from '@/lib/substack'
 
 let unmount = () => {}
@@ -293,17 +294,20 @@ describe('PageRenderer events', () => {
           template: { templateName: 'Blog' },
         } as unknown as WPPage,
         events: [event(3)],
-        posts: [
-          {
-            title: 'A Post',
-            slug: 'a-post',
-            date: null,
-            excerpt: null,
-            featuredImage: null,
-            author: null,
-            tags: { nodes: [] },
-          } as unknown as WPPost,
-        ],
+        blogEntries: mergeFeed(
+          [
+            {
+              title: 'A Post',
+              slug: 'a-post',
+              date: null,
+              excerpt: null,
+              featuredImage: null,
+              author: null,
+              tags: { nodes: [] },
+            } as unknown as WPPost,
+          ],
+          []
+        ),
       })
     )
     unmount = view.unmount
@@ -367,8 +371,7 @@ describe('PageRenderer Blog with Substack', () => {
     const view = renderDom(
       await PageRenderer({
         page: blog,
-        posts: [wpPost],
-        substackPosts: [substack],
+        blogEntries: mergeFeed([wpPost], [substack]),
       })
     )
     unmount = view.unmount
@@ -385,12 +388,42 @@ describe('PageRenderer Blog with Substack', () => {
     expect(article?.textContent).not.toContain('inEnglish')
   })
 
+  it('shows only the first page of entries', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: { ...blog, blogFields: { maxPosts: 1 } },
+        blogEntries: mergeFeed([wpPost], [substack]),
+      })
+    )
+    unmount = view.unmount
+    expect(view.container.querySelectorAll('article')).toHaveLength(1)
+  })
+
+  it("dates a card by the UTC day, whatever the server's zone", async () => {
+    vi.stubEnv('TZ', 'America/New_York')
+    const view = renderDom(
+      await PageRenderer({
+        page: blog,
+        blogEntries: mergeFeed(
+          [{ ...wpPost, dateGmt: '2026-06-06T00:00:00' }],
+          [{ ...substack, date: '2026-12-02T01:00:00.000Z' }]
+        ),
+      })
+    )
+    vi.unstubAllEnvs()
+    unmount = view.unmount
+    const dates = [...view.container.querySelectorAll('time')]
+    expect(dates.map((d) => d.textContent)).toEqual([
+      'Dec 2, 2026',
+      'Jun 6, 2026',
+    ])
+  })
+
   it('puts the Substack chip after the date and author', async () => {
     const view = renderDom(
       await PageRenderer({
         page: blog,
-        posts: [],
-        substackPosts: [substack],
+        blogEntries: mergeFeed([], [substack]),
         locale: 'it',
       })
     )
@@ -410,8 +443,10 @@ describe('PageRenderer Blog with Substack', () => {
     const view = renderDom(
       await PageRenderer({
         page: blog,
-        posts: [],
-        substackPosts: [{ ...substack, section: 'Essays & Analysis' }],
+        blogEntries: mergeFeed(
+          [],
+          [{ ...substack, section: 'Essays & Analysis' }]
+        ),
         locale: 'it',
       })
     )
@@ -435,8 +470,7 @@ describe('PageRenderer Blog with Substack', () => {
     const view = renderDom(
       await PageRenderer({
         page: blog,
-        posts: [],
-        substackPosts: [{ ...substack, section: null }],
+        blogEntries: mergeFeed([], [{ ...substack, section: null }]),
       })
     )
     unmount = view.unmount
@@ -452,8 +486,7 @@ describe('PageRenderer Blog with Substack', () => {
     const view = renderDom(
       await PageRenderer({
         page: blog,
-        posts: [],
-        substackPosts: [substack],
+        blogEntries: mergeFeed([], [substack]),
         locale: 'it',
       })
     )
@@ -463,7 +496,9 @@ describe('PageRenderer Blog with Substack', () => {
   })
 
   it('invites readers to subscribe to the newsletter', async () => {
-    const view = renderDom(await PageRenderer({ page: blog, posts: [wpPost] }))
+    const view = renderDom(
+      await PageRenderer({ page: blog, blogEntries: mergeFeed([wpPost], []) })
+    )
     unmount = view.unmount
     expect(view.container.textContent).toContain('newsletterHeading')
     const subscribe = Array.from(view.container.querySelectorAll('a')).find(

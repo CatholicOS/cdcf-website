@@ -3,12 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   SUBSTACK_URL,
   getSubstackPosts,
-  mergeFeed,
   parseSubstackArchive,
   parseSubstackFeed,
-  type SubstackPost,
 } from './substack'
-import type { WPPost } from './wordpress/types'
 
 /** One RSS item, as Substack writes it. */
 function item(over: Record<string, string> = {}): string {
@@ -319,33 +316,5 @@ describe('getSubstackPosts', () => {
       vi.fn().mockResolvedValue(new Response('', { status: 503 }))
     )
     expect(await getSubstackPosts()).toEqual([])
-  })
-})
-
-describe('mergeFeed', () => {
-  const wp = (slug: string, date: string) => ({ slug, date }) as WPPost
-  const ss = (url: string, date: string) => ({ url, date }) as SubstackPost
-
-  it("orders WordPress posts by their UTC time, not the server's zone", () => {
-    // Local time 23:00 on 1 Dec at UTC-5 is 04:00 UTC on 2 Dec: newer than
-    // a Substack post at 01:00 UTC on 2 Dec, whatever zone the server runs in.
-    const late = {
-      slug: 'late',
-      date: '2026-12-01T23:00:00',
-      dateGmt: '2026-12-02T04:00:00',
-    } as WPPost
-    const merged = mergeFeed([late], [ss('s', '2026-12-02T01:00:00.000Z')], 2)
-    expect(merged[0].kind).toBe('wp')
-  })
-
-  it('interleaves both sources, newest first, up to the limit', () => {
-    const merged = mergeFeed(
-      [wp('a', '2026-06-06T00:00:00'), wp('b', '2026-05-25T00:00:00')],
-      [ss('s1', '2026-12-01T19:20:32.000Z'), ss('s2', '2026-05-30T00:00:00Z')],
-      3
-    )
-    expect(
-      merged.map((e) => (e.kind === 'wp' ? e.post.slug : e.post.url))
-    ).toEqual(['s1', 'a', 's2'])
   })
 })

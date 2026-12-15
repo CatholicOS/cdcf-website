@@ -168,17 +168,19 @@ export async function getPostPreview(id: number): Promise<WPPost | null> {
   }
 }
 
+/** Every article in this language, except those hidden from the blog. */
 export async function getPosts(
   locale: string,
-  count: number = 10,
   options?: FetchOptions
 ): Promise<WPPost[]> {
   try {
-    const data = await wpQuery<{
-      posts: { nodes: WPPost[] }
-    }>(GET_POSTS, { language: langCode(locale), first: count }, options)
-
-    return data.posts.nodes.filter((p) => !p.postSettings?.hideFromBlog)
+    const posts = await wpQueryAllNodes(
+      GET_POSTS,
+      { language: langCode(locale) },
+      (data: { posts: Connection<WPPost> }) => data.posts,
+      options
+    )
+    return posts.filter((p) => !p.postSettings?.hideFromBlog)
   } catch (error) {
     console.error('Failed to fetch posts:', error)
     return []

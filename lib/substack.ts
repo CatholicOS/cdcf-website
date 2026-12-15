@@ -1,5 +1,4 @@
 import { decodeEntities } from './decode-entities'
-import type { WPPost } from './wordpress/types'
 
 /** The Foundation's Substack publication (newsletter). */
 export const SUBSTACK_URL = 'https://catholicdigitalcommons.substack.com'
@@ -53,10 +52,6 @@ export interface SubstackArchivePage {
   /** Where the next page starts, or null on the last page. */
   nextCursor: string | null
 }
-
-/** One entry of the blog list: a WordPress article or a Substack post. */
-export type FeedEntry =
-  { kind: 'wp'; post: WPPost } | { kind: 'substack'; post: SubstackPost }
 
 /** The text of the first `<tag>` in `xml`, CDATA unwrapped, or ''. */
 function tagText(xml: string, tag: string): string {
@@ -240,32 +235,4 @@ export async function getSubstackPosts(): Promise<SubstackPost[]> {
     readFeed(signal),
   ])
   return archive.length > 0 ? archive : feed
-}
-
-/**
- * When a WordPress post was published, in UTC. Its `date` is site-local with
- * no zone, so it would be read in the server's zone; `dateGmt` is UTC, also
- * without a designator.
- */
-function wordPressInstant(post: WPPost): number {
-  const gmt = post.dateGmt
-  if (gmt) return Date.parse(gmt.endsWith('Z') ? gmt : `${gmt}Z`)
-  return Date.parse(post.date)
-}
-
-/** WordPress articles and Substack posts together, newest first. */
-export function mergeFeed(
-  posts: WPPost[],
-  substack: SubstackPost[],
-  limit: number
-): FeedEntry[] {
-  const entries: FeedEntry[] = [
-    ...posts.map((post) => ({ kind: 'wp' as const, post })),
-    ...substack.map((post) => ({ kind: 'substack' as const, post })),
-  ]
-  const time = (entry: FeedEntry) =>
-    (entry.kind === 'wp'
-      ? wordPressInstant(entry.post)
-      : Date.parse(entry.post.date)) || 0
-  return entries.sort((a, b) => time(b) - time(a)).slice(0, limit)
 }

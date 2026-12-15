@@ -329,12 +329,13 @@ const POST_FIELDS = `
 `
 
 // Lighter selection for post cards (blog listing, author archive).
+// Without `content`: lists show the excerpt, and full articles could push a
+// page of 100 past the 2 MB that Next.js will cache.
 const POST_CARD_FIELDS = `
   title
   slug
   date
   dateGmt
-  content
   excerpt
   featuredImage {
     node {
@@ -439,8 +440,13 @@ export const GET_ACADEMIC_COLLABORATION_BY_ID = `
 // ─── Posts query ─────────────────────────────────────────────────────
 
 export const GET_POSTS = `
-  query GetPosts($language: LanguageCodeFilterEnum, $first: Int = 10) {
-    posts(where: { language: $language }, first: $first) {
+  query GetPosts($language: LanguageCodeFilterEnum, $after: String) {
+    # 100 is the WPGraphQL maximum; getPosts() follows pageInfo for the rest.
+    posts(where: { language: $language }, first: 100, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         ${POST_CARD_FIELDS}
       }
