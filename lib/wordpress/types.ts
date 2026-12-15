@@ -1,3 +1,5 @@
+import type { Locale } from '@/src/i18n/routing'
+
 // ─── Shared types ────────────────────────────────────────────────────
 
 export interface WPImage {
@@ -172,6 +174,24 @@ export interface WPPost {
   postSettings: {
     hideFromBlog: boolean | null
   } | null
+}
+
+/** What WordPress says about where an article was translated from. */
+export interface WPTranslationOrigin {
+  language: { code: string } | null
+  postSettings: {
+    /** Locale of the original (an ACF select, hence a list); empty if none. */
+    translatedFrom: (string | null)[] | null
+  } | null
+  /** The article in its other languages, as far as they are public. */
+  translations: { slug: string; language: { code: string } | null }[] | null
+}
+
+/** The original of an automatically translated article. */
+export interface TranslationOrigin {
+  locale: Locale
+  /** Null when the original is not public. */
+  slug: string | null
 }
 
 // A WordPress user that authors posts. Profile data (photo, role, bio, social

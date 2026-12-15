@@ -21,6 +21,8 @@ import {
   GET_PROJECT_BY_SLUG,
   GET_SPONSORS,
   GET_PARTNERS,
+  GET_TRANSLATION_ORIGIN,
+  GET_TRANSLATION_ORIGIN_BY_ID,
   GET_DONATABLE_PROJECTS,
   GET_LOCALIZED_PAGE_PATHS,
   GET_EVENTS,
@@ -31,8 +33,10 @@ import {
   GET_EVENTS_FOR_SITEMAP,
   GET_EVENT_SERIES_FOR_SITEMAP,
 } from './queries'
+import { locales } from '@/src/i18n/routing'
 import type {
   Nicename,
+  TranslationOrigin,
   WPAcademicCollaboration,
   WPAuthor,
   WPEventNode,
@@ -43,6 +47,7 @@ import type {
   WPSponsor,
   WPPartner,
   WPTeamMember,
+  WPTranslationOrigin,
 } from './types'
 import {
   deriveAuthorSlug,
@@ -164,6 +169,56 @@ export async function getPostPreview(id: number): Promise<WPPost | null> {
     return data.post ?? null
   } catch (error) {
     console.error('Failed to fetch post preview:', error)
+    return null
+  }
+}
+
+function toTranslationOrigin(
+  post: WPTranslationOrigin | null | undefined
+): TranslationOrigin | null {
+  const from = post?.postSettings?.translatedFrom?.[0]
+  const locale = locales.find((l) => l === from)
+  if (!locale || post?.language?.code === langCode(locale)) return null
+
+  const original = post?.translations?.find(
+    (t) => t.language?.code === langCode(locale)
+  )
+  return { locale, slug: original?.slug ?? null }
+}
+
+/**
+ * The original of an automatically translated article. Null for an original,
+ * for a translation that a person has reviewed, and when WordPress cannot
+ * say: the article is worth showing without the note.
+ */
+export async function getTranslationOrigin(
+  slug: string,
+  locale: string
+): Promise<TranslationOrigin | null> {
+  try {
+    const data = await wpQuery<{
+      post: { translation: WPTranslationOrigin | null } | null
+    }>(GET_TRANSLATION_ORIGIN, { slug, language: langCode(locale) })
+    return toTranslationOrigin(data.post?.translation)
+  } catch (error) {
+    console.error('Failed to fetch translation origin:', error)
+    return null
+  }
+}
+
+/** The same for a draft, by database id with draft auth. */
+export async function getTranslationOriginPreview(
+  id: number
+): Promise<TranslationOrigin | null> {
+  try {
+    const data = await wpQuery<{ post: WPTranslationOrigin | null }>(
+      GET_TRANSLATION_ORIGIN_BY_ID,
+      { id: String(id) },
+      { draft: true }
+    )
+    return toTranslationOrigin(data.post)
+  } catch (error) {
+    console.error('Failed to fetch translation origin preview:', error)
     return null
   }
 }

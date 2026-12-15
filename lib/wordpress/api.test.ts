@@ -21,7 +21,10 @@ import {
   getProjectsForSitemap,
   getSponsors,
   getPartners,
+  getTranslationOrigin,
+  getTranslationOriginPreview,
 } from './api'
+import { GET_POST_BY_ID, GET_POST_BY_SLUG } from './queries'
 
 const wpQueryMock = vi.mocked(wpQuery)
 
@@ -758,5 +761,94 @@ describe('getChildPages mapping', () => {
 
     const [page] = await getChildPages(123, 'it')
     expect(page.slug).toBe('standard')
+  })
+})
+
+describe('getTranslationOrigin', () => {
+  /** An English article, as WordPress describes its origin. */
+  const article = (
+    translatedFrom: string[] | null,
+    translations = [{ slug: 'originale', language: { code: 'IT' } }]
+  ) => ({
+    language: { code: 'EN' },
+    postSettings: { translatedFrom },
+    translations,
+  })
+
+  it('gives the language and slug of the original', async () => {
+    wpQueryMock.mockResolvedValueOnce({
+      post: { translation: article(['it']) },
+    })
+
+    await expect(getTranslationOrigin('p', 'en')).resolves.toEqual({
+      locale: 'it',
+      slug: 'originale',
+    })
+    expect(wpQueryMock.mock.calls[0][1]).toEqual({ slug: 'p', language: 'EN' })
+  })
+
+  it('gives no slug when the original is not public', async () => {
+    wpQueryMock.mockResolvedValueOnce({
+      post: {
+        translation: article(
+          ['it'],
+          [{ slug: 'el-original', language: { code: 'ES' } }]
+        ),
+      },
+    })
+
+    await expect(getTranslationOrigin('p', 'en')).resolves.toEqual({
+      locale: 'it',
+      slug: null,
+    })
+  })
+
+  it.each([
+    ['no setting', null],
+    ['an empty list', []],
+    ['an empty value', ['']],
+    ['an unknown language', ['xx']],
+    ["the article's own language", ['en']],
+  ])('gives null for %s', async (_, translatedFrom) => {
+    wpQueryMock.mockResolvedValueOnce({
+      post: { translation: article(translatedFrom) },
+    })
+
+    await expect(getTranslationOrigin('p', 'en')).resolves.toBeNull()
+  })
+
+  it('gives null when the page shows the English fallback', async () => {
+    wpQueryMock.mockResolvedValueOnce({ post: { translation: null } })
+
+    await expect(getTranslationOrigin('p', 'fr')).resolves.toBeNull()
+    expect(wpQueryMock).toHaveBeenCalledOnce()
+  })
+
+  it('gives null when WordPress does not know the field', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    wpQueryMock.mockRejectedValueOnce(
+      new Error('Cannot query field "translatedFrom"')
+    )
+
+    await expect(getTranslationOrigin('p', 'en')).resolves.toBeNull()
+  })
+
+  it('reads a draft by id in preview', async () => {
+    wpQueryMock.mockResolvedValueOnce({ post: article(['it']) })
+
+    await expect(getTranslationOriginPreview(42)).resolves.toEqual({
+      locale: 'it',
+      slug: 'originale',
+    })
+    expect(wpQueryMock).toHaveBeenCalledWith(
+      expect.any(String),
+      { id: '42' },
+      { draft: true }
+    )
+  })
+
+  it('is not part of the article query, which an older WordPress would reject', () => {
+    expect(GET_POST_BY_SLUG).not.toContain('translatedFrom')
+    expect(GET_POST_BY_ID).not.toContain('translatedFrom')
   })
 })

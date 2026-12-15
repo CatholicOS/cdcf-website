@@ -420,6 +420,36 @@ export const GET_POST_BY_ID = `
   }
 `
 
+// Where an automatically translated article comes from. Asked for separately
+// from the article: a WordPress without the field (the website goes live
+// first in a deploy) rejects the whole query.
+const TRANSLATION_ORIGIN_FIELDS = `
+  language { code }
+  postSettings { translatedFrom }
+  translations {
+    slug
+    language { code }
+  }
+`
+
+export const GET_TRANSLATION_ORIGIN = `
+  query GetTranslationOrigin($slug: ID!, $language: LanguageCodeEnum!) {
+    post(id: $slug, idType: SLUG) {
+      translation(language: $language) {
+        ${TRANSLATION_ORIGIN_FIELDS}
+      }
+    }
+  }
+`
+
+export const GET_TRANSLATION_ORIGIN_BY_ID = `
+  query GetTranslationOriginById($id: ID!) {
+    post(id: $id, idType: DATABASE_ID) {
+      ${TRANSLATION_ORIGIN_FIELDS}
+    }
+  }
+`
+
 export const GET_PROJECT_BY_ID = `
   query GetProjectById($id: ID!) {
     project(id: $id, idType: DATABASE_ID) {
