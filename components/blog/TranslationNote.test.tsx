@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import type { ReactNode } from 'react'
 import { NextIntlClientProvider } from 'next-intl'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -48,7 +49,7 @@ function show(page: Locale, origin: TranslationOrigin) {
   )
 }
 const text = (html: string) =>
-  html.replace(/<[^>]+>/g, '').replaceAll('&#x27;', "'")
+  new DOMParser().parseFromString(html, 'text/html').body.textContent
 
 describe('TranslationNote', () => {
   it('names the original language and links to the original', () => {
