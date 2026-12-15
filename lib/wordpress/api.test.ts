@@ -817,8 +817,32 @@ describe('getTranslationOrigin', () => {
     await expect(getTranslationOrigin('p', 'en')).resolves.toBeNull()
   })
 
-  it('gives null when the page shows the English fallback', async () => {
+  it('describes the English article when the page falls back to it', async () => {
+    wpQueryMock
+      .mockResolvedValueOnce({ post: { translation: null } })
+      .mockResolvedValueOnce({ post: { translation: article(['it']) } })
+
+    await expect(getTranslationOrigin('p', 'fr')).resolves.toEqual({
+      locale: 'it',
+      slug: 'originale',
+    })
+    expect(wpQueryMock.mock.calls.map((call) => call[1])).toEqual([
+      { slug: 'p', language: 'FR' },
+      { slug: 'p', language: 'EN' },
+    ])
+  })
+
+  it('does not ask twice when there is no English article', async () => {
     wpQueryMock.mockResolvedValueOnce({ post: { translation: null } })
+
+    await expect(getTranslationOrigin('p', 'en')).resolves.toBeNull()
+    expect(wpQueryMock).toHaveBeenCalledOnce()
+  })
+
+  it('does not look at the English article when the translation exists', async () => {
+    wpQueryMock.mockResolvedValueOnce({
+      post: { translation: { ...article(null), language: { code: 'FR' } } },
+    })
 
     await expect(getTranslationOrigin('p', 'fr')).resolves.toBeNull()
     expect(wpQueryMock).toHaveBeenCalledOnce()

@@ -151,7 +151,8 @@ function toTranslationOrigin(
 /**
  * The original of an automatically translated article. Null for an original,
  * for a translation that a person has reviewed, and when WordPress cannot
- * say: the article is worth showing without the note.
+ * say: the article is worth showing without the note. Falls back to the
+ * English article where getPostBySlug() does, to describe the text shown.
  */
 export async function getTranslationOrigin(
   slug: string,
@@ -161,7 +162,9 @@ export async function getTranslationOrigin(
     const data = await wpQuery<{
       post: { translation: WPTranslationOrigin | null } | null
     }>(GET_TRANSLATION_ORIGIN, { slug, language: langCode(locale) })
-    return toTranslationOrigin(data.post?.translation)
+    const translated = data.post?.translation
+    if (!translated && locale !== 'en') return getTranslationOrigin(slug, 'en')
+    return toTranslationOrigin(translated)
   } catch (error) {
     console.error('Failed to fetch translation origin:', error)
     return null

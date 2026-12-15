@@ -24,7 +24,7 @@
 - A translation made from another translation names the true original. (Task 1)
 - The original itself is re-translated from one of its translations: the two must not name each other. (Task 1)
 - The original is a draft or deleted: the note shows without a link. (Tasks 2, 3)
-- A locale without its own translation shows the English fallback article: no note claiming otherwise. (Task 2)
+- A locale without its own translation shows the English fallback article: the note describes that English text. (Task 2)
 
 ---
 
@@ -74,7 +74,7 @@
   - `translatedFrom: ['it']` with an `IT` translation slugged `originale` → `{ locale: 'it', slug: 'originale' }`
   - `['it']` with no `IT` translation listed → `{ locale: 'it', slug: null }`
   - `null`, `[]`, `['']`, `['xx']` and `['en']` (its own language) → `null`
-  - `translation: null` → `null`, with one query only (no English retry)
+  - `translation: null` → the origin of the English article, as `getPostBySlug` falls back
   - the query rejects → `null`
   - Preview: queries by id with `{ draft: true }` and maps the same way.
   - `GET_POST_BY_SLUG` does not contain `translatedFrom`.

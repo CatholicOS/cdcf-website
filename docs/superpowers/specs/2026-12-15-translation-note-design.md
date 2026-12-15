@@ -13,7 +13,8 @@ the six languages: an Italian original makes the English version a translation.
 On a translated article's page, under the date and author, a short note in the
 page's language: "Translated automatically from Italian. Read the original",
 linked to the original. The original has no note. If the original is not
-publicly available, the note appears without the link.
+publicly available, the note appears without the link. A page that falls back
+to the English article shows the note when that text is itself a translation.
 
 ## How it works
 
