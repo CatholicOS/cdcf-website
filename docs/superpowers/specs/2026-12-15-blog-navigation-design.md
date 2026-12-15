@@ -144,6 +144,13 @@ artificial intelligence, Catholic social teaching, data privacy, families.
 - Queries are cut at 200 characters. Results pages are not indexed by
   search engines.
 
+### Settled while writing (not discussed)
+
+- Tag, author and search pages show all their articles on one page.
+- English Substack posts appear in every language's blog pages, index and tag
+  pages, labelled "In English" as today.
+- A WordPress tag with no English translation uses its own slug.
+
 ## Constraints
 
 - Every Substack request keeps today's hourly refresh, 8-second limit and
