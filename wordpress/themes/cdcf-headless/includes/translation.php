@@ -276,6 +276,12 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         }
     }
 
+    // Tell readers of the article where it came from. After the copy above,
+    // which may have carried over the source's own mark.
+    if ($source->post_type === 'post' && function_exists('update_field') && function_exists('get_field')) {
+        cdcf_record_translation_origin((int) $post_id, (int) $source_id, $source_lang, $target_lang);
+    }
+
     // Copy featured image, using the translated media ID for this language.
     $source_thumbnail_id = get_post_thumbnail_id($source_id);
     if ($source_thumbnail_id && !get_post_thumbnail_id($post_id)) {

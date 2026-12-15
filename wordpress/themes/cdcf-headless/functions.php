@@ -2092,6 +2092,18 @@ add_action('acf/init', function () {
                 'show_in_graphql' => true,
                 'show_in_rest' => true,
             ],
+            [
+                'key'           => 'field_translated_from',
+                'label'         => 'Automatically translated from',
+                'name'          => 'translated_from',
+                'type'          => 'select',
+                'choices'       => CDCF_LOCALE_NAMES,
+                'allow_null'    => 1,
+                'default_value' => '',
+                'instructions'  => 'Filled in by the AI translation; readers see a note with a link to the original. Clear it once a person has reviewed or rewritten this translation.',
+                'show_in_graphql' => true,
+                'show_in_rest' => true,
+            ],
         ],
         'location' => [
             [['param' => 'post_type', 'operator' => '==', 'value' => 'post']],
@@ -2752,6 +2764,7 @@ add_action('wp_ajax_cdcf_ai_translate', 'cdcf_ajax_ai_translate');
 // and CDCF_LOCALE_NAMES are defined above — because the orchestrator
 // consults both at runtime.
 require_once __DIR__ . '/includes/translation-status.php';
+require_once __DIR__ . '/includes/translation-origin.php';
 require_once __DIR__ . '/includes/translation.php';
 add_action('cdcf_async_translate', 'cdcf_process_translation', 10, 3);
 

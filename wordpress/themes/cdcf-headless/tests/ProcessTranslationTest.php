@@ -512,6 +512,61 @@ final class ProcessTranslationTest extends TestCase
 
     // ─── Source-language detection ────────────────────────────────────
 
+    /**
+     * Run a translation from an Italian source into English.
+     *
+     * @return array<int, array{string, mixed, int}> Writes to the origin field.
+     */
+    private function originWrites(array $source, array|WP_Error $openai): array
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost($source));
+        Functions\when('pll_get_post_language')->justReturn('it');
+        Functions\when('cdcf_openai_translate')->justReturn($openai);
+
+        $writes = [];
+        Functions\when('update_field')->alias(
+            function (string $field, $value, int $post_id) use (&$writes): bool {
+                if ($field === 'field_translated_from') {
+                    $writes[] = [$field, $value, $post_id];
+                }
+                return true;
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        cdcf_process_translation(99, 100, 'en');
+
+        return $writes;
+    }
+
+    /** Readers of the English version are told that the original is Italian. */
+    public function test_records_the_original_language_on_a_translated_article(): void
+    {
+        $this->assertSame(
+            [['field_translated_from', 'it', 99]],
+            $this->originWrites([], ['post_title' => 'Translated title'])
+        );
+    }
+
+    /** The field belongs to articles only. */
+    public function test_does_not_record_an_origin_for_other_post_types(): void
+    {
+        $this->assertSame(
+            [],
+            $this->originWrites(['post_type' => 'project'], ['post_title' => 'Translated title'])
+        );
+    }
+
+    /** A failed translation leaves the article as it was. */
+    public function test_does_not_record_an_origin_when_the_translation_fails(): void
+    {
+        $this->assertSame(
+            [],
+            $this->originWrites([], new WP_Error('openai_error', 'Down'))
+        );
+    }
+
     public function test_source_language_read_from_source_post_not_site_default(): void
     {
         // An author drafted a bio in German. The OpenAI prompt must say
