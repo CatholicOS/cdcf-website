@@ -76,6 +76,7 @@ Headless CMS: Next.js 15 (App Router) frontend fetches content from WordPress vi
 - **ACF field groups:** Shared (hero, cta) + per-template (homeFields, aboutFields, etc.) + per-CPT
 - **Page templates:** Home, About, Projects, Community, Blog, Contact, Events
 - **Events:** shared event fields (dates, status, registration URL, series, organizers, press) are read only from the English post; see [docs/events.md](docs/events.md)
+- **Translated articles:** the AI translation stores the original's language in the article's `translated_from` field (`includes/translation-origin.php`), and the article page shows a note linking to the original. Editors clear the field once a person has reviewed the translation. The website reads it in its own query (`getTranslationOrigin`), so that a WordPress without the field only loses the note
 - **CORS headers** for GraphQL, **preview URL rewriting** to Next.js draft mode, **AI translation** via OpenAI
 - **Custom REST endpoints** under `cdcf/v1` namespace (see REST API Endpoints below)
 

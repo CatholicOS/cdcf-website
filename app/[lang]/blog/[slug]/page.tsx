@@ -6,6 +6,8 @@ import {
   getAuthorProfile,
   getPostBySlug,
   getPostPreview,
+  getTranslationOrigin,
+  getTranslationOriginPreview,
 } from '@/lib/wordpress/api'
 import { authorHref } from '@/lib/author-profile'
 import { activePreviewId } from '@/lib/wordpress/preview'
@@ -13,6 +15,7 @@ import { stripHtml } from '@/lib/strip-html'
 import { Link } from '@/src/i18n/navigation'
 import ShareButtons from '@/components/blog/ShareButtons'
 import DisqusComments from '@/components/blog/DisqusComments'
+import TranslationNote from '@/components/blog/TranslationNote'
 import AuthorBio from '@/components/blog/AuthorBio'
 import JsonLd from '@/components/JsonLd'
 import { decodeUrl } from '@/lib/decode-url'
@@ -87,8 +90,11 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   // slug yet); otherwise fall through to the normal published lookup.
   const previewId = await activePreviewId('post', slug)
 
-  const [post, t] = await Promise.all([
+  const [post, origin, t] = await Promise.all([
     previewId ? getPostPreview(previewId) : getPostBySlug(slug, lang),
+    previewId
+      ? getTranslationOriginPreview(previewId)
+      : getTranslationOrigin(slug, lang),
     getTranslations('blog'),
   ])
 
@@ -204,6 +210,8 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             ))}
           </div>
         )}
+
+        {origin && <TranslationNote origin={origin} />}
 
         <div className="cdcf-divider" />
 
