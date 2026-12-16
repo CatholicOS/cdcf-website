@@ -72,3 +72,11 @@ describe('AuthButton sign-out', () => {
     expect(posted.isConnected).toBe(true)
   })
 })
+
+describe('AuthButton account button', () => {
+  it('is named after the user even where the name is not shown', () => {
+    const { container } = renderDom(<AuthButton />)
+    const trigger = container.querySelector('button[aria-haspopup]')
+    expect(trigger?.getAttribute('aria-label')).toBe('A')
+  })
+})

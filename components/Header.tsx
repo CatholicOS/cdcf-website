@@ -295,8 +295,10 @@ export default function Header() {
         </Link>
 
         {/* Desktop nav. A dropdown opens on hover and on keyboard focus,
-            closes once focus leaves the item, and closes on Escape. */}
-        <nav className="hidden md:block">
+            closes once focus leaves the item, and closes on Escape.
+            Shown from xl up: the longest menus (French, Spanish) do not fit
+            beside the logo and the sign-in controls on narrower screens. */}
+        <nav className="hidden xl:block">
           <ul className="flex items-center gap-1">
             {navLinks.map((link) =>
               link.children ? (
@@ -317,7 +319,7 @@ export default function Header() {
                 >
                   <Link
                     href={link.href}
-                    className="inline-flex items-center gap-1 rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+                    className="inline-flex items-center gap-1 rounded-md px-2.5 py-2 text-sm whitespace-nowrap font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
                   >
                     {link.label}
                     <ChevronDownIcon
@@ -338,7 +340,7 @@ export default function Header() {
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="block rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+                    className="block rounded-md px-2.5 py-2 text-sm font-medium whitespace-nowrap text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
                   >
                     {link.label}
                   </Link>
@@ -362,9 +364,11 @@ export default function Header() {
           {/* Mobile hamburger */}
           <button
             type="button"
-            className="rounded-md p-2 text-gray-700 md:hidden"
+            className="rounded-md p-2 text-gray-700 xl:hidden"
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Toggle menu"
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-menu"
           >
             {mobileOpen ? (
               <XMarkIcon className="h-6 w-6" />
@@ -375,10 +379,13 @@ export default function Header() {
         </div>
       </div>
 
-      {/* Mobile nav */}
+      {/* Mobile nav. Closed, it is only clipped, so `inert` keeps its links
+          out of the tab order and hidden from screen readers. */}
       <div
+        id="mobile-menu"
+        inert={!mobileOpen}
         className={clsx(
-          'overflow-hidden border-t border-gray-200 bg-white transition-all md:hidden',
+          'overflow-hidden border-t border-gray-200 bg-white transition-all xl:hidden',
           mobileOpen ? 'max-h-[80vh] overflow-y-auto' : 'max-h-0 border-t-0'
         )}
       >
