@@ -144,7 +144,7 @@ export default function AuthButton() {
           onKeyDown={handleKeyDown}
         >
           <UserIcon className="h-5 w-5" />
-          <span className="hidden max-w-[100px] truncate lg:inline">
+          <span className="hidden max-w-20 truncate xl:inline">
             {session.user.name ?? session.user.email}
           </span>
           <ChevronDownIcon
