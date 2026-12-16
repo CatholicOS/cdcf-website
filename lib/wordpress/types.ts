@@ -157,7 +157,8 @@ export interface WPPost {
   /** Publication time in UTC, without a zone designator. */
   dateGmt?: string | null
   modified?: string
-  content: string | null
+  /** Absent in lists, which do not fetch it. */
+  content?: string | null
   excerpt: string | null
   featuredImage: WPFeaturedImage | null
   author: {

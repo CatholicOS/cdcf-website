@@ -5,7 +5,6 @@ import {
   getPage,
   getPagePreview,
   getPostBySlug,
-  getPosts,
   getProjects,
   getSponsors,
   getPartners,
@@ -16,7 +15,7 @@ import {
 import { canonicalAbsoluteUrl, canonicalRedirectPath } from '@/lib/canonical'
 import { activePreviewId } from '@/lib/wordpress/preview'
 import PageRenderer from '@/components/sections/PageRenderer'
-import { getSubstackPosts } from '@/lib/substack'
+import { getBlogEntries } from '@/lib/blog-list'
 
 interface PageProps {
   params: Promise<{ lang: string; slug?: string[] }>
@@ -97,7 +96,7 @@ export default async function CatchAllPage({ params }: PageProps) {
 
   // Fetch additional data based on template
   const [
-    posts,
+    blogEntries,
     projects,
     sponsors,
     partners,
@@ -105,11 +104,8 @@ export default async function CatchAllPage({ params }: PageProps) {
     childPages,
     donatableProjects,
     events,
-    substackPosts,
   ] = await Promise.all([
-    template === 'Blog' || template === 'Home'
-      ? getPosts(lang, page.blogFields?.maxPosts || 6)
-      : Promise.resolve([]),
+    template === 'Blog' ? getBlogEntries(lang) : Promise.resolve([]),
     template === 'Projects' ? getProjects(lang) : Promise.resolve([]),
     template === 'Home' ? getSponsors(lang) : Promise.resolve([]),
     template === 'Home' ? getPartners(lang) : Promise.resolve([]),
@@ -123,20 +119,18 @@ export default async function CatchAllPage({ params }: PageProps) {
     template === 'Home' || template === 'Blog' || template === 'Events'
       ? getEvents(lang)
       : Promise.resolve([]),
-    template === 'Blog' ? getSubstackPosts() : Promise.resolve([]),
   ])
 
   return (
     <PageRenderer
       page={page}
-      posts={posts}
+      blogEntries={blogEntries}
       projects={projects}
       sponsors={sponsors}
       partners={partners}
       isLogoSymbolism={isLogoSymbolism}
       fishExplanationHtml={fishExplanation?.content ?? undefined}
       childPages={childPages}
-      substackPosts={substackPosts}
       parentPath={pageSlug}
       donatableProjects={donatableProjects}
       locale={lang}

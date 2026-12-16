@@ -257,7 +257,14 @@
     "inEnglish": "In English",
     "newsletterHeading": "Get our newsletter",
     "newsletterBody": "News from the Foundation, essays from our community, and the projects we are building, delivered to your inbox.",
-    "newsletterButton": "Subscribe on Substack"
+    "newsletterButton": "Subscribe on Substack",
+    "seeMore": "See more",
+    "allArticles": "All articles",
+    "jumpTo": "Jump to",
+    "previousPage": "Previous",
+    "nextPage": "Next",
+    "pageOf": "Page {page} of {total}",
+    "pagination": "Blog pages"
   },
   "preview": {
     "banner": "Preview mode — showing unpublished draft content.",

@@ -2,7 +2,8 @@ import Image from 'next/image'
 import { decodeUrl } from '@/lib/decode-url'
 import { Link } from '@/src/i18n/navigation'
 import type { WPPost } from '@/lib/wordpress/types'
-import type { FeedEntry, SubstackPost } from '@/lib/substack'
+import { entryDate, type FeedEntry } from '@/lib/blog-list'
+import type { SubstackPost } from '@/lib/substack'
 
 /** Labels for Substack cards, translated by the caller. */
 export interface SubstackLabels {
@@ -13,25 +14,26 @@ export interface SubstackLabels {
 }
 
 interface BlogFeedProps {
-  posts: WPPost[]
+  posts?: WPPost[]
   title?: string
   /**
-   * WordPress articles and Substack posts already merged (`mergeFeed`);
-   * when given, shown instead of `posts`.
+   * WordPress articles and Substack posts together (`getBlogEntries`); when
+   * given, shown instead of `posts`.
    */
   entries?: FeedEntry[]
   substackLabels?: SubstackLabels
 }
 
-/** A short date, the same way for both kinds of card. */
-function shortDate(date: string | null | undefined): string | null {
-  return date
-    ? new Date(date).toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      })
-    : null
+/** A short date by UTC day, the same way for both kinds of card. */
+function shortDate(entry: FeedEntry): string | null {
+  return (
+    entryDate(entry)?.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }) ?? null
+  )
 }
 
 /**
@@ -46,7 +48,9 @@ function SubstackCard({
   post: SubstackPost
   labels: SubstackLabels
 }) {
-  const dateStr = shortDate(post.date)
+  const dateStr = shortDate({ kind: 'substack', post })
+  // Tells screen readers to read the English text as English.
+  const lang = labels.language ? 'en' : undefined
   return (
     <article className="cdcf-card group relative flex flex-col overflow-hidden p-0 cursor-pointer">
       {post.image && (
@@ -83,14 +87,21 @@ function SubstackCard({
         </div>
 
         <h3 className="mt-2 font-serif text-lg font-bold text-cdcf-navy transition-colors group-hover:text-cdcf-gold">
-          <a href={post.url} className="after:absolute after:inset-0">
+          <a
+            href={post.url}
+            lang={lang}
+            className="after:absolute after:inset-0"
+          >
             {post.title}
             <span aria-hidden="true"> ↗</span>
           </a>
         </h3>
 
         {post.excerpt && (
-          <p className="mt-2 flex-1 text-sm leading-relaxed text-gray-600">
+          <p
+            lang={lang}
+            className="mt-2 flex-1 text-sm leading-relaxed text-gray-600"
+          >
             {post.excerpt}
           </p>
         )}
@@ -109,7 +120,7 @@ function SubstackCard({
 }
 
 export default function BlogFeed({
-  posts,
+  posts = [],
   title,
   entries,
   substackLabels = { badge: 'Substack', language: null },
@@ -137,7 +148,7 @@ export default function BlogFeed({
               )
             }
             const post = entry.post
-            const dateStr = shortDate(post.date)
+            const dateStr = shortDate(entry)
 
             return (
               <article

@@ -257,7 +257,14 @@
     "inEnglish": "En anglais",
     "newsletterHeading": "Recevez notre lettre d’information",
     "newsletterBody": "Les nouvelles de la Fondation, des essais de notre communauté et les projets que nous construisons, dans votre boîte de réception.",
-    "newsletterButton": "S’abonner sur Substack"
+    "newsletterButton": "S’abonner sur Substack",
+    "seeMore": "Voir plus",
+    "allArticles": "Tous les articles",
+    "jumpTo": "Aller à",
+    "previousPage": "Précédente",
+    "nextPage": "Suivante",
+    "pageOf": "Page {page} sur {total}",
+    "pagination": "Pages du blog"
   },
   "preview": {
     "banner": "Mode aperçu — affichage d'un brouillon non publié.",

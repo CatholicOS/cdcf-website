@@ -1,7 +1,6 @@
 import { getTranslations } from 'next-intl/server'
 import type {
   WPPage,
-  WPPost,
   WPProject,
   WPPartner,
   WPSponsor,
@@ -14,7 +13,13 @@ import StatsBar from './StatsBar'
 import ProjectGrid from './ProjectGrid'
 import BlogFeed from './BlogFeed'
 import NewsletterSignup from './NewsletterSignup'
-import { mergeFeed, type SubstackPost } from '@/lib/substack'
+import BlogNav from '@/components/blog/BlogNav'
+import {
+  blogPageSize,
+  groupByMonth,
+  paginate,
+  type FeedEntry,
+} from '@/lib/blog-list'
 import LogoGrid from './LogoGrid'
 import CommunitySection from './CommunitySection'
 import LocalGroupsSection from './LocalGroupsSection'
@@ -31,7 +36,6 @@ import EventsListing from '@/components/events/EventsListing'
 
 interface PageRendererProps {
   page: WPPage
-  posts?: WPPost[]
   projects?: WPProject[]
   sponsors?: WPSponsor[]
   /** Organizations that support the mission other than by donating. */
@@ -46,13 +50,12 @@ interface PageRendererProps {
   locale?: string
   /** Events in this language, for the Home and Blog strips and the Events page. */
   events?: EventView[]
-  /** The newsletter's posts on Substack, listed among the Blog's articles. */
-  substackPosts?: SubstackPost[]
+  /** Every article the blog lists (`getBlogEntries`); the Blog shows page 1. */
+  blogEntries?: FeedEntry[]
 }
 
 export default async function PageRenderer({
   page,
-  posts = [],
   projects = [],
   sponsors = [],
   partners = [],
@@ -63,7 +66,7 @@ export default async function PageRenderer({
   donatableProjects = [],
   locale = 'en',
   events = [],
-  substackPosts = [],
+  blogEntries = [],
 }: PageRendererProps) {
   const template = page.template?.templateName || 'Default'
   const t = await getTranslations('about')
@@ -88,7 +91,7 @@ export default async function PageRenderer({
       {template === 'Community' &&
         renderCommunity(page, await getTranslations('community'))}
       {template === 'Blog' &&
-        (await renderBlog(page, posts, substackPosts, events, locale))}
+        (await renderBlog(page, blogEntries, events, locale))}
       {template === 'Events' && (await renderEvents(page, events, locale))}
       {template === 'Contact' && renderContact(page)}
       {template === 'Donate' && (
@@ -289,24 +292,27 @@ function renderCommunity(page: WPPage, t: (key: string) => string) {
 
 async function renderBlog(
   page: WPPage,
-  posts: WPPost[],
-  substackPosts: SubstackPost[],
+  blogEntries: FeedEntry[],
   events: EventView[],
   locale: string
 ) {
   const t = await getTranslations('blog')
-  const limit = page.blogFields?.maxPosts || 6
+  const current = paginate(blogEntries, 1, blogPageSize(page))
   return (
     <>
       {await UpcomingEventsStrip({ events, locale })}
       <BlogFeed
-        posts={posts}
-        entries={mergeFeed(posts, substackPosts, limit)}
+        entries={current?.entries ?? []}
         substackLabels={{
           badge: t('substackBadge'),
           language: locale === 'en' ? null : t('inEnglish'),
         }}
       />
+      {await BlogNav({
+        page: 1,
+        totalPages: current?.totalPages ?? 1,
+        years: groupByMonth(blogEntries).map(({ year }) => year),
+      })}
       <NewsletterSignup
         heading={t('newsletterHeading')}
         body={t('newsletterBody')}
