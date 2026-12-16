@@ -248,7 +248,7 @@
     "academicLiaisons": "Enlaces Académicos"
   },
   "blog": {
-    "backToBlog": "Back to Blog",
+    "backToBlog": "Volver al blog",
     "translatedFrom": "Traducido automáticamente {language, select, en {del inglés} it {del italiano} es {del español} fr {del francés} pt {del portugués} de {del alemán} other {del inglés}}.",
     "readOriginal": "Leer el original",
     "share": "Share this post",
