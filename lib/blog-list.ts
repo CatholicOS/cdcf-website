@@ -4,8 +4,9 @@ import {
   authorHref,
   deriveAuthorSlug,
 } from './author-profile'
+import { substackTags, wpTags, type BlogTag } from './blog-tags'
 import { getSubstackPosts, type SubstackPost } from './substack'
-import { getPosts } from './wordpress/api'
+import { getPosts, getTagNames } from './wordpress/api'
 import type { WPPage, WPPost } from './wordpress/types'
 
 /** Articles per page when the Blog page's Max Posts is not set. */
@@ -21,8 +22,8 @@ export interface BylinePerson {
 export type Article =
   { kind: 'wp'; post: WPPost } | { kind: 'substack'; post: SubstackPost }
 
-/** One entry of the blog list: an article and who wrote it. */
-export type FeedEntry = Article & { byline: BylinePerson[] }
+/** One entry of the blog list: an article, who wrote it, and its tags. */
+export type FeedEntry = Article & { byline: BylinePerson[]; tags: BlogTag[] }
 
 /**
  * When an entry was published, or null when it has no usable date. A
@@ -57,12 +58,14 @@ function bylinePerson(
 /**
  * WordPress articles and Substack posts together, newest first, with bylines
  * linked to the authors in `directory`. People are matched by nicename or
- * Substack handle, never by name.
+ * Substack handle, never by name. `tagNames` (`getTagNames`) gives Substack
+ * tags the names WordPress has for them.
  */
 export function mergeFeed(
   posts: WPPost[],
   substack: SubstackPost[],
-  directory: DirectoryAuthor[] = []
+  directory: DirectoryAuthor[] = [],
+  tagNames: Map<string, string> = new Map()
 ): FeedEntry[] {
   const entries: FeedEntry[] = [
     ...posts.map((post) => {
@@ -74,6 +77,7 @@ export function mergeFeed(
         kind: 'wp' as const,
         post,
         byline: node?.name ? [bylinePerson(node.name, known)] : [],
+        tags: wpTags(post.tags?.nodes),
       }
     }),
     ...substack.map((post) => ({
@@ -85,6 +89,7 @@ export function mergeFeed(
           directory.find((d) => d.handle && d.handle === handle)
         )
       ),
+      tags: substackTags(post.tags, tagNames),
     })),
   ]
   // Undated entries go last.
@@ -97,12 +102,32 @@ export function mergeFeed(
  * WordPress articles and all Substack posts.
  */
 export async function getBlogEntries(locale: string): Promise<FeedEntry[]> {
-  const [posts, substack, directory] = await Promise.all([
+  const [posts, substack, directory, tagNames] = await Promise.all([
     getPosts(locale),
     getSubstackPosts(),
     getAuthorDirectory(),
+    getTagNames(locale),
   ])
-  return mergeFeed(posts, substack, directory)
+  return mergeFeed(posts, substack, directory, tagNames)
+}
+
+/**
+ * The entries with the tag this slug names, and the tag; null when there are
+ * none. The tag goes by the name a WordPress article has for it, if any.
+ */
+export function entriesWithTag(
+  entries: FeedEntry[],
+  slug: string
+): { tag: BlogTag; entries: FeedEntry[] } | null {
+  const tagged = entries.filter((e) => e.tags.some((t) => t.slug === slug))
+  const namedBy = tagged.find((e) => e.kind === 'wp') ?? tagged[0]
+  const tag = namedBy?.tags.find((t) => t.slug === slug)
+  return tag ? { tag, entries: tagged } : null
+}
+
+/** The slug of every tag the entries have, each once. */
+export function listTags(entries: FeedEntry[]): string[] {
+  return [...new Set(entries.flatMap((e) => e.tags.map((t) => t.slug)))]
 }
 
 /**
