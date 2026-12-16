@@ -277,8 +277,9 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     }
 
     // Tell readers of the article where it came from. After the copy above,
-    // which may have carried over the source's own mark.
-    if ($source->post_type === 'post' && function_exists('update_field') && function_exists('get_field')) {
+    // which may have carried over the source's own mark. An answer with no text
+    // in it replaced nothing, so the marks stay as they are.
+    if ($source->post_type === 'post' && !empty($update) && function_exists('update_field') && function_exists('get_field')) {
         cdcf_record_translation_origin((int) $post_id, (int) $source_id, $source_lang, $target_lang);
     }
 

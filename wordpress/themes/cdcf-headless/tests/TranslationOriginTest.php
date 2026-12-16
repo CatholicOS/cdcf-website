@@ -110,4 +110,20 @@ final class TranslationOriginTest extends TestCase
             ['field_translated_from', 'en', 101],
         ], $this->writes);
     }
+
+    /** The same holds once a person has reviewed the source and cleared its mark. */
+    public function test_a_reviewed_source_also_corrects_the_other_translations(): void
+    {
+        $this->stubMarks(
+            [100 => '', 101 => 'it', 102 => ''],
+            ['en' => 100, 'it' => 99, 'es' => 101, 'de' => 102]
+        );
+
+        cdcf_record_translation_origin(99, 100, 'en', 'it');
+
+        $this->assertSame([
+            ['field_translated_from', 'en', 99],
+            ['field_translated_from', 'en', 101],
+        ], $this->writes);
+    }
 }

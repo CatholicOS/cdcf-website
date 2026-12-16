@@ -71,6 +71,7 @@ final class ProcessTranslationTest extends TestCase
      */
     private function stubCommonFunctions(): void
     {
+        Functions\when('pll_get_post_translations')->justReturn([]);
         Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
         Functions\when('sanitize_text_field')->returnArg(1);
         Functions\when('sanitize_textarea_field')->returnArg(1);
@@ -565,6 +566,12 @@ final class ProcessTranslationTest extends TestCase
             [],
             $this->originWrites([], new WP_Error('openai_error', 'Down'))
         );
+    }
+
+    /** An answer with no text in it leaves the article's text, and so its mark. */
+    public function test_does_not_record_an_origin_when_no_text_was_translated(): void
+    {
+        $this->assertSame([], $this->originWrites([], []));
     }
 
     public function test_source_language_read_from_source_post_not_site_default(): void
