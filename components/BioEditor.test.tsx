@@ -12,7 +12,7 @@ import BioEditor from './BioEditor'
 
 const t = messages.MyBio
 const fetchMock = vi.fn()
-const GERMAN_BIO = { id: 703, title: 'Ich', content: '<p>Bio.</p>' }
+const GERMAN_BIO = { id: 703, title: 'Ich', content: 'Bio.' }
 
 beforeEach(() => {
   fetchMock.mockReset()
