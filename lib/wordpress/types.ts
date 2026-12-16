@@ -183,6 +183,7 @@ export interface WPTranslationOrigin {
   postSettings: {
     /** Locale of the original (an ACF select, hence a list); empty if none. */
     translatedFrom: (string | null)[] | null
+    translationReviewed?: boolean | null
   } | null
   /** The article in its other languages, as far as they are public. */
   translations: { slug: string; language: { code: string } | null }[] | null

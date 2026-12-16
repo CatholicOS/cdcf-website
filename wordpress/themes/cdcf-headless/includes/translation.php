@@ -106,6 +106,17 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         return new WP_Error('source_missing', "Source post {$source_id} not found.");
     }
 
+    // Checked here as well as when queuing: the original may have become known
+    // while the job waited.
+    $refusal = cdcf_refuse_unless_original((int) $source_id);
+    if ($refusal) {
+        error_log("cdcf_process_translation: Refused post {$source_id} as a source: " . $refusal->get_error_message());
+        if (function_exists('cdcf_translation_status_set_failed')) {
+            cdcf_translation_status_set_failed((int) $post_id, $refusal->get_error_message());
+        }
+        return $refusal;
+    }
+
     // Collect translatable strings.
     $strings = [];
     if ($source->post_title)   $strings['post_title']   = $source->post_title;
@@ -276,11 +287,10 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         }
     }
 
-    // Tell readers of the article where it came from. After the copy above,
-    // which may have carried over the source's own mark. An answer with no text
-    // in it replaced nothing, so the marks stay as they are.
-    if ($source->post_type === 'post' && !empty($update) && function_exists('update_field') && function_exists('get_field')) {
-        cdcf_record_translation_origin((int) $post_id, (int) $source_id, $source_lang, $target_lang);
+    // Record where the article came from. An answer with no text in it
+    // replaced nothing, so the record stays as it is.
+    if ($source->post_type === 'post' && !empty($update) && function_exists('update_field')) {
+        cdcf_record_translation_origin((int) $post_id, $source_lang);
     }
 
     // Copy featured image, using the translated media ID for this language.

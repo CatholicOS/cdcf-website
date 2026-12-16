@@ -59,6 +59,8 @@ final class TranslateAllHandlerTest extends TestCase
             }
         );
         Functions\when('delete_post_meta')->justReturn(true);
+        Functions\when('get_post_type')->justReturn('attachment');
+        Functions\when('get_field')->justReturn('');
         // The reparent backfill sweep only runs for hierarchical types; these
         // tests exercise flat posts, so it must no-op.
         Functions\when('is_post_type_hierarchical')->justReturn(false);
@@ -584,5 +586,22 @@ final class TranslateAllHandlerTest extends TestCase
         $this->assertInstanceOf(WP_Error::class, $result);
         $this->assertSame('not_found', $result->get_error_code());
         $this->assertSame(404, $result->get_error_data()['status']);
+    }
+
+    /** An article's translation is never translated in turn. */
+    public function test_refuses_a_source_that_is_a_translation(): void
+    {
+        Functions\when('get_post')->justReturn($this->makeSource(['post_type' => 'post']));
+        Functions\when('get_post_type')->justReturn('post');
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('get_field')->justReturn('it');
+        Functions\expect('wp_insert_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_enqueue_all_translations(1409);
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('not_the_original', $result->get_error_code());
+        $this->assertSame([], $this->saveCalls);
     }
 }

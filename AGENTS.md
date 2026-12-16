@@ -77,7 +77,7 @@ Headless CMS: Next.js 15 (App Router) frontend fetches content from WordPress vi
 - **ACF field groups:** Shared (hero, cta) + per-template (homeFields, aboutFields, etc.) + per-CPT
 - **Page templates:** Home, About, Projects, Community, Blog, Contact, Events
 - **Events:** shared event fields (dates, status, registration URL, series, organizers, press) are read only from the English post; see [docs/events.md](docs/events.md)
-- **Translated articles:** the AI translation stores the original's language in the article's `translated_from` field (`includes/translation-origin.php`), and the article page shows a note linking to the original. Editors clear the field once a person has reviewed the translation. The website reads it in its own query (`getTranslationOrigin`), so that a WordPress without the field only loses the note
+- **Translated articles:** the AI translation stores the original's language in the article's `translated_from` field (`includes/translation-origin.php`), and the article page shows a note linking to the original until an editor ticks `translation_reviewed`. Only an article's original can be translated (`cdcf_refuse_unless_original()`, checked when queuing and again by the worker; error `not_the_original`, `409`), so a translation never overwrites the author's text. Bios and other content are not restricted. The website reads it in its own query (`getTranslationOrigin`), so that a WordPress without the field only loses the note
 - **CORS headers** for GraphQL, **preview URL rewriting** to Next.js draft mode, **AI translation** via OpenAI
 - **Custom REST endpoints** under `cdcf/v1` namespace (see REST API Endpoints below)
 
@@ -268,7 +268,7 @@ Atomic counterpart to `POST /translate`. Where the per-language `/translate` end
 
 **Returns:** `{ source_id, source_lang, post_ids: { lang: post_id, ... }, queued: [lang, ...], queue: "redis" | "wp-cron", message, errors: [string, ...] }`. `post_ids` excludes the source language. `errors` carries non-fatal warnings (e.g. an individual language draft failed to create — the other survivors are still linked + queued; or attachment plumbing copy failed but the post itself exists). On unrecoverable failure (`pll_save_post_translations` returns `false`) every newly-created draft is force-deleted before the error is returned, so a failed call leaves no orphans behind.
 
-**Status codes:** `202` on success (translations queued, worker will run them), `400` on missing/zero `source_id` or when only the source language is configured (`no_targets`), `404` when the source post doesn't exist, `500` when Polylang is missing, when the source has no language and no Polylang default is set, when every per-language create fails (`all_creates_failed`), or when the single atomic `pll_save_post_translations()` call fails (`link_failed` — drafts rolled back).
+**Status codes:** `202` on success (translations queued, worker will run them), `400` on missing/zero `source_id` or when only the source language is configured (`no_targets`), `404` when the source post doesn't exist, `409` when the source is an article that is itself a translation (`not_the_original`), `500` when Polylang is missing, when the source has no language and no Polylang default is set, when every per-language create fails (`all_creates_failed`), or when the single atomic `pll_save_post_translations()` call fails (`link_failed` — drafts rolled back).
 
 ### `GET /translation-status`
 

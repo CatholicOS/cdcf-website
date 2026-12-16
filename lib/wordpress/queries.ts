@@ -426,7 +426,7 @@ export const GET_POST_BY_ID = `
 // first in a deploy) rejects the whole query.
 const TRANSLATION_ORIGIN_FIELDS = `
   language { code }
-  postSettings { translatedFrom }
+  postSettings { translatedFrom translationReviewed }
   translations {
     slug
     language { code }

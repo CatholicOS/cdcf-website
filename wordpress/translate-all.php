@@ -138,6 +138,13 @@ function cdcf_translation_has_content( $post_id, $translatable_types ) {
 // ── Translate each post into each target language ───────────────────
 
 foreach ( $source_posts as $source ) {
+    // An article written in another language is not translated from this one.
+    if ( function_exists( 'cdcf_refuse_unless_original' ) && null !== cdcf_refuse_unless_original( $source->ID ) ) {
+        WP_CLI::log( "  [{$source->post_type}] \"{$source->post_title}\" is itself a translation, skipped." );
+        $stats['skipped']++;
+        continue;
+    }
+
     $existing = pll_get_post_translations( $source->ID );
 
     foreach ( $target_langs as $lang ) {
@@ -258,6 +265,10 @@ foreach ( $source_posts as $source ) {
                     }
                 }
             }
+        }
+
+        if ( 'post' === $source->post_type && ! empty( $translated ) && function_exists( 'cdcf_record_translation_origin' ) ) {
+            cdcf_record_translation_origin( (int) $translation_id, $default_lang );
         }
 
         if ( $is_update ) {

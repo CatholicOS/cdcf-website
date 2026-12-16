@@ -138,6 +138,7 @@ export async function getPostBySlug(
 function toTranslationOrigin(
   post: WPTranslationOrigin | null | undefined
 ): TranslationOrigin | null {
+  if (post?.postSettings?.translationReviewed) return null
   const from = post?.postSettings?.translatedFrom?.[0]
   const locale = locales.find((l) => l === from)
   if (!locale || post?.language?.code === langCode(locale)) return null

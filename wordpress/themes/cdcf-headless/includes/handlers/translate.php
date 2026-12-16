@@ -133,6 +133,11 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
         return new WP_Error('polylang_missing', 'Polylang is not active.', ['status' => 500]);
     }
 
+    $refusal = cdcf_refuse_unless_original($source_id);
+    if ($refusal) {
+        return $refusal;
+    }
+
     // Best-effort side-effect failures (attachment plumbing) after the post
     // exists; the primary success signal (post_id + queue) is unchanged (#109).
     $errors = [];

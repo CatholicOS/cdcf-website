@@ -828,6 +828,21 @@ describe('getTranslationOrigin', () => {
     await expect(getTranslationOrigin('p', 'en')).resolves.toBeNull()
   })
 
+  it('gives null once a person has reviewed the translation', async () => {
+    const reviewed = article(['it'])
+    wpQueryMock.mockResolvedValueOnce({
+      post: {
+        translation: {
+          ...reviewed,
+          postSettings: { translatedFrom: ['it'], translationReviewed: true },
+        },
+      },
+    })
+
+    await expect(getTranslationOrigin('p', 'en')).resolves.toBeNull()
+    expect(wpQueryMock.mock.calls[0][0]).toContain('translationReviewed')
+  })
+
   it('describes the English article when the page falls back to it', async () => {
     wpQueryMock
       .mockResolvedValueOnce({ post: { translation: null } })

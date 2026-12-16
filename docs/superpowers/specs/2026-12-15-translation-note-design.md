@@ -20,16 +20,23 @@ to the English article shows the note when that text is itself a translation.
 
 - WordPress stores the original's language on each translated article, in a
   **Automatically translated from** setting on the article screen.
-- The AI translation fills it in when it finishes, so translating again
-  restores it. A translation of a translation names the true original.
-- An editor who has reviewed or rewritten a translation clears the setting,
-  and the note disappears.
+- The AI translation fills it in when it finishes, and it stays.
+- An editor who has reviewed a translation ticks **Reviewed by a person**, and
+  the note disappears. Translating again unticks it.
+- Only the original can be translated (added at the owner's request on
+  2026-12-16). WordPress refuses any other source, whether asked by a button,
+  the API or a queued job, so a translation never overwrites the author's text.
+  Editing an article never starts a translation.
+- The translation box on the article screen works from the original, whichever
+  language that is. An article whose original is not recorded counts as a
+  translation of its English version, or as the original if it has none.
 - The 25 existing translations are marked as translated from English
   (confirmed by the owner on 2026-12-15).
 
 ## Non-goals
 
-- Projects, events, bios and pages.
+- Projects, events, bios and pages. A bio can be translated from any language:
+  its owner edits it, in the language they choose.
 - A note on blog cards or the All articles index: nearly every entry on the
   five other languages would carry it.
 

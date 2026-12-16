@@ -72,6 +72,7 @@ final class ProcessTranslationTest extends TestCase
     private function stubCommonFunctions(): void
     {
         Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('get_post_type')->justReturn('post');
         Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
         Functions\when('sanitize_text_field')->returnArg(1);
         Functions\when('sanitize_textarea_field')->returnArg(1);
@@ -572,6 +573,25 @@ final class ProcessTranslationTest extends TestCase
     public function test_does_not_record_an_origin_when_no_text_was_translated(): void
     {
         $this->assertSame([], $this->originWrites([], []));
+    }
+
+    /** A job queued from a translation is refused before anything is sent. */
+    public function test_refuses_to_translate_a_translation(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost());
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('get_field')->alias(
+            static fn(string $name, int $id): string => $name === 'translated_from' && $id === 100 ? 'it' : ''
+        );
+        Functions\expect('cdcf_openai_translate')->never();
+        Functions\expect('wp_update_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_process_translation(99, 100, 'it');
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('not_the_original', $result->get_error_code());
     }
 
     public function test_source_language_read_from_source_post_not_site_default(): void

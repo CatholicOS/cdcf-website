@@ -128,6 +128,11 @@ function cdcf_enqueue_all_translations(int $source_id) {
         return new WP_Error('not_found', "Source post {$source_id} not found.", ['status' => 404]);
     }
 
+    $refusal = cdcf_refuse_unless_original($source_id);
+    if ($refusal) {
+        return $refusal;
+    }
+
     $source_lang = pll_get_post_language($source_id);
     if (!$source_lang) {
         $source_lang = pll_default_language('slug');
