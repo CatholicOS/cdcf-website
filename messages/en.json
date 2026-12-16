@@ -266,7 +266,8 @@
     "previousPage": "Previous",
     "nextPage": "Next",
     "pageOf": "Page {page} of {total}",
-    "pagination": "Blog pages"
+    "pagination": "Blog pages",
+    "taggedWith": "Articles tagged “{tag}”"
   },
   "preview": {
     "banner": "Preview mode — showing unpublished draft content.",

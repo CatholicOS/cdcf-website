@@ -152,6 +152,14 @@ export interface WPCommunityProject {
  */
 export type Nicename = string & { readonly __brand: 'Nicename' }
 
+/** An article's tag. Each language has its own, linked as translations. */
+export interface WPTag {
+  name: string
+  slug: string
+  /** The English tag; null when it has none. */
+  translation: { slug: string } | null
+}
+
 export interface WPPost {
   title: string
   slug: string
@@ -170,7 +178,7 @@ export interface WPPost {
     }
   }
   tags: {
-    nodes: { name: string }[]
+    nodes: WPTag[]
   }
   postSettings: {
     hideFromBlog: boolean | null

@@ -4,13 +4,16 @@ vi.mock('./wordpress/api', () => ({
   getPosts: vi.fn(),
   getAuthors: vi.fn(async () => []),
   getSubstackAuthors: vi.fn(async () => []),
+  getTagNames: vi.fn(async () => new Map([['cdcf', 'CDCF (it)']])),
 }))
 vi.mock('./substack', () => ({ getSubstackPosts: vi.fn() }))
 
 import {
   blogPageSize,
+  entriesWithTag,
   entryDate,
   getBlogEntries,
+  getTagSlugs,
   groupByMonth,
   mergeFeed,
   paginate,
@@ -18,7 +21,7 @@ import {
 } from './blog-list'
 import type { DirectoryAuthor } from './author-directory'
 import { getSubstackPosts, type SubstackPost } from './substack'
-import { getPosts } from './wordpress/api'
+import { getAuthors, getPosts, getTagNames } from './wordpress/api'
 import type { WPPage, WPPost } from './wordpress/types'
 
 const wpPost = (slug: string, date: string | null) => ({ slug, date }) as WPPost
@@ -28,6 +31,7 @@ const wp = (slug: string, date: string | null): FeedEntry => ({
   kind: 'wp',
   post: wpPost(slug, date),
   byline: [],
+  tags: [],
 })
 const ids = (entries: FeedEntry[]) =>
   entries.map((e) => (e.kind === 'wp' ? e.post.slug : e.post.url))
@@ -105,6 +109,62 @@ describe('bylines', () => {
 
   it('is empty for an article without an author', () => {
     expect(byline({ slug: 'a' })).toEqual([])
+  })
+})
+
+describe('tags', () => {
+  const cdcf = {
+    ...wpPost('a', '2026-06-06T00:00:00'),
+    tags: {
+      nodes: [
+        { name: 'La CDCF', slug: 'cdcf-it', translation: { slug: 'cdcf' } },
+      ],
+    },
+  }
+  const tagged = {
+    ...ssPost('s', '2026-12-01T19:20:32.000Z'),
+    tags: [
+      { slug: 'cdcf', name: 'CDCF' },
+      { slug: 'building', name: 'Building' },
+    ],
+  }
+
+  it('finds both kinds of article by the English slug', () => {
+    const entries = mergeFeed([cdcf], [tagged, ssPost('x', '2026-01-01')])
+    const found = entriesWithTag(entries, 'cdcf')
+    expect(ids(found?.entries ?? [])).toEqual(['s', 'a'])
+    expect(found?.tag).toEqual({ slug: 'cdcf', name: 'La CDCF' })
+    expect(entriesWithTag(entries, 'building')?.tag.name).toBe('Building')
+  })
+
+  it('is null for a tag no article has', () => {
+    const entries = mergeFeed([cdcf], [tagged])
+    expect(entriesWithTag(entries, 'cdcf-it')).toBeNull()
+    expect(entriesWithTag(entries, 'other')).toBeNull()
+  })
+
+  it('keeps the WordPress articles of a tag without Substack', () => {
+    const found = entriesWithTag(mergeFeed([cdcf], []), 'cdcf')
+    expect(ids(found?.entries ?? [])).toEqual(['a'])
+  })
+
+  it('lists each slug once, asking only for the articles', async () => {
+    vi.mocked(getPosts).mockResolvedValue([cdcf])
+    vi.mocked(getSubstackPosts).mockResolvedValue([tagged])
+    vi.mocked(getTagNames).mockClear()
+    vi.mocked(getAuthors).mockClear()
+    expect((await getTagSlugs('it')).sort()).toEqual(['building', 'cdcf'])
+    expect(getPosts).toHaveBeenCalledWith('it')
+    expect(getTagNames).not.toHaveBeenCalled()
+    expect(getAuthors).not.toHaveBeenCalled()
+  })
+
+  it('names Substack tags as WordPress does', async () => {
+    vi.mocked(getPosts).mockResolvedValue([])
+    vi.mocked(getSubstackPosts).mockResolvedValue([tagged])
+    const [entry] = await getBlogEntries('it')
+    expect(entry.tags.map((tag) => tag.name)).toEqual(['CDCF (it)', 'Building'])
+    expect(getTagNames).toHaveBeenCalledWith('it')
   })
 })
 

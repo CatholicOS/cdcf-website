@@ -20,11 +20,18 @@ import {
   getProjects,
   getProjectsForSitemap,
   getSponsors,
+  getTagNames,
   getPartners,
   getTranslationOrigin,
   getTranslationOriginPreview,
 } from './api'
-import { GET_POST_BY_ID, GET_POST_BY_SLUG } from './queries'
+import {
+  GET_POST_BY_ID,
+  GET_POST_BY_SLUG,
+  GET_POSTS,
+  GET_POSTS_BY_AUTHOR,
+  GET_TAGS,
+} from './queries'
 
 const wpQueryMock = vi.mocked(wpQuery)
 
@@ -324,6 +331,58 @@ describe('getAllPages mapping', () => {
     wpQueryMock.mockRejectedValueOnce(new Error('boom'))
 
     await expect(getAllPages('en')).resolves.toEqual([])
+  })
+})
+
+describe('tag queries', () => {
+  it.each([GET_TAGS, GET_POSTS, GET_POSTS_BY_AUTHOR, GET_POST_BY_SLUG])(
+    'ask for the English slug, which is the address of a tag page',
+    (query) => {
+      expect(query).toMatch(/translation\(language: EN\) \{\s+slug\s+\}/)
+    }
+  )
+
+  it('include tags without WordPress articles, which name Substack tags', () => {
+    expect(GET_TAGS).toContain('hideEmpty: false')
+  })
+})
+
+describe('getTagNames', () => {
+  const node = (name: string, slug: string, english: string | null) => ({
+    name,
+    slug,
+    translation: english ? { slug: english } : null,
+  })
+
+  it('names every tag of the language by its English slug', async () => {
+    wpQueryMock
+      .mockResolvedValueOnce({
+        tags: {
+          pageInfo: { hasNextPage: true, endCursor: 'c1' },
+          nodes: [node('introduzione', 'introduzione-it', 'intro')],
+        },
+      })
+      .mockResolvedValueOnce({
+        tags: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [node('comunità', 'comunita-it', null)],
+        },
+      })
+
+    expect([...(await getTagNames('it'))]).toEqual([
+      ['intro', 'introduzione'],
+      ['comunita-it', 'comunità'],
+    ])
+    expect(wpQueryMock.mock.calls.map((call) => call[1])).toEqual([
+      { language: 'IT', after: null },
+      { language: 'IT', after: 'c1' },
+    ])
+  })
+
+  it('is empty when the tags cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    wpQueryMock.mockRejectedValueOnce(new Error('boom'))
+    expect((await getTagNames('it')).size).toBe(0)
   })
 })
 

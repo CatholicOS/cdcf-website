@@ -21,6 +21,7 @@ import {
   GET_PROJECT_BY_ID,
   GET_PROJECT_BY_SLUG,
   GET_SPONSORS,
+  GET_TAGS,
   GET_PARTNERS,
   GET_TRANSLATION_ORIGIN,
   GET_TRANSLATION_ORIGIN_BY_ID,
@@ -34,6 +35,7 @@ import {
   GET_EVENTS_FOR_SITEMAP,
   GET_EVENT_SERIES_FOR_SITEMAP,
 } from './queries'
+import { wpTags } from '../blog-tags'
 import { locales } from '@/src/i18n/routing'
 import type {
   Nicename,
@@ -47,6 +49,7 @@ import type {
   WPPost,
   WPProject,
   WPSponsor,
+  WPTag,
   WPPartner,
   WPTeamMember,
   WPTranslationOrigin,
@@ -244,6 +247,26 @@ export async function getPosts(
   } catch (error) {
     console.error('Failed to fetch posts:', error)
     return []
+  }
+}
+
+/**
+ * The name of every tag in this language, by its English slug. Empty when
+ * they cannot be read.
+ */
+export async function getTagNames(
+  locale: string
+): Promise<Map<string, string>> {
+  try {
+    const tags = await wpQueryAllNodes(
+      GET_TAGS,
+      { language: langCode(locale) },
+      (data: { tags: Connection<WPTag> }) => data.tags
+    )
+    return new Map(wpTags(tags).map(({ slug, name }) => [slug, name]))
+  } catch (error) {
+    console.error('Failed to fetch tags:', error)
+    return new Map()
   }
 }
 

@@ -2,7 +2,11 @@ import type { Metadata } from 'next'
 import Image from 'next/image'
 import { notFound } from 'next/navigation'
 import { setRequestLocale, getTranslations } from 'next-intl/server'
-import { getPostsByAuthor, getTeamMemberProfile } from '@/lib/wordpress/api'
+import {
+  getPostsByAuthor,
+  getTagNames,
+  getTeamMemberProfile,
+} from '@/lib/wordpress/api'
 import {
   findAuthor,
   getAuthorDirectory,
@@ -68,14 +72,20 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
   const { author, nicename, handle } = found
 
   const teamMemberId = linkedTeamMemberId(author)
-  const [teamMember, posts, substack] = await Promise.all([
+  const [teamMember, posts, substack, tagNames] = await Promise.all([
     teamMemberId
       ? getTeamMemberProfile(teamMemberId, lang)
       : Promise.resolve(null),
     nicename ? getPostsByAuthor(nicename, lang, 50) : Promise.resolve([]),
     handle ? getSubstackPosts() : Promise.resolve([]),
+    getTagNames(lang),
   ])
-  const entries = mergeFeed(posts, postsByHandle(substack, handle), directory)
+  const entries = mergeFeed(
+    posts,
+    postsByHandle(substack, handle),
+    directory,
+    tagNames
+  )
 
   const profile = resolveAuthorProfile(author, teamMember)
   // Precompute stable, unique keys (index prefix guards against duplicate

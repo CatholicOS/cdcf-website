@@ -1,3 +1,4 @@
+import type { BlogTag } from './blog-tags'
 import { decodeEntities } from './decode-entities'
 
 /** The Foundation's Substack publication (newsletter). */
@@ -51,6 +52,8 @@ export interface SubstackPost {
    * Substack data, so it is shown untranslated.
    */
   section?: string | null
+  /** Its visible tags, under Substack's names; the RSS feed has none. */
+  tags?: BlogTag[]
 }
 
 /** One page of Substack's archive API, reduced to what the blog uses. */
@@ -138,6 +141,7 @@ function parseArchivePost(value: unknown): SubstackPost | null {
   const bylines = Array.isArray(fields.publishedBylines)
     ? fields.publishedBylines
     : []
+  const tags = Array.isArray(fields.postTags) ? fields.postTags : []
   return {
     title,
     excerpt: nonEmpty(fields.subtitle) ?? nonEmpty(fields.description) ?? '',
@@ -150,6 +154,11 @@ function parseArchivePost(value: unknown): SubstackPost | null {
     date: new Date(time).toISOString(),
     image: substackImage(nonEmpty(fields.cover_image) ?? ''),
     section: nonEmpty(fields.section_name),
+    tags: tags.map(fieldsOf).flatMap((tag) => {
+      const name = nonEmpty(tag.name)
+      const slug = nonEmpty(tag.slug)?.toLowerCase()
+      return name && slug && tag.hidden !== true ? [{ slug, name }] : []
+    }),
   }
 }
 
@@ -232,7 +241,7 @@ async function readArchive(signal: AbortSignal): Promise<SubstackPost[]> {
 
 /**
  * All of the publication's posts, refreshed hourly. The RSS feed, which only
- * carries the latest ones and no sections, stands in when the archive cannot
+ * carries the latest ones and no sections or tags, stands in when the archive cannot
  * be read. None when neither can, so the blog still shows its own articles.
  */
 export async function getSubstackPosts(): Promise<SubstackPost[]> {

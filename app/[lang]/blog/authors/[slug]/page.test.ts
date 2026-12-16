@@ -5,6 +5,7 @@ const api = vi.hoisted(() => ({
   getSubstackAuthors: vi.fn(),
   getPostsByAuthor: vi.fn(),
   getTeamMemberProfile: vi.fn(async () => null),
+  getTagNames: vi.fn(async () => new Map([['intro', 'introduzione']])),
 }))
 vi.mock('@/lib/wordpress/api', () => api)
 const getSubstackPosts = vi.hoisted(() => vi.fn())
@@ -54,10 +55,16 @@ async function structuredPerson(slug: string) {
     : undefined
 }
 
+/** The entries of an author page's article list, in order. */
+async function entriesOf(slug: string, lang = 'en') {
+  return feedEntries(
+    await AuthorPage({ params: Promise.resolve({ lang, slug }) })
+  )
+}
+
 /** The addresses of the listed articles, in order. */
 async function listed(slug: string, lang = 'en') {
-  const page = await AuthorPage({ params: Promise.resolve({ lang, slug }) })
-  return feedEntries(page)?.map((e) =>
+  return (await entriesOf(slug, lang))?.map((e) =>
     e.kind === 'wp' ? e.post.slug : e.post.url
   )
 }
@@ -84,6 +91,7 @@ beforeEach(() => {
       url: 'nov',
       date: '2026-11-01T00:00:00Z',
       authors: [{ name: 'B', handle: 'ben' }],
+      tags: [{ slug: 'intro', name: 'intro' }],
     },
     {
       url: 'may',
@@ -101,6 +109,12 @@ describe('/blog/authors/[slug]', () => {
   it('shows someone who only writes on Substack', async () => {
     expect(await listed('ben-roe', 'it')).toEqual(['nov'])
     expect(api.getPostsByAuthor).not.toHaveBeenCalled()
+  })
+
+  it('names tags in the language of the page', async () => {
+    const [entry] = (await entriesOf('ben-roe', 'it')) ?? []
+    expect(entry.tags).toEqual([{ slug: 'intro', name: 'introduzione' }])
+    expect(api.getTagNames).toHaveBeenCalledWith('it')
   })
 
   it('keeps the WordPress articles when Substack has none', async () => {

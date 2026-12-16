@@ -266,7 +266,8 @@
     "previousPage": "Précédente",
     "nextPage": "Suivante",
     "pageOf": "Page {page} sur {total}",
-    "pagination": "Pages du blog"
+    "pagination": "Pages du blog",
+    "taggedWith": "Articles avec le mot-clé « {tag} »"
   },
   "preview": {
     "banner": "Mode aperçu — affichage d'un brouillon non publié.",

@@ -10,6 +10,8 @@ import {
 } from '@/lib/wordpress/api'
 import { getAuthorDirectory } from '@/lib/author-directory'
 import { deriveAuthorSlug } from '@/lib/author-profile'
+import { getTagSlugs } from '@/lib/blog-list'
+import { tagHref } from '@/lib/blog-tags'
 
 export const revalidate = 3600
 
@@ -123,6 +125,20 @@ function translatedEntries(
   })
 }
 
+/**
+ * The slugs of the tags each language has a page for. A tag page exists only
+ * where a listed article has the tag, so this can differ by language.
+ */
+async function tagsByLocale(): Promise<Map<string, Set<string>>> {
+  return new Map(
+    await Promise.all(
+      locales.map(
+        async (locale) => [locale, new Set(await getTagSlugs(locale))] as const
+      )
+    )
+  )
+}
+
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ lang: string }> }
@@ -133,18 +149,27 @@ export async function GET(
     return new Response('Not Found', { status: 404 })
   }
 
-  const [pages, posts, projects, collaborations, events, eventSeries, authors] =
-    await Promise.all([
-      getAllPages(lang, { tags: ['sitemap'] }),
-      getPostsForSitemap(lang, { tags: ['sitemap'] }),
-      getProjectsForSitemap(lang, { tags: ['sitemap'] }),
-      getAcademicCollaborationsForSitemap(lang, { tags: ['sitemap'] }),
-      getEventsForSitemap(lang, { tags: ['sitemap'] }),
-      getEventSeriesForSitemap(lang, { tags: ['sitemap'] }),
-      // Authors are language-independent (the public slug is derived from the
-      // display name, identical across locales), so this isn't fetched per-lang.
-      getAuthorDirectory(),
-    ])
+  const [
+    pages,
+    posts,
+    projects,
+    collaborations,
+    events,
+    eventSeries,
+    authors,
+    tags,
+  ] = await Promise.all([
+    getAllPages(lang, { tags: ['sitemap'] }),
+    getPostsForSitemap(lang, { tags: ['sitemap'] }),
+    getProjectsForSitemap(lang, { tags: ['sitemap'] }),
+    getAcademicCollaborationsForSitemap(lang, { tags: ['sitemap'] }),
+    getEventsForSitemap(lang, { tags: ['sitemap'] }),
+    getEventSeriesForSitemap(lang, { tags: ['sitemap'] }),
+    // Authors are language-independent (the public slug is derived from the
+    // display name, identical across locales), so this isn't fetched per-lang.
+    getAuthorDirectory(),
+    tagsByLocale(),
+  ])
 
   const entries: string[] = []
 
@@ -204,6 +229,20 @@ export async function GET(
     const path = `/blog/authors/${deriveAuthorSlug(author)}`
     entries.push(
       urlEntry(buildUrl(lang, path), listingLastmod, 'monthly', 0.3, path)
+    )
+  }
+
+  for (const slug of tags.get(lang) ?? []) {
+    const path = tagHref(slug)
+    entries.push(
+      urlEntry(
+        buildUrl(lang, path),
+        listingLastmod,
+        'weekly',
+        0.3,
+        path,
+        locales.filter((locale) => tags.get(locale)?.has(slug))
+      )
     )
   }
 

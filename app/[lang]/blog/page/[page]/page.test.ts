@@ -5,6 +5,7 @@ vi.mock('@/lib/wordpress/api', () => ({
   getPage,
   getAuthors: vi.fn(async () => []),
   getSubstackAuthors: vi.fn(async () => []),
+  getTagNames: vi.fn(async () => new Map()),
   getPosts: vi.fn(async () =>
     Array.from({ length: 7 }, (_, i) => ({
       slug: `p${i}`,
