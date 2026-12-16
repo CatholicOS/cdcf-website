@@ -409,7 +409,8 @@ function cdcf_zitadel_bearer_provision_under_lock(string $sub, string $email, ar
     global $wpdb;
 
     $has_db    = isset($wpdb) && is_object($wpdb) && method_exists($wpdb, 'get_var');
-    $lock_name = 'cdcf_sign_in_' . md5($sub);
+    // MySQL allows 64 characters in a lock name.
+    $lock_name = 'cdcf_sign_in_' . substr(hash('sha256', $sub), 0, 40);
     if ($has_db && (int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock_name, 10)) !== 1) {
         error_log('[cdcf-zitadel-bearer] no lock to create an account; refusing this request');
         return 0;
