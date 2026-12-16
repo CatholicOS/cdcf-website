@@ -1557,7 +1557,7 @@ add_action('acf/init', function () {
                 'label'        => 'Substack handle',
                 'name'         => 'substack_handle',
                 'type'         => 'text',
-                'instructions' => 'The name after @ on this person\'s Substack profile. Their Substack articles then appear on their author page, which becomes public.',
+                'instructions' => 'The name after @ on this person\'s Substack profile. Their Substack articles then appear on their author page, which becomes public. Their display name must be their real name, not their login or email address.',
                 'show_in_graphql' => false,
                 'show_in_rest' => false,
             ],

@@ -27,7 +27,7 @@ function fromSubstack(writer: WPSubstackAuthor): WPAuthor {
     slug: writer.handle as Nicename,
     description: writer.description,
     url: writer.url,
-    avatar: { url: writer.avatarUrl },
+    avatar: null,
     authorProfile: {
       authorTeamMember: writer.teamMemberId
         ? { nodes: [{ databaseId: writer.teamMemberId }] }

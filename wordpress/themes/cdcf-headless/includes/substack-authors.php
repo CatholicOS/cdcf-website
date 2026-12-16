@@ -7,7 +7,8 @@
  * writes on Substack is. Rather than make their whole user record public,
  * this list carries the fields an author page needs. It leaves out the login,
  * nickname and nicename: for accounts created by website sign-in they are, or
- * are made from, the person's email address.
+ * are made from, the person's email address. The avatar is left out too: its
+ * address is a hash of the email, which a guess can be checked against.
  */
 
 defined('ABSPATH') || exit;
@@ -19,32 +20,32 @@ defined('ABSPATH') || exit;
  */
 function cdcf_substack_authors(): array {
     $users = get_users([
-        'meta_key'     => 'substack_handle',
-        'meta_value'   => '',
-        'meta_compare' => '!=',
-        'orderby'      => 'ID',
+        // Nested, because WordPress ignores an empty top-level `meta_value`,
+        // and ACF stores '' when a profile is saved without a handle.
+        'meta_query' => [['key' => 'substack_handle', 'value' => '', 'compare' => '!=']],
+        'orderby'    => 'ID',
     ]);
 
     $authors = [];
     foreach ($users as $user) {
-        $name = trim((string) $user->display_name);
-        // Sign-in falls back to the email address when a person has no name.
-        if ($name === '' || str_contains($name, '@')) {
+        $name   = trim((string) $user->display_name);
+        $handle = (string) get_user_meta($user->ID, 'substack_handle', true);
+        // An account made without a name shows its email address or login.
+        $private = str_contains($name, '@') || strcasecmp($name, (string) $user->user_login) === 0;
+        if ($handle === '' || $name === '' || $private) {
             continue;
         }
         $bio       = function_exists('get_field')
             ? get_field('author_team_member', "user_{$user->ID}", false)
             : [];
-        $avatar    = get_avatar_url($user->ID);
         $authors[] = [
             'databaseId'   => (int) $user->ID,
-            'handle'       => (string) get_user_meta($user->ID, 'substack_handle', true),
+            'handle'       => $handle,
             'name'         => $name,
             'firstName'    => $user->first_name ?: null,
             'lastName'     => $user->last_name ?: null,
             'description'  => $user->description ?: null,
             'url'          => $user->user_url ?: null,
-            'avatarUrl'    => $avatar ?: null,
             'teamMemberId' => is_array($bio) ? (absint($bio[0] ?? 0) ?: null) : null,
         ];
     }
@@ -63,7 +64,6 @@ function cdcf_register_substack_authors(): void {
             'lastName'     => ['type' => 'String', 'description' => 'Last name'],
             'description'  => ['type' => 'String', 'description' => 'Biographical info'],
             'url'          => ['type' => 'String', 'description' => 'Website'],
-            'avatarUrl'    => ['type' => 'String', 'description' => 'Avatar image'],
             'teamMemberId' => ['type' => 'Int', 'description' => 'ID of the linked team member bio'],
         ],
     ]);

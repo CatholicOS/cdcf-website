@@ -32,7 +32,6 @@ const writer = (databaseId: number, name: string, handle: string) => ({
   lastName: null,
   description: 'Writes.',
   url: 'https://example.org/',
-  avatarUrl: 'https://secure.gravatar.com/avatar/x',
   teamMemberId: 702,
 })
 
@@ -72,7 +71,6 @@ describe('getAuthorDirectory', () => {
         name: 'Ben Roe',
         description: 'Writes.',
         url: 'https://example.org/',
-        avatar: { url: 'https://secure.gravatar.com/avatar/x' },
         authorProfile: { authorTeamMember: { nodes: [{ databaseId: 702 }] } },
       },
     })

@@ -228,7 +228,6 @@ export interface WPSubstackAuthor {
   lastName: string | null
   description: string | null
   url: string | null
-  avatarUrl: string | null
   /** Their linked team_member bio. */
   teamMemberId: number | null
 }

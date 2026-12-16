@@ -14,7 +14,7 @@
 
 - Match on handle only, never on name.
 - Only administrators (`manage_options`) can see or write the handle.
-- `substackAuthors` never returns a login, nicename, nickname or email.
+- `substackAuthors` never returns a login, nicename, nickname, email or avatar (its address is a hash of the email).
 - `substackAuthors` is a query of its own; when it fails, every page renders as today.
 - A Substack outage never hides WordPress articles or an author page.
 - Public author URLs use `deriveAuthorSlug()`.
@@ -66,11 +66,11 @@
 
 **Interfaces:**
 
-- Produces: `cdcf_substack_authors(): array`, rows with `databaseId`, `handle`, `name`, `firstName`, `lastName`, `description`, `url`, `avatarUrl`, `teamMemberId` (0 becomes null).
+- Produces: `cdcf_substack_authors(): array`, rows with `databaseId`, `handle`, `name`, `firstName`, `lastName`, `description`, `url`, `teamMemberId` (0 becomes null).
 - Produces: GraphQL type `SubstackAuthor` with those fields and root field `substackAuthors: [SubstackAuthor]`.
 
 - [x] **Step 1: Write failing tests**
-  - `test_lists_users_with_a_handle`: one row with exactly the nine keys above.
+  - `test_lists_users_with_a_handle`: one row with exactly the eight keys above.
   - `test_never_lists_a_name_that_is_an_email_address`: display name `a@example.org` is left out.
   - `test_links_the_bio`: `author_team_member` `['702']` gives `teamMemberId` 702.
 - [x] **Step 2: Run the suite.** Expected: the three fail.

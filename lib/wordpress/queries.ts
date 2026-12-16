@@ -532,7 +532,6 @@ export const GET_SUBSTACK_AUTHORS = `
       lastName
       description
       url
-      avatarUrl
       teamMemberId
     }
   }
