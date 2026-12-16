@@ -522,17 +522,28 @@ describe('getPostBySlug error + EN-locale paths', () => {
 })
 
 describe('getPosts', () => {
-  it('passes the requested count and locale to GraphQL', async () => {
-    wpQueryMock.mockResolvedValueOnce({ posts: { nodes: [] } })
+  it('follows pageInfo past the first 100 posts', async () => {
+    wpQueryMock
+      .mockResolvedValueOnce({
+        posts: {
+          nodes: [{ title: 'A' }],
+          pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
+        },
+      })
+      .mockResolvedValueOnce({
+        posts: {
+          nodes: [{ title: 'B' }],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      })
 
-    await getPosts('it', 7)
+    const posts = await getPosts('it')
 
-    const variables = wpQueryMock.mock.calls[0][1] as {
-      language: string
-      first: number
-    }
-    expect(variables.language).toBe('IT')
-    expect(variables.first).toBe(7)
+    expect(posts.map((p) => p.title)).toEqual(['A', 'B'])
+    expect(wpQueryMock.mock.calls.map((call) => call[1])).toEqual([
+      expect.objectContaining({ language: 'IT' }),
+      expect.objectContaining({ language: 'IT', after: 'cursor-1' }),
+    ])
   })
 
   it('filters posts with hideFromBlog=true', async () => {

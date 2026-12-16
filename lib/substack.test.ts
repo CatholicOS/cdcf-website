@@ -3,12 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   SUBSTACK_URL,
   getSubstackPosts,
-  mergeFeed,
   parseSubstackArchive,
   parseSubstackFeed,
-  type SubstackPost,
 } from './substack'
-import type { WPPost } from './wordpress/types'
 
 /** One RSS item, as Substack writes it. */
 function item(over: Record<string, string> = {}): string {
@@ -68,6 +65,11 @@ describe('parseSubstackFeed', () => {
     expect(post.image).toBeNull()
   })
 
+  it('keeps a stock photo picked in the Substack editor', () => {
+    const image = 'https://images.unsplash.com/photo-1?w=1080'
+    expect(parseSubstackFeed(feed(item({ image })))[0].image).toBe(image)
+  })
+
   it('returns nothing for something that is not a feed', () => {
     expect(parseSubstackFeed('<html>Down for maintenance</html>')).toEqual([])
   })
@@ -75,55 +77,98 @@ describe('parseSubstackFeed', () => {
 
 const postUrl = `${SUBSTACK_URL}/p/a-community-not-a-product`
 
+/** One archive post, as Substack's API returns it. */
+const archivePost = (over: Record<string, unknown> = {}) => ({
+  title: 'A Community, Not a Product',
+  subtitle: ' What the Foundation is building ',
+  canonical_url: postUrl,
+  post_date: '2026-12-01T19:20:32.154Z',
+  cover_image: 'https://substackcdn.com/image/fetch/x.jpeg',
+  section_name: 'Foundation Updates',
+  publishedBylines: [{ name: 'Stephanie Quesnelle' }],
+  ...over,
+})
+
 describe('parseSubstackArchive', () => {
-  it('maps each post URL to its section and reads the cursor', () => {
+  const parseOne = (over: Record<string, unknown>) =>
+    parseSubstackArchive({ posts: [archivePost(over)] }).posts[0]
+
+  it('reads the fields a card needs', () => {
     const page = parseSubstackArchive({
+      posts: [archivePost()],
+      nextCursor: 'abc==',
+    })
+    expect(page).toEqual({
       posts: [
-        { canonical_url: postUrl, section_name: 'Foundation Updates' },
         {
-          canonical_url: `${SUBSTACK_URL}/p/tollens`,
-          section_name: 'Essays & Analysis',
+          title: 'A Community, Not a Product',
+          excerpt: 'What the Foundation is building',
+          url: postUrl,
+          author: 'Stephanie Quesnelle',
+          date: '2026-12-01T19:20:32.154Z',
+          image: 'https://substackcdn.com/image/fetch/x.jpeg',
+          section: 'Foundation Updates',
         },
       ],
       nextCursor: 'abc==',
     })
-    expect(Object.fromEntries(page.sections)).toEqual({
-      [postUrl]: 'Foundation Updates',
-      [`${SUBSTACK_URL}/p/tollens`]: 'Essays & Analysis',
-    })
-    expect(page.nextCursor).toBe('abc==')
   })
 
-  it('accepts a bare array of posts', () => {
-    const page = parseSubstackArchive([
-      { canonical_url: postUrl, section_name: 'Foundation Updates' },
-    ])
-    expect(page.sections.get(postUrl)).toBe('Foundation Updates')
-    expect(page.nextCursor).toBeNull()
+  it('names every author', () => {
+    expect(
+      parseOne({ publishedBylines: [{ name: 'Ann' }, { name: 'Ben' }] }).author
+    ).toBe('Ann, Ben')
+    expect(parseOne({ publishedBylines: [] }).author).toBe('')
+    expect(parseOne({ publishedBylines: undefined }).author).toBe('')
   })
 
-  it('skips posts without a section or a URL', () => {
+  it('falls back to the description for the excerpt', () => {
+    expect(parseOne({ subtitle: null, description: 'D' }).excerpt).toBe('D')
+    expect(parseOne({ subtitle: null }).excerpt).toBe('')
+  })
+
+  it('treats a blank section as none', () => {
+    expect(parseOne({ section_name: '  ' }).section).toBeNull()
+  })
+
+  it('drops an image from an unknown host', () => {
+    expect(
+      parseOne({ cover_image: 'https://tracker.example/p.gif' }).image
+    ).toBeNull()
+  })
+
+  it('keeps a stock photo picked in the Substack editor', () => {
+    const cover_image = 'https://images.unsplash.com/photo-1?w=1080'
+    expect(parseOne({ cover_image }).image).toBe(cover_image)
+  })
+
+  it('skips posts that cannot be shown', () => {
     const page = parseSubstackArchive({
       posts: [
-        { canonical_url: postUrl, section_name: null },
-        { canonical_url: `${SUBSTACK_URL}/p/b`, section_name: '  ' },
-        { canonical_url: `${SUBSTACK_URL}/p/c` },
-        { section_name: 'Orphan' },
-        { canonical_url: 42, section_name: 'Bad URL' },
+        archivePost({ title: undefined }),
+        archivePost({ post_date: 'soon' }),
+        archivePost({ canonical_url: 'https://evil.example/p/x' }),
+        archivePost({ canonical_url: 42 }),
         null,
         'nonsense',
       ],
       nextCursor: null,
     })
-    expect(page.sections.size).toBe(0)
+    expect(page).toEqual({ posts: [], nextCursor: null })
+  })
+
+  it('accepts a bare array of posts', () => {
+    const page = parseSubstackArchive([archivePost()])
+    expect(page.posts).toHaveLength(1)
     expect(page.nextCursor).toBeNull()
   })
 
   it('returns an empty page for anything that is not an archive', () => {
-    for (const json of [null, undefined, 'x', 7, {}, { posts: 'x' }]) {
-      const page = parseSubstackArchive(json)
-      expect(page.sections.size).toBe(0)
-      expect(page.nextCursor).toBeNull()
+    for (const json of [null, 'x', 7, {}, { posts: 'x' }]) {
+      expect(parseSubstackArchive(json)).toEqual({
+        posts: [],
+        nextCursor: null,
+      })
     }
   })
 })
@@ -167,80 +212,75 @@ describe('getSubstackPosts', () => {
     )
   })
 
-  it("attaches each post's section from the archive", async () => {
+  it('lists posts the RSS feed no longer carries', async () => {
+    const firstPost = `${SUBSTACK_URL}/p/first-post`
     vi.stubGlobal(
       'fetch',
       substackFetch(() =>
         archiveJson({
-          posts: [
-            { canonical_url: postUrl, section_name: 'Foundation Updates' },
-          ],
+          posts: [archivePost(), archivePost({ canonical_url: firstPost })],
           nextCursor: null,
         })
       )
     )
-    const [post] = await getSubstackPosts()
-    expect(post.section).toBe('Foundation Updates')
+    const posts = await getSubstackPosts()
+    expect(posts.map((p) => p.url)).toEqual([postUrl, firstPost])
+    expect(posts[0].section).toBe('Foundation Updates')
   })
 
-  it('follows the cursor to later archive pages, up to a cap', async () => {
+  it('follows the cursor, up to a cap', async () => {
     const archive = vi.fn((url: URL) => {
       const page = Number(url.searchParams.get('cursor') ?? 0)
       return archiveJson({
-        posts:
-          page === 1
-            ? [{ canonical_url: postUrl, section_name: 'Foundation Updates' }]
-            : [],
+        posts: [archivePost({ canonical_url: `${SUBSTACK_URL}/p/${page}` })],
         // Never says it is done: the cap must stop it.
         nextCursor: String(page + 1),
       })
     })
     vi.stubGlobal('fetch', substackFetch(archive))
-    const [post] = await getSubstackPosts()
-    expect(post.section).toBe('Foundation Updates')
-    expect(archive).toHaveBeenCalledTimes(4)
+    expect(await getSubstackPosts()).toHaveLength(20)
+    expect(archive).toHaveBeenCalledTimes(20)
   })
 
-  it('shows posts without a section when the archive fails', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  it('lists a post once when two archive pages repeat it', async () => {
     vi.stubGlobal(
       'fetch',
-      substackFetch(() => Promise.reject(new Error('offline')))
+      substackFetch((url) =>
+        archiveJson({
+          posts: [archivePost()],
+          nextCursor: url.searchParams.has('cursor') ? null : 'next',
+        })
+      )
     )
+    expect(await getSubstackPosts()).toHaveLength(1)
+  })
+
+  it('keeps earlier archive pages when a later one fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal(
+      'fetch',
+      substackFetch(
+        (url) =>
+          url.searchParams.has('cursor')
+            ? new Response('', { status: 500 })
+            : archiveJson({ posts: [archivePost()], nextCursor: 'next' }),
+        () => new Response('', { status: 503 })
+      )
+    )
+    expect((await getSubstackPosts()).map((p) => p.url)).toEqual([postUrl])
+  })
+
+  it.each([
+    ['a failed request', () => Promise.reject(new Error('offline'))],
+    ['a 429', () => new Response('', { status: 429 })],
+    ['an HTML body', () => new Response('<html>', { status: 200 })],
+  ])('falls back to the RSS feed after %s', async (_name, archive) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('fetch', substackFetch(archive))
     const [post] = await getSubstackPosts()
     expect(post.title).toBe('A Community, Not a Product')
     expect(post.section).toBeNull()
     expect(error).toHaveBeenCalled()
-
-    vi.stubGlobal(
-      'fetch',
-      substackFetch(() => new Response('', { status: 429 }))
-    )
-    expect((await getSubstackPosts())[0].section).toBeNull()
-
-    vi.stubGlobal(
-      'fetch',
-      substackFetch(() => new Response('<html>', { status: 200 }))
-    )
-    expect((await getSubstackPosts())[0].section).toBeNull()
-  })
-
-  it('keeps sections from pages read before a later page fails', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.stubGlobal(
-      'fetch',
-      substackFetch((url) =>
-        url.searchParams.has('cursor')
-          ? new Response('', { status: 500 })
-          : archiveJson({
-              posts: [
-                { canonical_url: postUrl, section_name: 'Foundation Updates' },
-              ],
-              nextCursor: 'next',
-            })
-      )
-    )
-    expect((await getSubstackPosts())[0].section).toBe('Foundation Updates')
   })
 
   it('gives up on a stalled feed after eight seconds', async () => {
@@ -276,33 +316,5 @@ describe('getSubstackPosts', () => {
       vi.fn().mockResolvedValue(new Response('', { status: 503 }))
     )
     expect(await getSubstackPosts()).toEqual([])
-  })
-})
-
-describe('mergeFeed', () => {
-  const wp = (slug: string, date: string) => ({ slug, date }) as WPPost
-  const ss = (url: string, date: string) => ({ url, date }) as SubstackPost
-
-  it("orders WordPress posts by their UTC time, not the server's zone", () => {
-    // Local time 23:00 on 1 Dec at UTC-5 is 04:00 UTC on 2 Dec: newer than
-    // a Substack post at 01:00 UTC on 2 Dec, whatever zone the server runs in.
-    const late = {
-      slug: 'late',
-      date: '2026-12-01T23:00:00',
-      dateGmt: '2026-12-02T04:00:00',
-    } as WPPost
-    const merged = mergeFeed([late], [ss('s', '2026-12-02T01:00:00.000Z')], 2)
-    expect(merged[0].kind).toBe('wp')
-  })
-
-  it('interleaves both sources, newest first, up to the limit', () => {
-    const merged = mergeFeed(
-      [wp('a', '2026-06-06T00:00:00'), wp('b', '2026-05-25T00:00:00')],
-      [ss('s1', '2026-12-01T19:20:32.000Z'), ss('s2', '2026-05-30T00:00:00Z')],
-      3
-    )
-    expect(
-      merged.map((e) => (e.kind === 'wp' ? e.post.slug : e.post.url))
-    ).toEqual(['s1', 'a', 's2'])
   })
 })

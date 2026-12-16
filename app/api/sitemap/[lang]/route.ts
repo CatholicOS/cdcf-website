@@ -182,21 +182,29 @@ export async function GET(
   // Blog authors: the index page plus one page per author with published
   // posts. The derived author slug is identical across locales, so each page
   // exists at the same path in every locale (default hreflang alternates).
-  // Authors carry no per-entry modified date, so use the request time.
-  const authorsLastmod = new Date().toISOString()
+  // Authors carry no per-entry modified date, so use the request time. The
+  // index of all articles is listed with them, the same way.
+  const listingLastmod = new Date().toISOString()
   entries.push(
     urlEntry(
       buildUrl(lang, '/blog/authors'),
-      authorsLastmod,
+      listingLastmod,
       'weekly',
       0.4,
       '/blog/authors'
+    ),
+    urlEntry(
+      buildUrl(lang, '/blog/all'),
+      listingLastmod,
+      'weekly',
+      0.5,
+      '/blog/all'
     )
   )
   for (const author of authors) {
     const path = `/blog/authors/${deriveAuthorSlug(author)}`
     entries.push(
-      urlEntry(buildUrl(lang, path), authorsLastmod, 'monthly', 0.3, path)
+      urlEntry(buildUrl(lang, path), listingLastmod, 'monthly', 0.3, path)
     )
   }
 

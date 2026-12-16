@@ -259,7 +259,14 @@
     "inEnglish": "In inglese",
     "newsletterHeading": "Ricevi la nostra newsletter",
     "newsletterBody": "Notizie dalla Fondazione, riflessioni dalla nostra comunità e i progetti che stiamo realizzando, direttamente nella tua casella di posta.",
-    "newsletterButton": "Iscriviti su Substack"
+    "newsletterButton": "Iscriviti su Substack",
+    "seeMore": "Mostra altri",
+    "allArticles": "Tutti gli articoli",
+    "jumpTo": "Vai a",
+    "previousPage": "Precedente",
+    "nextPage": "Successiva",
+    "pageOf": "Pagina {page} di {total}",
+    "pagination": "Pagine del blog"
   },
   "preview": {
     "banner": "Modalità anteprima — visualizzazione di contenuti in bozza non pubblicati.",

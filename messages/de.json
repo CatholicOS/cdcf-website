@@ -259,7 +259,14 @@
     "inEnglish": "Auf Englisch",
     "newsletterHeading": "Unser Newsletter",
     "newsletterBody": "Neuigkeiten der Stiftung, Beiträge aus unserer Gemeinschaft und die Projekte, die wir entwickeln, direkt in Ihr Postfach.",
-    "newsletterButton": "Auf Substack abonnieren"
+    "newsletterButton": "Auf Substack abonnieren",
+    "seeMore": "Mehr anzeigen",
+    "allArticles": "Alle Artikel",
+    "jumpTo": "Springen zu",
+    "previousPage": "Zurück",
+    "nextPage": "Weiter",
+    "pageOf": "Seite {page} von {total}",
+    "pagination": "Blogseiten"
   },
   "preview": {
     "banner": "Vorschaumodus – nicht veröffentlichter Entwurf wird angezeigt.",

@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('./wordpress/api', () => ({ getPosts: vi.fn() }))
+vi.mock('./substack', () => ({ getSubstackPosts: vi.fn() }))
+
+import {
+  blogPageSize,
+  entryDate,
+  getBlogEntries,
+  groupByMonth,
+  mergeFeed,
+  paginate,
+  type FeedEntry,
+} from './blog-list'
+import { getSubstackPosts, type SubstackPost } from './substack'
+import { getPosts } from './wordpress/api'
+import type { WPPage, WPPost } from './wordpress/types'
+
+const wpPost = (slug: string, date: string | null) => ({ slug, date }) as WPPost
+const ssPost = (url: string, date: string) => ({ url, date }) as SubstackPost
+const wp = (slug: string, date: string | null): FeedEntry => ({
+  kind: 'wp',
+  post: wpPost(slug, date),
+})
+const ids = (entries: FeedEntry[]) =>
+  entries.map((e) => (e.kind === 'wp' ? e.post.slug : e.post.url))
+
+describe('mergeFeed', () => {
+  it("orders WordPress posts by their UTC time, not the server's zone", () => {
+    // Local time 23:00 on 1 Dec at UTC-5 is 04:00 UTC on 2 Dec: newer than
+    // a Substack post at 01:00 UTC on 2 Dec, whatever zone the server runs in.
+    const late = {
+      slug: 'late',
+      date: '2026-12-01T23:00:00',
+      dateGmt: '2026-12-02T04:00:00',
+    } as WPPost
+    const merged = mergeFeed([late], [ssPost('s', '2026-12-02T01:00:00.000Z')])
+    expect(merged[0].kind).toBe('wp')
+  })
+
+  it('interleaves both sources, newest first', () => {
+    const merged = mergeFeed(
+      [wpPost('a', '2026-06-06T00:00:00'), wpPost('b', '2026-05-25T00:00:00')],
+      [
+        ssPost('s1', '2026-12-01T19:20:32.000Z'),
+        ssPost('s2', '2026-05-30T00:00:00Z'),
+      ]
+    )
+    expect(ids(merged)).toEqual(['s1', 'a', 's2', 'b'])
+  })
+
+  it('puts an undated entry last', () => {
+    const merged = mergeFeed(
+      [wpPost('none', null), wpPost('a', '2026-06-06T00:00:00')],
+      []
+    )
+    expect(ids(merged)).toEqual(['a', 'none'])
+  })
+})
+
+describe('getBlogEntries', () => {
+  beforeEach(() => {
+    vi.mocked(getPosts).mockResolvedValue([wpPost('a', '2026-06-06T00:00:00')])
+    vi.mocked(getSubstackPosts).mockResolvedValue([
+      ssPost('s', '2026-12-01T19:20:32.000Z'),
+    ])
+  })
+
+  it("lists the language's articles with every Substack post", async () => {
+    expect(ids(await getBlogEntries('it'))).toEqual(['s', 'a'])
+    expect(getPosts).toHaveBeenCalledWith('it')
+  })
+
+  it('keeps the WordPress articles when Substack yields nothing', async () => {
+    vi.mocked(getSubstackPosts).mockResolvedValue([])
+    expect(ids(await getBlogEntries('en'))).toEqual(['a'])
+  })
+})
+
+const nine = Array.from({ length: 9 }, (_, i) =>
+  wp(`p${i}`, '2026-06-06T00:00:00')
+)
+
+describe('paginate', () => {
+  it('cuts the list into pages', () => {
+    expect(paginate(nine, 1, 6)?.entries).toHaveLength(6)
+    expect(paginate(nine, 2, 6)).toMatchObject({ page: 2, totalPages: 2 })
+    expect(ids(paginate(nine, 2, 6)?.entries ?? [])).toEqual(['p6', 'p7', 'p8'])
+  })
+
+  it('has no empty last page on an exact multiple', () => {
+    expect(paginate(nine, 1, 9)?.totalPages).toBe(1)
+    expect(paginate(nine, 2, 9)).toBeNull()
+  })
+
+  it('keeps page 1 of an empty list', () => {
+    expect(paginate([], 1, 6)).toEqual({ entries: [], page: 1, totalPages: 1 })
+  })
+})
+
+describe('blogPageSize', () => {
+  it.each([
+    [9, 9],
+    [0, 6],
+    [-3, 6],
+    [2.5, 6],
+    [null, 6],
+  ])('%s → %s', (maxPosts, size) => {
+    expect(blogPageSize({ blogFields: { maxPosts } } as WPPage)).toBe(size)
+  })
+
+  it('is 6 without a page', () => expect(blogPageSize(null)).toBe(6))
+})
+
+describe('entryDate', () => {
+  it('is null without a usable date', () => {
+    expect(entryDate(wp('a', null))).toBeNull()
+    expect(entryDate(wp('a', 'soon'))).toBeNull()
+  })
+})
+
+describe('groupByMonth', () => {
+  it('groups by UTC year and month, newest first, skipping undated entries', () => {
+    const groups = groupByMonth(
+      mergeFeed(
+        [
+          { slug: 'feb', dateGmt: '2026-02-15T15:56:54' },
+          { slug: 'none', date: null },
+          { slug: 'jan', dateGmt: '2027-01-01T00:30:00' },
+        ] as unknown as WPPost[],
+        [ssPost('s', '2026-12-31T23:30:00.000Z')]
+      )
+    )
+    expect(groups.map((y) => [y.year, y.months.map((m) => m.month)])).toEqual([
+      [2027, [1]],
+      [2026, [12, 2]],
+    ])
+    expect(ids(groups[1].months[0].entries)).toEqual(['s'])
+  })
+})
