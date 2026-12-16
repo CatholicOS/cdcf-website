@@ -266,7 +266,8 @@
     "previousPage": "Anterior",
     "nextPage": "Siguiente",
     "pageOf": "Página {page} de {total}",
-    "pagination": "Páginas del blog"
+    "pagination": "Páginas del blog",
+    "taggedWith": "Artículos con la etiqueta «{tag}»"
   },
   "preview": {
     "banner": "Modo de vista previa: mostrando contenido de borrador no publicado.",

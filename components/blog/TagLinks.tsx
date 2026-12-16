@@ -8,8 +8,11 @@ interface TagLinksProps {
    * is outlined rather than filled, and not a link.
    */
   section?: string | null
+  /** Slugs of the tags that have a page; all of them when left out. */
+  linked?: Set<string>
 }
 
+const tagPill = 'border-transparent bg-cdcf-navy/5 text-cdcf-navy'
 const pill =
   'inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium'
 
@@ -17,7 +20,7 @@ const pill =
  * An article's tags, linked to their pages. On a card, whose title link
  * covers everything, the links sit above it.
  */
-export default function TagLinks({ tags, section }: TagLinksProps) {
+export default function TagLinks({ tags, section, linked }: TagLinksProps) {
   if (!section && tags.length === 0) return null
   return (
     <ul className="mt-4 flex flex-wrap gap-2">
@@ -26,12 +29,16 @@ export default function TagLinks({ tags, section }: TagLinksProps) {
       )}
       {tags.map(({ slug, name }) => (
         <li key={slug}>
-          <Link
-            href={tagHref(slug)}
-            className={`${pill} relative z-10 border-transparent bg-cdcf-navy/5 text-cdcf-navy transition-colors hover:bg-cdcf-navy hover:text-white`}
-          >
-            {name}
-          </Link>
+          {!linked || linked.has(slug) ? (
+            <Link
+              href={tagHref(slug)}
+              className={`${pill} ${tagPill} relative z-10 transition-colors hover:bg-cdcf-navy hover:text-white`}
+            >
+              {name}
+            </Link>
+          ) : (
+            <span className={`${pill} ${tagPill}`}>{name}</span>
+          )}
         </li>
       ))}
     </ul>

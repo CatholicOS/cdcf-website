@@ -41,6 +41,20 @@ describe('TagLinks', () => {
     expect(root.querySelectorAll('a')).toHaveLength(1)
   })
 
+  it('names a tag without a page, unlinked', () => {
+    const root = show({
+      tags: [
+        { slug: 'cdcf', name: 'CDCF' },
+        { slug: 'secret', name: 'Secret' },
+      ],
+      linked: new Set(['cdcf']),
+    })
+    expect(root.textContent).toBe('CDCFSecret')
+    expect([...root.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
+      'CDCF',
+    ])
+  })
+
   it('is nothing without tags or a section', () => {
     expect(show({ tags: [], section: null }).innerHTML).toBe('')
   })

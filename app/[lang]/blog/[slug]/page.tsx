@@ -6,9 +6,11 @@ import {
   getAuthorProfile,
   getPostBySlug,
   getPostPreview,
+  getPosts,
   getTranslationOrigin,
   getTranslationOriginPreview,
 } from '@/lib/wordpress/api'
+import { wpTags } from '@/lib/blog-tags'
 import { authorHref } from '@/lib/author-profile'
 import { activePreviewId } from '@/lib/wordpress/preview'
 import { stripHtml } from '@/lib/strip-html'
@@ -16,6 +18,7 @@ import { Link } from '@/src/i18n/navigation'
 import ShareButtons from '@/components/blog/ShareButtons'
 import DisqusComments from '@/components/blog/DisqusComments'
 import TranslationNote from '@/components/blog/TranslationNote'
+import TagLinks from '@/components/blog/TagLinks'
 import AuthorBio from '@/components/blog/AuthorBio'
 import JsonLd from '@/components/JsonLd'
 import { decodeUrl } from '@/lib/decode-url'
@@ -90,11 +93,12 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   // slug yet); otherwise fall through to the normal published lookup.
   const previewId = await activePreviewId('post', slug)
 
-  const [post, origin, t] = await Promise.all([
+  const [post, origin, visiblePosts, t] = await Promise.all([
     previewId ? getPostPreview(previewId) : getPostBySlug(slug, lang),
     previewId
       ? getTranslationOriginPreview(previewId)
       : getTranslationOrigin(slug, lang),
+    getPosts(lang),
     getTranslations('blog'),
   ])
 
@@ -111,6 +115,13 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     : null
 
   const image = post.featuredImage?.node
+
+  // Tag pages list what the blog shows in this language, so a tag that only
+  // a hidden or untranslated article has leads nowhere. Substack is not asked:
+  // an article must not wait for it.
+  const linkedTags = new Set(
+    visiblePosts.flatMap((p) => wpTags(p.tags?.nodes).map((tag) => tag.slug))
+  )
 
   // Resolve the (locale-aware) author profile for the byline link + bio card.
   // The nicename is used only to fetch; links use the derived, login-free slug.
@@ -198,18 +209,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           )}
         </div>
 
-        {post.tags?.nodes?.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {post.tags.nodes.map((tag) => (
-              <span
-                key={tag.name}
-                className="rounded-full bg-cdcf-navy/5 px-3 py-1 text-xs font-medium text-cdcf-navy"
-              >
-                {tag.name}
-              </span>
-            ))}
-          </div>
-        )}
+        <TagLinks tags={wpTags(post.tags?.nodes)} linked={linkedTags} />
 
         {origin && <TranslationNote origin={origin} />}
 

@@ -266,7 +266,8 @@
     "previousPage": "Zurück",
     "nextPage": "Weiter",
     "pageOf": "Seite {page} von {total}",
-    "pagination": "Blogseiten"
+    "pagination": "Blogseiten",
+    "taggedWith": "Artikel mit dem Schlagwort „{tag}“"
   },
   "preview": {
     "banner": "Vorschaumodus – nicht veröffentlichter Entwurf wird angezeigt.",
