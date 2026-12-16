@@ -104,9 +104,11 @@ nonsense words, and the two could not be ranked together.
 - Wherever a Substack byline has a linked user, it shows that person's site
   name and links to their author page. Otherwise it shows the Substack name as
   plain text.
-- Someone with a handle and a Substack article but no WordPress article gets
-  an author page and appears on the authors list. Marco Del Pin is the first
-  such case; they have no WordPress account yet, so one must be created.
+- Someone with a handle but no WordPress article gets an author page and
+  appears on the authors list. Marco Del Pin is the first such case. The
+  handle alone decides, so a Substack outage never removes an author page.
+- WordPress bylines on cards and in the index link to the author page too, so
+  both kinds of article look the same.
 - A post with several bylines appears on every linked author's page.
 - Only administrators can set the handle. Otherwise any user could claim
   someone else's articles.
@@ -168,12 +170,15 @@ artificial intelligence, Catholic social teaching, data privacy, families.
   use its real address, as today.
 - The Blog page is served by the shared CMS page route, which must stay
   cacheable: no query parameters there.
-- WPGraphQL shows the public only users with published posts. The theme must
-  also expose users with a Substack handle, with public author fields only.
+- WPGraphQL shows the public only users with published posts. The theme
+  exposes users with a Substack handle through a separate `substackAuthors`
+  list holding chosen public fields. Their user records stay private.
+- The nickname, login and nicename never leave WordPress for these users: the
+  first two can be an email address for accounts created by website sign-in.
 - Author links keep using the derived slug, never the WordPress login.
-- A frontend that asks for the handle field before the theme has it would
-  break author pages. Staging shares production's WordPress, so the theme
-  change must reach production first.
+- A deploy puts the website live before the theme, and staging shares
+  production's WordPress. `substackAuthors` is therefore its own query, and a
+  failure means no linked Substack authors, not a broken page.
 - New interface text goes in all six `messages/*.json` files.
 
 ## Delivery
@@ -181,7 +186,7 @@ artificial intelligence, Catholic social teaching, data privacy, families.
 Four pull requests, each useful alone:
 
 1. Combined list, blog pages, index; sitemap entry for `/blog/all`.
-2. Authors: handle field, its administrator guard, author pages. Theme first.
+2. Authors: handle field, its administrator guard, author pages.
 3. Tags: links and tag pages; sitemap entries for tags.
 4. Search.
 
