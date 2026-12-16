@@ -39,7 +39,7 @@ export default async function BlogNav({
           </Link>
           {years.map((year) => (
             <span key={year} className="flex gap-x-2">
-              <span aria-hidden="true">&middot;</span>
+              <span aria-hidden="true">{'·'}</span>
               <Link href={`/blog/all#${year}`} className={linkClass}>
                 {year}
               </Link>
@@ -59,14 +59,14 @@ export default async function BlogNav({
         href={page === 2 ? blogPath : `/blog/page/${page - 1}`}
         className={linkClass}
       >
-        <span aria-hidden="true">&larr; </span>
+        <span aria-hidden="true">{'← '}</span>
         {t('previousPage')}
       </Link>
       <span>{t('pageOf', { page, total: totalPages })}</span>
       {page < totalPages && (
         <Link href={`/blog/page/${page + 1}`} className={linkClass}>
           {t('nextPage')}
-          <span aria-hidden="true"> &rarr;</span>
+          <span aria-hidden="true">{' →'}</span>
         </Link>
       )}
     </nav>
