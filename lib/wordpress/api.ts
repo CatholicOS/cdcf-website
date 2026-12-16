@@ -4,6 +4,7 @@ import {
   GET_ACADEMIC_COLLABORATION_BY_SLUG,
   GET_ALL_PAGES,
   GET_AUTHORS,
+  GET_SUBSTACK_AUTHORS,
   GET_AUTHOR_BY_SLUG,
   GET_CHILD_PAGES,
   GET_PAGE_BY_ID,
@@ -39,6 +40,7 @@ import type {
   TranslationOrigin,
   WPAcademicCollaboration,
   WPAuthor,
+  WPSubstackAuthor,
   WPEventNode,
   WPEventSeriesNode,
   WPPage,
@@ -50,7 +52,6 @@ import type {
   WPTranslationOrigin,
 } from './types'
 import {
-  deriveAuthorSlug,
   linkedTeamMemberId,
   resolveAuthorProfile,
   type AuthorProfile,
@@ -287,6 +288,19 @@ export async function getAuthors(): Promise<WPAuthor[]> {
   }
 }
 
+/** Users with a Substack handle; none when they cannot be read. */
+export async function getSubstackAuthors(): Promise<WPSubstackAuthor[]> {
+  try {
+    const data = await wpQuery<{ substackAuthors: WPSubstackAuthor[] | null }>(
+      GET_SUBSTACK_AUTHORS
+    )
+    return data.substackAuthors ?? []
+  } catch (error) {
+    console.error('Failed to fetch Substack authors:', error)
+    return []
+  }
+}
+
 /** Translated team_member behind an author, with English fallback. */
 export async function getTeamMemberProfile(
   id: number,
@@ -332,24 +346,6 @@ export async function getAuthorProfile(
     : null
 
   return resolveAuthorProfile(author, teamMember)
-}
-
-/**
- * Find an author by their *derived* (display-name) slug, used by the author
- * page. WPGraphQL can't look users up by a derived slug, so we match it against
- * the author list; the WP nicename is accepted as a fallback so any pre-existing
- * links still resolve. Returns the WPAuthor (callers need its nicename to fetch
- * the author's posts) or null when no author matches.
- */
-export async function getAuthorByDerivedSlug(
-  slug: string
-): Promise<WPAuthor | null> {
-  const authors = await getAuthors()
-  return (
-    authors.find((author) => deriveAuthorSlug(author) === slug) ??
-    authors.find((author) => author.slug === slug) ??
-    null
-  )
 }
 
 export async function getProjects(

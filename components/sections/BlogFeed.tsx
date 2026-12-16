@@ -1,8 +1,13 @@
 import Image from 'next/image'
 import { decodeUrl } from '@/lib/decode-url'
 import { Link } from '@/src/i18n/navigation'
-import type { WPPost } from '@/lib/wordpress/types'
-import { entryDate, type FeedEntry } from '@/lib/blog-list'
+import Byline from '@/components/blog/Byline'
+import {
+  entryDate,
+  type Article,
+  type BylinePerson,
+  type FeedEntry,
+} from '@/lib/blog-list'
 import type { SubstackPost } from '@/lib/substack'
 
 /** Labels for Substack cards, translated by the caller. */
@@ -14,18 +19,14 @@ export interface SubstackLabels {
 }
 
 interface BlogFeedProps {
-  posts?: WPPost[]
   title?: string
-  /**
-   * WordPress articles and Substack posts together (`getBlogEntries`); when
-   * given, shown instead of `posts`.
-   */
-  entries?: FeedEntry[]
+  /** WordPress articles and Substack posts together (`mergeFeed`). */
+  entries: FeedEntry[]
   substackLabels?: SubstackLabels
 }
 
 /** A short date by UTC day, the same way for both kinds of card. */
-function shortDate(entry: FeedEntry): string | null {
+function shortDate(entry: Article): string | null {
   return (
     entryDate(entry)?.toLocaleDateString('en-US', {
       year: 'numeric',
@@ -43,9 +44,11 @@ function shortDate(entry: FeedEntry): string | null {
  */
 function SubstackCard({
   post,
+  byline,
   labels,
 }: {
   post: SubstackPost
+  byline: BylinePerson[]
   labels: SubstackLabels
 }) {
   const dateStr = shortDate({ kind: 'substack', post })
@@ -68,10 +71,10 @@ function SubstackCard({
       <div className="flex flex-1 flex-col p-6">
         <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
           {dateStr && <time dateTime={post.date}>{dateStr}</time>}
-          {post.author && (
+          {byline.length > 0 && (
             <>
               <span>&middot;</span>
-              <span>{post.author}</span>
+              <Byline people={byline} />
             </>
           )}
           {labels.language && (
@@ -120,13 +123,10 @@ function SubstackCard({
 }
 
 export default function BlogFeed({
-  posts = [],
   title,
   entries,
   substackLabels = { badge: 'Substack', language: null },
 }: BlogFeedProps) {
-  const list: FeedEntry[] =
-    entries ?? posts.map((post) => ({ kind: 'wp' as const, post }))
   return (
     <section className="py-16 sm:py-20">
       <div className="cdcf-section">
@@ -137,12 +137,13 @@ export default function BlogFeed({
         )}
 
         <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((entry) => {
+          {entries.map((entry) => {
             if (entry.kind === 'substack') {
               return (
                 <SubstackCard
                   key={entry.post.url}
                   post={entry.post}
+                  byline={entry.byline}
                   labels={substackLabels}
                 />
               )
@@ -170,10 +171,10 @@ export default function BlogFeed({
                 <div className="flex flex-1 flex-col p-6">
                   <div className="flex items-center gap-3 text-xs text-gray-500">
                     {dateStr && <time>{dateStr}</time>}
-                    {post.author?.node?.name && (
+                    {entry.byline.length > 0 && (
                       <>
                         <span>&middot;</span>
-                        <span>{post.author.node.name}</span>
+                        <Byline people={entry.byline} />
                       </>
                     )}
                   </div>

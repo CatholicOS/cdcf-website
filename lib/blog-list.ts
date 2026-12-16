@@ -1,3 +1,9 @@
+import { getAuthorDirectory, type DirectoryAuthor } from './author-directory'
+import {
+  authorDisplayName,
+  authorHref,
+  deriveAuthorSlug,
+} from './author-profile'
 import { getSubstackPosts, type SubstackPost } from './substack'
 import { getPosts } from './wordpress/api'
 import type { WPPage, WPPost } from './wordpress/types'
@@ -5,16 +11,25 @@ import type { WPPage, WPPost } from './wordpress/types'
 /** Articles per page when the Blog page's Max Posts is not set. */
 const DEFAULT_PAGE_SIZE = 6
 
-/** One entry of the blog list: a WordPress article or a Substack post. */
-export type FeedEntry =
+/** One author of an article, and their author page when they have one. */
+export interface BylinePerson {
+  name: string
+  href: string | null
+}
+
+/** A WordPress article or a Substack post. */
+export type Article =
   { kind: 'wp'; post: WPPost } | { kind: 'substack'; post: SubstackPost }
+
+/** One entry of the blog list: an article and who wrote it. */
+export type FeedEntry = Article & { byline: BylinePerson[] }
 
 /**
  * When an entry was published, or null when it has no usable date. A
  * WordPress `date` is site-local with no zone, so it would be read in the
  * server's zone; `dateGmt` is UTC, also without a designator.
  */
-export function entryDate(entry: FeedEntry): Date | null {
+export function entryDate(entry: Article): Date | null {
   const { post } = entry
   const gmt = entry.kind === 'wp' ? entry.post.dateGmt : null
   const time = Date.parse(
@@ -23,14 +38,54 @@ export function entryDate(entry: FeedEntry): Date | null {
   return Number.isNaN(time) ? null : new Date(time)
 }
 
-/** WordPress articles and Substack posts together, newest first. */
+/**
+ * Someone in a byline: under their name on this site, with a link, when they
+ * are in the directory; otherwise under the name the article gives.
+ */
+function bylinePerson(
+  name: string,
+  known: DirectoryAuthor | undefined
+): BylinePerson {
+  return known
+    ? {
+        name: authorDisplayName(known.author),
+        href: authorHref(deriveAuthorSlug(known.author)),
+      }
+    : { name, href: null }
+}
+
+/**
+ * WordPress articles and Substack posts together, newest first, with bylines
+ * linked to the authors in `directory`. People are matched by nicename or
+ * Substack handle, never by name.
+ */
 export function mergeFeed(
   posts: WPPost[],
-  substack: SubstackPost[]
+  substack: SubstackPost[],
+  directory: DirectoryAuthor[] = []
 ): FeedEntry[] {
   const entries: FeedEntry[] = [
-    ...posts.map((post) => ({ kind: 'wp' as const, post })),
-    ...substack.map((post) => ({ kind: 'substack' as const, post })),
+    ...posts.map((post) => {
+      const node = post.author?.node
+      const known = directory.find(
+        (d) => d.nicename && d.nicename === node?.slug
+      )
+      return {
+        kind: 'wp' as const,
+        post,
+        byline: node?.name ? [bylinePerson(node.name, known)] : [],
+      }
+    }),
+    ...substack.map((post) => ({
+      kind: 'substack' as const,
+      post,
+      byline: post.authors.map(({ name, handle }) =>
+        bylinePerson(
+          name,
+          directory.find((d) => d.handle && d.handle === handle)
+        )
+      ),
+    })),
   ]
   // Undated entries go last.
   const time = (entry: FeedEntry) => entryDate(entry)?.getTime() ?? 0
@@ -42,11 +97,12 @@ export function mergeFeed(
  * WordPress articles and all Substack posts.
  */
 export async function getBlogEntries(locale: string): Promise<FeedEntry[]> {
-  const [posts, substack] = await Promise.all([
+  const [posts, substack, directory] = await Promise.all([
     getPosts(locale),
     getSubstackPosts(),
+    getAuthorDirectory(),
   ])
-  return mergeFeed(posts, substack)
+  return mergeFeed(posts, substack, directory)
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { setRequestLocale, getTranslations } from 'next-intl/server'
-import { getAuthors, getTeamMemberProfile } from '@/lib/wordpress/api'
+import { getAuthorDirectory } from '@/lib/author-directory'
+import { getTeamMemberProfile } from '@/lib/wordpress/api'
 import { linkedTeamMemberId, resolveAuthorProfile } from '@/lib/author-profile'
 import AuthorCard from '@/components/blog/AuthorCard'
 
@@ -20,14 +21,14 @@ export default async function AuthorsPage({ params }: AuthorsPageProps) {
   const { lang } = await params
   setRequestLocale(lang)
 
-  const [authors, t] = await Promise.all([
-    getAuthors(),
+  const [directory, t] = await Promise.all([
+    getAuthorDirectory(),
     getTranslations('authors'),
   ])
 
   // Resolve each author's translated team_member profile (if linked).
   const profiles = await Promise.all(
-    authors.map(async (author) => {
+    directory.map(async ({ author }) => {
       const teamMemberId = linkedTeamMemberId(author)
       const teamMember = teamMemberId
         ? await getTeamMemberProfile(teamMemberId, lang)

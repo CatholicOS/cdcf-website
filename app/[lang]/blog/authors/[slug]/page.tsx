@@ -2,11 +2,15 @@ import type { Metadata } from 'next'
 import Image from 'next/image'
 import { notFound } from 'next/navigation'
 import { setRequestLocale, getTranslations } from 'next-intl/server'
+import { getPostsByAuthor, getTeamMemberProfile } from '@/lib/wordpress/api'
 import {
-  getAuthorByDerivedSlug,
-  getPostsByAuthor,
-  getTeamMemberProfile,
-} from '@/lib/wordpress/api'
+  findAuthor,
+  getAuthorDirectory,
+  postsByHandle,
+} from '@/lib/author-directory'
+import { mergeFeed } from '@/lib/blog-list'
+import { getSubstackPosts } from '@/lib/substack'
+import { defaultLocale } from '@/src/i18n/routing'
 import { linkedTeamMemberId, resolveAuthorProfile } from '@/lib/author-profile'
 import { Link } from '@/src/i18n/navigation'
 import BlogFeed from '@/components/sections/BlogFeed'
@@ -28,7 +32,7 @@ export async function generateMetadata({
   params,
 }: AuthorPageProps): Promise<Metadata> {
   const { lang, slug } = await params
-  const author = await getAuthorByDerivedSlug(slug)
+  const author = findAuthor(await getAuthorDirectory(), slug)?.author
   if (!author) return {}
 
   // Resolve with the linked team_member (same as the page render) so the
@@ -53,23 +57,25 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
   const { lang, slug } = await params
   setRequestLocale(lang)
 
-  const [author, t] = await Promise.all([
-    getAuthorByDerivedSlug(slug),
+  const [directory, t, tBlog] = await Promise.all([
+    getAuthorDirectory(),
     getTranslations('authors'),
+    getTranslations('blog'),
   ])
 
-  if (!author) {
-    notFound()
-  }
+  const found = findAuthor(directory, slug)
+  if (!found) notFound()
+  const { author, nicename, handle } = found
 
   const teamMemberId = linkedTeamMemberId(author)
-  // author.slug is the WP nicename — the key the posts query filters on.
-  const [teamMember, posts] = await Promise.all([
+  const [teamMember, posts, substack] = await Promise.all([
     teamMemberId
       ? getTeamMemberProfile(teamMemberId, lang)
       : Promise.resolve(null),
-    getPostsByAuthor(author.slug, lang, 50),
+    nicename ? getPostsByAuthor(nicename, lang, 50) : Promise.resolve([]),
+    handle ? getSubstackPosts() : Promise.resolve([]),
   ])
+  const entries = mergeFeed(posts, postsByHandle(substack, handle), directory)
 
   const profile = resolveAuthorProfile(author, teamMember)
   // Precompute stable, unique keys (index prefix guards against duplicate
@@ -158,8 +164,14 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
         {t('articlesBy', { name: profile.name })}
       </h2>
 
-      {posts.length > 0 ? (
-        <BlogFeed posts={posts} />
+      {entries.length > 0 ? (
+        <BlogFeed
+          entries={entries}
+          substackLabels={{
+            badge: tBlog('substackBadge'),
+            language: lang === defaultLocale ? null : tBlog('inEnglish'),
+          }}
+        />
       ) : (
         <p className="mt-6 text-gray-500">{t('noArticles')}</p>
       )}

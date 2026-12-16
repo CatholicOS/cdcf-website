@@ -362,6 +362,7 @@ const POST_CARD_FIELDS = `
 // only resolves once the theme's user field group is deployed, so it is kept
 // out of the public post queries to avoid coupling blog rendering to it.
 const AUTHOR_FIELDS = `
+  databaseId
   name
   nickname
   firstName
@@ -514,6 +515,25 @@ export const GET_AUTHORS = `
       nodes {
         ${AUTHOR_FIELDS}
       }
+    }
+  }
+`
+
+// People who write on Substack, published apart from `users` (which hides those
+// without WordPress articles). A query of its own: a WordPress without the
+// field rejects it, and only these authors go missing.
+export const GET_SUBSTACK_AUTHORS = `
+  query GetSubstackAuthors {
+    substackAuthors {
+      databaseId
+      handle
+      name
+      firstName
+      lastName
+      description
+      url
+      avatarUrl
+      teamMemberId
     }
   }
 `

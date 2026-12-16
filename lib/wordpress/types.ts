@@ -200,6 +200,7 @@ export interface TranslationOrigin {
 // links) is sourced from an optionally-linked team_member so it can be
 // translated; core fields are the fallback. See lib/author-profile.ts.
 export interface WPAuthor {
+  databaseId: number
   name: string
   nickname: string | null
   firstName: string | null
@@ -215,6 +216,21 @@ export interface WPAuthor {
   authorProfile: {
     authorTeamMember: { nodes: { databaseId: number }[] } | null
   } | null
+}
+
+/** A user with a Substack handle, as the theme's `substackAuthors` lists them. */
+export interface WPSubstackAuthor {
+  databaseId: number
+  /** Lowercase, without the "@". */
+  handle: string
+  name: string
+  firstName: string | null
+  lastName: string | null
+  description: string | null
+  url: string | null
+  avatarUrl: string | null
+  /** Their linked team_member bio. */
+  teamMemberId: number | null
 }
 
 export interface WPPage {

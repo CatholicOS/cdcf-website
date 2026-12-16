@@ -10,6 +10,7 @@ vi.mock('@/src/i18n/navigation', () => ({
 
 import BlogFeed from './BlogFeed'
 import { renderDom } from '@/components/testing/renderDom'
+import { mergeFeed } from '@/lib/blog-list'
 import { SUBSTACK_URL, type SubstackPost } from '@/lib/substack'
 
 let unmount = () => {}
@@ -19,14 +20,14 @@ const post = {
   title: 'On Substack',
   url: `${SUBSTACK_URL}/p/on-substack`,
   excerpt: 'A subtitle',
-  author: 'Ben Roe',
+  authors: [{ name: 'Ben Roe', handle: null }],
   date: '2026-12-15T09:00:00.000Z',
 } as SubstackPost
 
 function show(language: string | null) {
   const view = renderDom(
     <BlogFeed
-      entries={[{ kind: 'substack', post }]}
+      entries={mergeFeed([], [post])}
       substackLabels={{ badge: 'Substack', language }}
     />
   )

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('./wordpress/api', () => ({ getPosts: vi.fn() }))
+vi.mock('./wordpress/api', () => ({
+  getPosts: vi.fn(),
+  getAuthors: vi.fn(async () => []),
+  getSubstackAuthors: vi.fn(async () => []),
+}))
 vi.mock('./substack', () => ({ getSubstackPosts: vi.fn() }))
 
 import {
@@ -12,15 +16,18 @@ import {
   paginate,
   type FeedEntry,
 } from './blog-list'
+import type { DirectoryAuthor } from './author-directory'
 import { getSubstackPosts, type SubstackPost } from './substack'
 import { getPosts } from './wordpress/api'
 import type { WPPage, WPPost } from './wordpress/types'
 
 const wpPost = (slug: string, date: string | null) => ({ slug, date }) as WPPost
-const ssPost = (url: string, date: string) => ({ url, date }) as SubstackPost
+const ssPost = (url: string, date: string) =>
+  ({ url, date, authors: [] as SubstackPost['authors'] }) as SubstackPost
 const wp = (slug: string, date: string | null): FeedEntry => ({
   kind: 'wp',
   post: wpPost(slug, date),
+  byline: [],
 })
 const ids = (entries: FeedEntry[]) =>
   entries.map((e) => (e.kind === 'wp' ? e.post.slug : e.post.url))
@@ -55,6 +62,49 @@ describe('mergeFeed', () => {
       []
     )
     expect(ids(merged)).toEqual(['a', 'none'])
+  })
+})
+
+describe('bylines', () => {
+  const directory = [
+    { author: { name: 'Ann R. Lee' }, nicename: 'ann_login', handle: 'ann' },
+  ] as DirectoryAuthor[]
+  const byline = (post: Partial<SubstackPost> | Partial<WPPost>) =>
+    ('url' in post
+      ? mergeFeed([], [post as SubstackPost], directory)
+      : mergeFeed([post as WPPost], [], directory))[0].byline
+
+  it('gives a Substack author their name and page on this site', () => {
+    const authors = [
+      { name: 'Ann Lee', handle: 'ann' },
+      { name: 'Ben Roe', handle: 'ben' },
+    ]
+    expect(byline({ url: 's', authors })).toEqual([
+      { name: 'Ann R. Lee', href: '/blog/authors/ann-r-lee' },
+      { name: 'Ben Roe', href: null },
+    ])
+  })
+
+  it('never matches on the name', () => {
+    const authors = [{ name: 'Ann R. Lee', handle: null }]
+    expect(byline({ url: 's', authors })).toEqual([
+      { name: 'Ann R. Lee', href: null },
+    ])
+  })
+
+  it('links the author of a WordPress article', () => {
+    const author = (slug: string) =>
+      ({ node: { name: 'Ann', slug } }) as WPPost['author']
+    expect(byline({ slug: 'a', author: author('ann_login') })).toEqual([
+      { name: 'Ann R. Lee', href: '/blog/authors/ann-r-lee' },
+    ])
+    expect(byline({ slug: 'a', author: author('other') })).toEqual([
+      { name: 'Ann', href: null },
+    ])
+  })
+
+  it('is empty for an article without an author', () => {
+    expect(byline({ slug: 'a' })).toEqual([])
   })
 })
 

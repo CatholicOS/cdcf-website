@@ -27,13 +27,20 @@ const IMAGE_ORIGINS = [
 const USER_AGENT =
   'CatholicDigitalCommons-website (+https://catholicdigitalcommons.org)'
 
+/** One name in a post's byline. */
+export interface SubstackByline {
+  name: string
+  /** Lowercase, without the "@"; null when unknown, as in the RSS feed. */
+  handle: string | null
+}
+
 /** A Substack post, as shown in the blog's article list. */
 export interface SubstackPost {
   title: string
   /** Substack's subtitle: plain text, rendered as text. */
   excerpt: string
   url: string
-  author: string
+  authors: SubstackByline[]
   /** ISO 8601. */
   date: string
   /** Cover image from one of `IMAGE_ORIGINS`, or null. */
@@ -93,11 +100,12 @@ export function parseSubstackFeed(xml: string): SubstackPost[] {
     if (!title || !url.startsWith(`${SUBSTACK_URL}/p/`) || Number.isNaN(time)) {
       continue
     }
+    const creator = tagText(itemXml, 'dc:creator')
     posts.push({
       title,
       excerpt: tagText(itemXml, 'description'),
       url,
-      author: tagText(itemXml, 'dc:creator'),
+      authors: creator ? [{ name: creator, handle: null }] : [],
       date: new Date(time).toISOString(),
       image: coverImage(itemXml),
       section: null,
@@ -134,10 +142,11 @@ function parseArchivePost(value: unknown): SubstackPost | null {
     title,
     excerpt: nonEmpty(fields.subtitle) ?? nonEmpty(fields.description) ?? '',
     url,
-    author: bylines
-      .map((byline) => nonEmpty(fieldsOf(byline).name))
-      .filter(Boolean)
-      .join(', '),
+    authors: bylines.map(fieldsOf).flatMap((byline) => {
+      const name = nonEmpty(byline.name)
+      const handle = nonEmpty(byline.handle)?.toLowerCase() ?? null
+      return name ? [{ name, handle }] : []
+    }),
     date: new Date(time).toISOString(),
     image: substackImage(nonEmpty(fields.cover_image) ?? ''),
     section: nonEmpty(fields.section_name),
