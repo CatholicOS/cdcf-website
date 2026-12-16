@@ -24,8 +24,10 @@ import { renderDom } from '@/components/testing/renderDom'
 let unmount = () => {}
 afterEach(() => unmount())
 
-function show(props: Parameters<typeof TagLinks>[0]) {
-  const view = renderDom(<TagLinks {...props} />)
+function show({ tags, section, linked }: Parameters<typeof TagLinks>[0]) {
+  const view = renderDom(
+    <TagLinks tags={tags} section={section} linked={linked} />
+  )
   unmount = view.unmount
   return view.container
 }
