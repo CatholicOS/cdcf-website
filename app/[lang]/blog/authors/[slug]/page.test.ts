@@ -22,6 +22,7 @@ vi.mock('@/src/i18n/navigation', () => ({ Link: () => null }))
 
 import { Children, isValidElement, type ReactNode } from 'react'
 import BlogFeed from '@/components/sections/BlogFeed'
+import JsonLd from '@/components/JsonLd'
 import AuthorPage from './page'
 import type { FeedEntry } from '@/lib/blog-list'
 
@@ -36,6 +37,21 @@ function feedEntries(node: ReactNode): FeedEntry[] | undefined {
   return Children.toArray(node.props.children)
     .map(feedEntries)
     .find((entries) => entries !== undefined)
+}
+
+/** The structured data the page gives search engines about the author. */
+async function structuredPerson(slug: string) {
+  const page = await AuthorPage({
+    params: Promise.resolve({ lang: 'en', slug }),
+  })
+  const script = Children.toArray(page.props.children).find(
+    (child) => isValidElement(child) && child.type === JsonLd
+  )
+  return isValidElement<{ data: { mainEntity: Record<string, unknown> } }>(
+    script
+  )
+    ? script.props.data.mainEntity
+    : undefined
 }
 
 /** The addresses of the listed articles, in order. */
@@ -90,6 +106,21 @@ describe('/blog/authors/[slug]', () => {
   it('keeps the WordPress articles when Substack has none', async () => {
     getSubstackPosts.mockResolvedValue([])
     expect(await listed('ann-lee')).toEqual(['june'])
+  })
+
+  it('describes the author to search engines with the bio text', async () => {
+    api.getSubstackAuthors.mockResolvedValue([
+      {
+        ...base,
+        databaseId: 2,
+        name: 'Ben Roe',
+        handle: 'ben',
+        description: 'Writes software.\n\nLives in Rome.',
+      },
+    ])
+    expect((await structuredPerson('ben-roe'))?.description).toBe(
+      'Writes software. Lives in Rome.'
+    )
   })
 
   it('answers 404 for anyone else', async () => {
