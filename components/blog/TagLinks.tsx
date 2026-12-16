@@ -13,8 +13,7 @@ interface TagLinksProps {
 }
 
 const tagPill = 'border-transparent bg-cdcf-navy/5 text-cdcf-navy'
-const pill =
-  'block rounded-full border px-2.5 py-0.5 text-xs font-medium'
+const pill = 'block rounded-full border px-2.5 py-0.5 text-xs font-medium'
 
 /**
  * An article's tags, linked to their pages. On a card, whose title link
