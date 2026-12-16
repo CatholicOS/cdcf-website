@@ -327,7 +327,7 @@ function cdcf_rest_get_my_team_member_lang(WP_REST_Request $request) {
  *
  * Updates the {lang} version of the caller's bio (post_content + the
  * three ACF text fields) and queues re-translation to the other 5
- * languages from the just-saved source. Featured-image edits are
+ * languages from the just-saved source, unless `translate` is false. Featured-image edits are
  * out of scope for this endpoint (deferred to a separate issue).
  */
 function cdcf_rest_update_my_team_member(WP_REST_Request $request) {
@@ -441,8 +441,9 @@ function cdcf_rest_update_my_team_member(WP_REST_Request $request) {
 
     // No-op PATCH (no mutable field supplied) → don't burn OpenAI
     // quota on five re-translation jobs that would produce identical
-    // output. Return the same envelope shape for caller stability.
-    if (!$did_update) {
+    // output. Likewise when the owner asked to save this language only.
+    // Return the same envelope shape for caller stability.
+    if (!$did_update || $request->get_param('translate') === false) {
         return rest_ensure_response([
             'post_id' => $target_post_id,
             'queued'  => [],

@@ -322,7 +322,7 @@
   },
   "MyBio": {
     "title": "Modifier ma bio",
-    "intro": "Mettez \u00e0 jour votre bio dans la langue de votre choix \u2014 les traductions dans les 5 autres langues seront mises en file automatiquement.",
+    "intro": "Mettez \u00e0 jour votre bio dans la langue de votre choix \u2014 vous pouvez faire traduire automatiquement les 5 autres langues.",
     "languageLabel": "Langue",
     "postTitleLabel": "Nom",
     "contentLabel": "Bio",
@@ -330,6 +330,8 @@
     "memberTitleBoardReadonly": "Verrouillé car cela reflète votre fonction officielle au Conseil d'administration. Contactez un administrateur pour la modifier.",
     "linkedinLabel": "URL LinkedIn",
     "githubLabel": "URL GitHub",
+    "translateOthers": "Mettre aussi \u00e0 jour les autres langues par une traduction automatique",
+    "translateOthersHint": "Leur texte actuel sera remplac\u00e9. D\u00e9cochez la case pour ne modifier que cette langue.",
     "save": "Enregistrer",
     "saving": "Enregistrement\u2026",
     "savedQueued": "Enregistr\u00e9. Traductions mises en file pour {langs}.",

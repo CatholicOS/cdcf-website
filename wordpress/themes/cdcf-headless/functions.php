@@ -765,6 +765,7 @@ add_action('rest_api_init', function () {
                 'member_title'        => ['required' => false, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
                 'member_linkedin_url' => ['required' => false, 'type' => 'string', 'sanitize_callback' => 'esc_url_raw'],
                 'member_github_url'   => ['required' => false, 'type' => 'string', 'sanitize_callback' => 'esc_url_raw'],
+                'translate'           => ['required' => false, 'type' => 'boolean', 'default' => true, 'sanitize_callback' => 'rest_sanitize_boolean'],
             ],
         ],
     ]);

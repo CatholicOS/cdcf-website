@@ -495,6 +495,23 @@ final class MyTeamMemberHandlerTest extends TestCase
         }
     }
 
+    /** The owner corrects one language and leaves the others alone. */
+    public function test_patch_can_leave_the_other_languages_alone(): void
+    {
+        $this->stubCommon(7);
+        Functions\when('get_field')->justReturn(703);
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 702, 'de' => 703]);
+        Functions\expect('wp_update_post')->once()->andReturn(703);
+        Functions\expect('cdcf_enqueue_post_translation')->never();
+
+        $response = cdcf_rest_update_my_team_member($this->buildPatchRequest('de', [
+            'content'   => '<p>Korrigiert.</p>',
+            'translate' => false,
+        ]));
+
+        $this->assertSame(['post_id' => 703, 'queued' => [], 'errors' => []], (array) $response);
+    }
+
     public function test_patch_skips_content_update_when_not_provided(): void
     {
         // User only changes member_title — bio HTML must not be touched
