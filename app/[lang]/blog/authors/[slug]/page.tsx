@@ -103,7 +103,7 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
       ...(profile.image && { image: profile.image.url }),
       ...(profile.title && { jobTitle: profile.title }),
       ...(paragraphs.length && {
-        description: paragraphs.join(' ').slice(0, 250),
+        description: profile.bio.join(' ').slice(0, 250),
       }),
       ...(sameAs.length && { sameAs }),
     },
