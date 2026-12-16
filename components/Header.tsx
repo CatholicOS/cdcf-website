@@ -367,6 +367,8 @@ export default function Header() {
             className="rounded-md p-2 text-gray-700 xl:hidden"
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Toggle menu"
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-menu"
           >
             {mobileOpen ? (
               <XMarkIcon className="h-6 w-6" />
@@ -377,8 +379,11 @@ export default function Header() {
         </div>
       </div>
 
-      {/* Mobile nav */}
+      {/* Mobile nav. Closed, it is only clipped, so `inert` keeps its links
+          out of the tab order and hidden from screen readers. */}
       <div
+        id="mobile-menu"
+        inert={!mobileOpen}
         className={clsx(
           'overflow-hidden border-t border-gray-200 bg-white transition-all xl:hidden',
           mobileOpen ? 'max-h-[80vh] overflow-y-auto' : 'max-h-0 border-t-0'

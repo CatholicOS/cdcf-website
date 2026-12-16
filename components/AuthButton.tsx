@@ -135,6 +135,7 @@ export default function AuthButton() {
         <button
           type="button"
           className="inline-flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+          aria-label={session.user.name ?? session.user.email ?? undefined}
           aria-haspopup="menu"
           aria-expanded={isOpen}
           onMouseEnter={openDropdown}
