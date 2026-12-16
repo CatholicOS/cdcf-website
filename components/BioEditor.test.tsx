@@ -12,6 +12,7 @@ import BioEditor from './BioEditor'
 
 const t = messages.MyBio
 const fetchMock = vi.fn()
+const GERMAN_BIO = { id: 703, title: 'Ich', content: '<p>Bio.</p>' }
 
 beforeEach(() => {
   fetchMock.mockReset()
@@ -31,7 +32,7 @@ async function editAndSave(options: { translate: boolean }, queued: string[]) {
         { slug: 'de', post_id: 703, title: 'Ich', status: 'publish' },
       ]}
       initialLang="de"
-      initialPost={{ id: 703, title: 'Ich', content: '<p>Bio.</p>' }}
+      initialPost={GERMAN_BIO}
     />
   )
   await act(async () => {})
@@ -42,7 +43,7 @@ async function editAndSave(options: { translate: boolean }, queued: string[]) {
   expect(box?.closest('label')?.textContent).toContain(t.translateOthers)
   if (!options.translate) click(box)
   typeInto(
-    container.querySelector<HTMLInputElement>('#member_github_url')!,
+    container.querySelector('#member_github_url') as HTMLInputElement,
     'https://github.com/me'
   )
   click(buttonByText(container, t.save))
