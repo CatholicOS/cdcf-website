@@ -20,6 +20,7 @@ import {
   getProjects,
   getProjectsForSitemap,
   getSponsors,
+  getTagNames,
   getPartners,
   getTranslationOrigin,
   getTranslationOriginPreview,
@@ -324,6 +325,45 @@ describe('getAllPages mapping', () => {
     wpQueryMock.mockRejectedValueOnce(new Error('boom'))
 
     await expect(getAllPages('en')).resolves.toEqual([])
+  })
+})
+
+describe('getTagNames', () => {
+  const node = (name: string, slug: string, english: string | null) => ({
+    name,
+    slug,
+    translation: english ? { slug: english } : null,
+  })
+
+  it('names every tag of the language by its English slug', async () => {
+    wpQueryMock
+      .mockResolvedValueOnce({
+        tags: {
+          pageInfo: { hasNextPage: true, endCursor: 'c1' },
+          nodes: [node('introduzione', 'introduzione-it', 'intro')],
+        },
+      })
+      .mockResolvedValueOnce({
+        tags: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [node('comunità', 'comunita-it', null)],
+        },
+      })
+
+    expect([...(await getTagNames('it'))]).toEqual([
+      ['intro', 'introduzione'],
+      ['comunita-it', 'comunità'],
+    ])
+    expect(wpQueryMock.mock.calls.map((call) => call[1])).toEqual([
+      { language: 'IT', after: null },
+      { language: 'IT', after: 'c1' },
+    ])
+  })
+
+  it('is empty when the tags cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    wpQueryMock.mockRejectedValueOnce(new Error('boom'))
+    expect((await getTagNames('it')).size).toBe(0)
   })
 })
 

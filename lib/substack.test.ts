@@ -110,6 +110,7 @@ describe('parseSubstackArchive', () => {
           date: '2026-12-01T19:20:32.154Z',
           image: 'https://substackcdn.com/image/fetch/x.jpeg',
           section: 'Foundation Updates',
+          tags: [],
         },
       ],
       nextCursor: 'abc==',
@@ -127,6 +128,27 @@ describe('parseSubstackArchive', () => {
     ])
     expect(parseOne({ publishedBylines: [] }).authors).toEqual([])
     expect(parseOne({ publishedBylines: undefined }).authors).toEqual([])
+  })
+
+  it('reads the tags readers may see', () => {
+    const tag = (over: Record<string, unknown>) => ({
+      name: 'CDCF',
+      slug: 'CDCF',
+      hidden: false,
+      ...over,
+    })
+    const postTags = [
+      tag({}),
+      tag({ name: 'Building', slug: 'building' }),
+      tag({ slug: 'secret', hidden: true }),
+      tag({ slug: null }),
+      tag({ name: ' ' }),
+    ]
+    expect(parseOne({ postTags }).tags).toEqual([
+      { slug: 'cdcf', name: 'CDCF' },
+      { slug: 'building', name: 'Building' },
+    ])
+    expect(parseOne({ postTags: null }).tags).toEqual([])
   })
 
   it('falls back to the description for the excerpt', () => {

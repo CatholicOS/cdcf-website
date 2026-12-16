@@ -298,6 +298,23 @@ const PAGE_FIELDS = `
   }
 `
 
+// A tag's English slug is its address in every language (`lib/blog-tags.ts`).
+const TAG_NODE_FIELDS = `
+  name
+  slug
+  translation(language: EN) {
+    slug
+  }
+`
+
+const TAG_FIELDS = `
+  tags {
+    nodes {
+      ${TAG_NODE_FIELDS}
+    }
+  }
+`
+
 // ─── Post fields ─────────────────────────────────────────────────────
 // Shared by the public slug query (under `translation`) and the by-id
 // preview query.
@@ -321,11 +338,7 @@ const POST_FIELDS = `
       slug
     }
   }
-  tags {
-    nodes {
-      name
-    }
-  }
+  ${TAG_FIELDS}
 `
 
 // Lighter selection for post cards (blog listing, author archive).
@@ -348,11 +361,7 @@ const POST_CARD_FIELDS = `
       slug
     }
   }
-  tags {
-    nodes {
-      name
-    }
-  }
+  ${TAG_FIELDS}
   postSettings {
     hideFromBlog
   }
@@ -480,6 +489,22 @@ export const GET_POSTS = `
       }
       nodes {
         ${POST_CARD_FIELDS}
+      }
+    }
+  }
+`
+
+// Empty tags too: one that only Substack articles carry can still be given
+// names in WordPress.
+export const GET_TAGS = `
+  query GetTags($language: LanguageCodeFilterEnum, $after: String) {
+    tags(where: { language: $language, hideEmpty: false }, first: 100, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        ${TAG_NODE_FIELDS}
       }
     }
   }
