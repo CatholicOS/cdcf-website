@@ -45,16 +45,16 @@
 - Produces: `cdcf_normalize_substack_handle(string $value): string`, empty when not a handle.
 - Produces: `cdcf_guard_substack_handle_field($field)`, `cdcf_guard_substack_handle_update($check, $value, $post_id, $field)`, `cdcf_validate_substack_handle($valid, $value, $field, $input)`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `test_normalizes_a_handle`: `johnrdorazio`, `@JohnRDorazio`, `https://substack.com/@johnrdorazio/` all give `johnrdorazio`; `John D'Orazio` and an empty string give `''`.
   - `test_only_administrators_see_the_field`: with `manage_options` the field array is returned, without it `false`.
   - `test_refuses_a_write_by_anyone_else`: without `manage_options` returns `false`; an earlier non-null `$check` and any other field key pass through.
   - `test_rejects_a_value_that_is_not_a_handle` and `test_rejects_a_handle_another_user_has`: a message string; an empty value and the user's own handle return `$valid`.
-- [ ] **Step 2: Run** `composer test --working-dir=wordpress/themes/cdcf-headless`. Expected: the new tests fail, functions undefined.
-- [ ] **Step 3: Implement**, following `author-profile-guard.php`. Register `acf/prepare_field/key=`, the bare `acf/pre_update_value` (it has no `/key=` form), `acf/validate_value/key=`, and `acf/update_value/key=` for normalizing.
-- [ ] **Step 4: Add the field**: type `text`, label "Substack handle", `show_in_graphql` and `show_in_rest` false, instructions "The name after @ on this person's Substack profile. Their Substack articles then appear on their author page, which becomes public."
-- [ ] **Step 5: Run the suite.** Expected: PASS.
-- [ ] **Step 6: Commit** `feat: store an author's Substack handle`
+- [x] **Step 2: Run** `composer test --working-dir=wordpress/themes/cdcf-headless`. Expected: the new tests fail, functions undefined.
+- [x] **Step 3: Implement**, following `author-profile-guard.php`. Register `acf/prepare_field/key=`, the bare `acf/pre_update_value` (it has no `/key=` form), `acf/validate_value/key=`, and `acf/update_value/key=` for normalizing.
+- [x] **Step 4: Add the field**: type `text`, label "Substack handle", `show_in_graphql` and `show_in_rest` false, instructions "The name after @ on this person's Substack profile. Their Substack articles then appear on their author page, which becomes public."
+- [x] **Step 5: Run the suite.** Expected: PASS.
+- [x] **Step 6: Commit** `feat: store an author's Substack handle`
 
 ### Task 2: The public list
 
@@ -69,15 +69,15 @@
 - Produces: `cdcf_substack_authors(): array`, rows with `databaseId`, `handle`, `name`, `firstName`, `lastName`, `description`, `url`, `avatarUrl`, `teamMemberId` (0 becomes null).
 - Produces: GraphQL type `SubstackAuthor` with those fields and root field `substackAuthors: [SubstackAuthor]`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `test_lists_users_with_a_handle`: one row with exactly the nine keys above.
   - `test_never_lists_a_name_that_is_an_email_address`: display name `a@example.org` is left out.
   - `test_links_the_bio`: `author_team_member` `['702']` gives `teamMemberId` 702.
-- [ ] **Step 2: Run the suite.** Expected: the three fail.
-- [ ] **Step 3: Implement** with `get_users()` on non-empty `substack_handle`, ordered by ID.
-- [ ] **Step 4: Run the suite.** Expected: PASS.
-- [ ] **Step 5: Check on local WordPress**, signed out: give a subscriber a handle; `substackAuthors` lists them; `users` still does not; `user(id:)` for them is still null. Remove the handle.
-- [ ] **Step 6: Commit** `feat: list Substack authors for the website`
+- [x] **Step 2: Run the suite.** Expected: the three fail.
+- [x] **Step 3: Implement** with `get_users()` on non-empty `substack_handle`, ordered by ID.
+- [x] **Step 4: Run the suite.** Expected: PASS.
+- [x] **Step 5: Check on local WordPress**, signed out: give a subscriber a handle; `substackAuthors` lists them; `users` still does not; `user(id:)` for them is still null. Remove the handle.
+- [x] **Step 6: Commit** `feat: list Substack authors for the website`
 
 ### Task 3: One author directory
 
@@ -93,16 +93,16 @@
 - Produces: `DirectoryAuthor = { author: WPAuthor; nicename: Nicename | null; handle: string | null }`; `WPAuthor` gains `databaseId`.
 - Produces: `getAuthorDirectory(): Promise<DirectoryAuthor[]>`, `findAuthor(directory, slug)`, and `postsByHandle(posts: SubstackPost[], handle: string | null): SubstackPost[]`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - Archive: bylines give names and lowercase handles, in order; a byline without a handle gives null.
   - RSS: the creator becomes one author with a null handle.
   - Directory: a user in both lists appears once, with nicename and handle; a Substack-only author has a null nicename; a failed `substackAuthors` leaves today's authors.
   - `findAuthor` matches the derived slug first, then the nicename.
   - `postsByHandle` returns co-written posts, and nothing for a null handle.
-- [ ] **Step 2: Run** `npm test`. Expected: the new tests fail.
-- [ ] **Step 3: Implement.** Join on `databaseId`. Replace `getAuthorByDerivedSlug` with `findAuthor`.
-- [ ] **Step 4: Run** `npm test` and `npx tsc --noEmit`. Expected: PASS once callers use `authors`.
-- [ ] **Step 5: Commit** `feat: match Substack bylines to authors`
+- [x] **Step 2: Run** `npm test`. Expected: the new tests fail.
+- [x] **Step 3: Implement.** Join on `databaseId`. Replace `getAuthorByDerivedSlug` with `findAuthor`.
+- [x] **Step 4: Run** `npm test` and `npx tsc --noEmit`. Expected: PASS once callers use `authors`.
+- [x] **Step 5: Commit** `feat: match Substack bylines to authors`
 
 ### Task 4: Author pages, authors list, sitemap
 
@@ -115,15 +115,15 @@
 
 - Consumes: Task 3's directory functions; `mergeFeed()` from `lib/blog-list.ts`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - Both kinds of article are listed, newest first.
   - A Substack-only author's page renders without a WordPress posts query.
   - With no Substack posts, the WordPress articles remain.
   - An unknown slug is still a 404.
-- [ ] **Step 2: Run** `npm test`. Expected: the first two fail.
-- [ ] **Step 3: Implement**, passing `entries` and `substackLabels` to `BlogFeed` as the Blog page does.
-- [ ] **Step 4: Run** `npm test`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: show Substack articles on author pages`
+- [x] **Step 2: Run** `npm test`. Expected: the first two fail.
+- [x] **Step 3: Implement**, passing `entries` and `substackLabels` to `BlogFeed` as the Blog page does.
+- [x] **Step 4: Run** `npm test`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: show Substack articles on author pages`
 
 ### Task 5: Linked bylines
 
@@ -137,21 +137,21 @@
 - Produces: `FeedEntry` gains `byline: { name: string; href: string | null }[]`, filled by `mergeFeed(posts, substack, directory)`.
 - Produces: `<Byline people={entry.byline} />`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - A linked Substack author shows the site name and links to the author page.
   - An unlinked one shows the Substack name as plain text.
   - Two authors, one linked: one link, one plain name, separated by a comma.
   - A WordPress article's byline links to its author page.
-- [ ] **Step 2: Run** `npm test`. Expected: the new tests fail.
-- [ ] **Step 3: Implement.** The whole card is covered by the title's link, so byline links need `relative z-10`.
-- [ ] **Step 4: Run** `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run format:check`, `npm run build`. Expected: all pass.
-- [ ] **Step 5: Commit** `feat: link bylines to author pages`
+- [x] **Step 2: Run** `npm test`. Expected: the new tests fail.
+- [x] **Step 3: Implement.** The whole card is covered by the title's link, so byline links need `relative z-10`.
+- [x] **Step 4: Run** `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run format:check`, `npm run build`. Expected: all pass.
+- [x] **Step 5: Commit** `feat: link bylines to author pages`
 
 ### Task 6: Check in a browser and document
 
-- [ ] **Step 1:** With handles on local users, view the Blog page, the index, the authors list and both kinds of author page, in English and Italian, at 375px and 1280px. Click a byline and a card title.
-- [ ] **Step 2:** Add the field, the list and the directory to `AGENTS.md`.
-- [ ] **Step 3: Commit** `docs: describe Substack authors`, then push and open the pull request.
+- [x] **Step 1:** With handles on local users, view the Blog page, the index, the authors list and both kinds of author page, in English and Italian, at 375px and 1280px. Click a byline and a card title.
+- [x] **Step 2:** Add the field, the list and the directory to `AGENTS.md`.
+- [x] **Step 3: Commit** `docs: describe Substack authors`, then push and open the pull request.
 
 ## After the deploy
 
