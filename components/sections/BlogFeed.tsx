@@ -2,12 +2,14 @@ import Image from 'next/image'
 import { decodeUrl } from '@/lib/decode-url'
 import { Link } from '@/src/i18n/navigation'
 import Byline from '@/components/blog/Byline'
+import TagLinks from '@/components/blog/TagLinks'
 import {
   entryDate,
   type Article,
   type BylinePerson,
   type FeedEntry,
 } from '@/lib/blog-list'
+import type { BlogTag } from '@/lib/blog-tags'
 import type { SubstackPost } from '@/lib/substack'
 
 /** Labels for Substack cards, translated by the caller. */
@@ -45,10 +47,12 @@ function shortDate(entry: Article): string | null {
 function SubstackCard({
   post,
   byline,
+  tags,
   labels,
 }: {
   post: SubstackPost
   byline: BylinePerson[]
+  tags: BlogTag[]
   labels: SubstackLabels
 }) {
   const dateStr = shortDate({ kind: 'substack', post })
@@ -109,14 +113,7 @@ function SubstackCard({
           </p>
         )}
 
-        {/* The Substack section, as a tag like the articles' own. */}
-        {post.section && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <span className="rounded-full bg-cdcf-navy/5 px-2.5 py-0.5 text-xs font-medium text-cdcf-navy">
-              {post.section}
-            </span>
-          </div>
-        )}
+        <TagLinks section={post.section} tags={tags} />
       </div>
     </article>
   )
@@ -144,6 +141,7 @@ export default function BlogFeed({
                   key={entry.post.url}
                   post={entry.post}
                   byline={entry.byline}
+                  tags={entry.tags}
                   labels={substackLabels}
                 />
               )
@@ -196,18 +194,7 @@ export default function BlogFeed({
                     />
                   )}
 
-                  {post.tags?.nodes?.length > 0 && (
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {post.tags.nodes.map((tag) => (
-                        <span
-                          key={tag.name}
-                          className="rounded-full bg-cdcf-navy/5 px-2.5 py-0.5 text-xs font-medium text-cdcf-navy"
-                        >
-                          {tag.name}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <TagLinks tags={entry.tags} />
                 </div>
               </article>
             )

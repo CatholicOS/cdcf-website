@@ -1,0 +1,47 @@
+// @vitest-environment happy-dom
+import type { ReactNode } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/src/i18n/navigation', () => ({
+  Link: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}))
+
+import TagLinks from './TagLinks'
+import { renderDom } from '@/components/testing/renderDom'
+
+let unmount = () => {}
+afterEach(() => unmount())
+
+function show(props: Parameters<typeof TagLinks>[0]) {
+  const view = renderDom(<TagLinks {...props} />)
+  unmount = view.unmount
+  return view.container
+}
+
+describe('TagLinks', () => {
+  it('links each tag to its page', () => {
+    const root = show({ tags: [{ slug: 'community', name: 'comunità' }] })
+    const links = [...root.querySelectorAll('a')]
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['comunità', '/blog/tag/community'],
+    ])
+  })
+
+  it('shows a section first, without a link', () => {
+    const root = show({
+      section: 'Foundation Updates',
+      tags: [{ slug: 'cdcf', name: 'CDCF' }],
+    })
+    expect([...root.querySelectorAll('li')].map((e) => e.textContent)).toEqual([
+      'Foundation Updates',
+      'CDCF',
+    ])
+    expect(root.querySelectorAll('a')).toHaveLength(1)
+  })
+
+  it('is nothing without tags or a section', () => {
+    expect(show({ tags: [], section: null }).innerHTML).toBe('')
+  })
+})
