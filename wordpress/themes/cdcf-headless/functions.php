@@ -526,6 +526,16 @@ add_filter('acf/prepare_field/key=field_author_team_member', 'cdcf_guard_author_
 // would silently never fire. The guard discriminates on the field key.
 add_filter('acf/pre_update_value', 'cdcf_guard_author_team_member_update', 10, 4);
 
+// The Substack handle on the same profile form, for administrators only,
+// and the public list of authors made from it.
+require_once __DIR__ . '/includes/admin/substack-handle.php';
+require_once __DIR__ . '/includes/substack-authors.php';
+add_filter('acf/prepare_field/key=field_substack_handle', 'cdcf_guard_substack_handle_field');
+add_filter('acf/pre_update_value', 'cdcf_guard_substack_handle_update', 10, 4);
+add_filter('acf/validate_value/key=field_substack_handle', 'cdcf_validate_substack_handle', 10, 4);
+add_filter('acf/update_value/key=field_substack_handle', 'cdcf_save_substack_handle');
+add_action('graphql_register_types', 'cdcf_register_substack_authors');
+
 add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/create-user', [
         'methods'             => 'POST',
@@ -1541,6 +1551,15 @@ add_action('acf/init', function () {
                 'return_format' => 'object',
                 'show_in_graphql' => true,
                 'show_in_rest' => true,
+            ],
+            [
+                'key'          => 'field_substack_handle',
+                'label'        => 'Substack handle',
+                'name'         => 'substack_handle',
+                'type'         => 'text',
+                'instructions' => 'The name after @ on this person\'s Substack profile. Their Substack articles then appear on their author page, which becomes public.',
+                'show_in_graphql' => false,
+                'show_in_rest' => false,
             ],
         ],
         'location' => [
