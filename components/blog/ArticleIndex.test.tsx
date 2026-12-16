@@ -40,7 +40,7 @@ const years = groupByMonth(
       {
         title: 'On Substack',
         url: `${SUBSTACK_URL}/p/on-substack`,
-        author: 'Ben Roe',
+        authors: [{ name: 'Ben Roe', handle: null }],
         date: '2026-12-15T09:00:00.000Z',
       } as SubstackPost,
     ]

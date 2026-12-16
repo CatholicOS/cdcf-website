@@ -7,8 +7,8 @@ import {
   getAcademicCollaborationsForSitemap,
   getEventsForSitemap,
   getEventSeriesForSitemap,
-  getAuthors,
 } from '@/lib/wordpress/api'
+import { getAuthorDirectory } from '@/lib/author-directory'
 import { deriveAuthorSlug } from '@/lib/author-profile'
 
 export const revalidate = 3600
@@ -143,7 +143,7 @@ export async function GET(
       getEventSeriesForSitemap(lang, { tags: ['sitemap'] }),
       // Authors are language-independent (the public slug is derived from the
       // display name, identical across locales), so this isn't fetched per-lang.
-      getAuthors(),
+      getAuthorDirectory(),
     ])
 
   const entries: string[] = []
@@ -179,8 +179,7 @@ export async function GET(
     ...translatedEntries(eventSeries, lang, '/events/series', 'weekly')
   )
 
-  // Blog authors: the index page plus one page per author with published
-  // posts. The derived author slug is identical across locales, so each page
+  // Blog authors: the index page plus one page per author. The derived author slug is identical across locales, so each page
   // exists at the same path in every locale (default hreflang alternates).
   // Authors carry no per-entry modified date, so use the request time. The
   // index of all articles is listed with them, the same way.
@@ -201,7 +200,7 @@ export async function GET(
       '/blog/all'
     )
   )
-  for (const author of authors) {
+  for (const { author } of authors) {
     const path = `/blog/authors/${deriveAuthorSlug(author)}`
     entries.push(
       urlEntry(buildUrl(lang, path), listingLastmod, 'monthly', 0.3, path)

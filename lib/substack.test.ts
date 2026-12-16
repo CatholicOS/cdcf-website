@@ -31,7 +31,7 @@ describe('parseSubstackFeed', () => {
         title: 'A Community, Not a Product',
         excerpt: 'What the Foundation is building',
         url: `${SUBSTACK_URL}/p/a-community-not-a-product`,
-        author: 'Stephanie Quesnelle',
+        authors: [{ name: 'Stephanie Quesnelle', handle: null }],
         date: '2026-12-01T19:20:32.000Z',
         image: 'https://substackcdn.com/image/fetch/x.jpeg',
         section: null,
@@ -85,7 +85,9 @@ const archivePost = (over: Record<string, unknown> = {}) => ({
   post_date: '2026-12-01T19:20:32.154Z',
   cover_image: 'https://substackcdn.com/image/fetch/x.jpeg',
   section_name: 'Foundation Updates',
-  publishedBylines: [{ name: 'Stephanie Quesnelle' }],
+  publishedBylines: [
+    { name: 'Stephanie Quesnelle', handle: 'CreatedNotCoded' },
+  ],
   ...over,
 })
 
@@ -104,7 +106,7 @@ describe('parseSubstackArchive', () => {
           title: 'A Community, Not a Product',
           excerpt: 'What the Foundation is building',
           url: postUrl,
-          author: 'Stephanie Quesnelle',
+          authors: [{ name: 'Stephanie Quesnelle', handle: 'creatednotcoded' }],
           date: '2026-12-01T19:20:32.154Z',
           image: 'https://substackcdn.com/image/fetch/x.jpeg',
           section: 'Foundation Updates',
@@ -114,12 +116,17 @@ describe('parseSubstackArchive', () => {
     })
   })
 
-  it('names every author', () => {
+  it('names every author, with the handle when there is one', () => {
     expect(
-      parseOne({ publishedBylines: [{ name: 'Ann' }, { name: 'Ben' }] }).author
-    ).toBe('Ann, Ben')
-    expect(parseOne({ publishedBylines: [] }).author).toBe('')
-    expect(parseOne({ publishedBylines: undefined }).author).toBe('')
+      parseOne({
+        publishedBylines: [{ name: 'Ann', handle: 'Ann1' }, { name: 'Ben' }],
+      }).authors
+    ).toEqual([
+      { name: 'Ann', handle: 'ann1' },
+      { name: 'Ben', handle: null },
+    ])
+    expect(parseOne({ publishedBylines: [] }).authors).toEqual([])
+    expect(parseOne({ publishedBylines: undefined }).authors).toEqual([])
   })
 
   it('falls back to the description for the excerpt', () => {

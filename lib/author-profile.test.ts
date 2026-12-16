@@ -13,6 +13,7 @@ import type { Nicename, WPAuthor, WPTeamMember } from './wordpress/types'
 
 function author(partial: Partial<WPAuthor> = {}): WPAuthor {
   return {
+    databaseId: 1,
     name: '',
     nickname: null,
     firstName: null,

@@ -1,4 +1,5 @@
 import { getTranslations } from 'next-intl/server'
+import Byline from './Byline'
 import { entryDate, type FeedEntry, type YearGroup } from '@/lib/blog-list'
 import { defaultLocale } from '@/src/i18n/routing'
 import { Link } from '@/src/i18n/navigation'
@@ -19,11 +20,8 @@ function ArticleRow({
   substackLang?: string
 }) {
   const date = entryDate(entry)
-  const author =
-    entry.kind === 'wp' ? entry.post.author?.node?.name : entry.post.author
-  const details = [author, ...(entry.kind === 'substack' ? source : [])].filter(
-    Boolean
-  )
+  const { byline } = entry
+  const labels = entry.kind === 'substack' ? source : []
   return (
     <li className="flex gap-4 py-2">
       {date && (
@@ -45,9 +43,11 @@ function ArticleRow({
             <span aria-hidden="true"> ↗</span>
           </a>
         )}
-        {details.length > 0 && (
+        {(byline.length > 0 || labels.length > 0) && (
           <p className="text-sm text-gray-500 sm:shrink-0">
-            {details.join(' · ')}
+            {byline.length > 0 && <Byline people={byline} />}
+            {byline.length > 0 && labels.length > 0 && ' · '}
+            {labels.join(' · ')}
           </p>
         )}
       </div>

@@ -288,6 +288,8 @@ require_once __DIR__ . '/../includes/offline-gifts.php';
 require_once __DIR__ . '/../includes/admin/review-access.php';
 require_once __DIR__ . '/../includes/admin/limited-user-provisioning.php';
 require_once __DIR__ . '/../includes/admin/author-profile-guard.php';
+require_once __DIR__ . '/../includes/admin/substack-handle.php';
+require_once __DIR__ . '/../includes/substack-authors.php';
 // Pin the expected-audience allow-list BEFORE loading zitadel-bearer.php
 // so its `defined() || define(..., '')` default no-ops. Tests reference
 // the prod value via ZitadelBearerTest::TEST_EXPECTED_AUD when minting

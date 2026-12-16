@@ -362,7 +362,7 @@ describe('PageRenderer Blog with Substack', () => {
     title: 'A Community, Not a Product',
     excerpt: 'What <b>we</b> build',
     url: `${SUBSTACK_URL}/p/a-community-not-a-product`,
-    author: 'Stephanie Quesnelle',
+    authors: [{ name: 'Stephanie Quesnelle', handle: null }],
     date: '2026-12-01T19:20:32.000Z',
     image: null,
   }
