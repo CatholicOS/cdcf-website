@@ -320,7 +320,7 @@
   },
   "MyBio": {
     "title": "Modifica la mia bio",
-    "intro": "Aggiorna la tua bio nella lingua che preferisci \u2014 le traduzioni nelle altre 5 lingue verranno accodate automaticamente.",
+    "intro": "Aggiorna la tua bio nella lingua che preferisci \u2014 puoi far tradurre automaticamente le altre 5 lingue.",
     "languageLabel": "Lingua",
     "postTitleLabel": "Nome",
     "contentLabel": "Bio",
@@ -328,6 +328,8 @@
     "memberTitleBoardReadonly": "Bloccato perché riflette il tuo ruolo formale nel Consiglio di Amministrazione. Contatta un amministratore per modificarlo.",
     "linkedinLabel": "URL LinkedIn",
     "githubLabel": "URL GitHub",
+    "translateOthers": "Aggiorna anche le altre lingue con una traduzione automatica",
+    "translateOthersHint": "Il loro testo attuale verr\u00e0 sostituito. Togli la spunta per modificare solo questa lingua.",
     "save": "Salva",
     "saving": "Salvataggio\u2026",
     "savedQueued": "Salvato. Traduzioni accodate per {langs}.",

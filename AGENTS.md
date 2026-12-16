@@ -252,6 +252,7 @@ Edit the `{lang}` version of the caller's bio and queue re-translation to the ot
 - `member_title` — subheader text (`sanitize_text_field`)
 - `member_linkedin_url` — must point at `linkedin.com` (or subdomain) or be empty
 - `member_github_url` — must point at `github.com` (or subdomain) or be empty
+- `translate` — boolean, default `true`. `false` saves this language only and queues nothing; the bio editor's checkbox sets it
 
 URLs are sanitized via `esc_url_raw` at args time and then host-checked in the handler body (`esc_url_raw` can't constrain the hostname). Empty string clears the field.
 

@@ -320,7 +320,7 @@
   },
   "MyBio": {
     "title": "Edit my bio",
-    "intro": "Update your bio in the language you're most comfortable with \u2014 translations into the other 5 languages will be queued automatically.",
+    "intro": "Update your bio in the language you're most comfortable with \u2014 you can have the other 5 languages translated automatically.",
     "languageLabel": "Language",
     "postTitleLabel": "Name",
     "contentLabel": "Bio",
@@ -328,6 +328,8 @@
     "memberTitleBoardReadonly": "Locked because this reflects your formal Board of Directors position. Contact an administrator to change it.",
     "linkedinLabel": "LinkedIn URL",
     "githubLabel": "GitHub URL",
+    "translateOthers": "Also update the other languages with an automatic translation",
+    "translateOthersHint": "This replaces their current text. Untick it to change this language only.",
     "save": "Save changes",
     "saving": "Saving\u2026",
     "savedQueued": "Saved. Translations queued for {langs}.",

@@ -188,6 +188,8 @@ function stringOrUndefined(v: unknown): string | undefined {
 }
 
 export type BioSavePayload = {
+  /** False saves this language only; otherwise the others are retranslated. */
+  translate?: boolean
   content?: string
   member_title?: string
   member_linkedin_url?: string

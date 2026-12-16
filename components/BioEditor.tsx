@@ -70,6 +70,7 @@ export default function BioEditor({
     postToEditable(initialPost)
   )
   const [isDirty, setIsDirty] = useState(false)
+  const [translateOthers, setTranslateOthers] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isLoadingLang, setIsLoadingLang] = useState(false)
   const [wordCount, setWordCount] = useState(0)
@@ -203,6 +204,7 @@ export default function BioEditor({
       const payload: Record<string, unknown> = {
         lang: currentLang,
         content: editor.getHTML(),
+        translate: translateOthers,
         ...(isBoardMember ? rest : { ...rest, member_title: localMemberTitle }),
       }
       const response = await fetch('/api/my-bio/save', {
@@ -230,7 +232,7 @@ export default function BioEditor({
     } finally {
       setIsSaving(false)
     }
-  }, [currentLang, editor, fields, isBoardMember])
+  }, [currentLang, editor, fields, isBoardMember, translateOthers])
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -366,6 +368,21 @@ export default function BioEditor({
             className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-cdcf-navy focus:outline-none focus:ring-1 focus:ring-cdcf-navy"
           />
         </div>
+
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={translateOthers}
+            onChange={(e) => setTranslateOthers(e.target.checked)}
+            className="mt-0.5 h-4 w-4"
+          />
+          <span>
+            {t('translateOthers')}
+            <span className="block text-xs text-gray-500">
+              {t('translateOthersHint')}
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       <div className="flex items-center justify-between gap-3">

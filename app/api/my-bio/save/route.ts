@@ -58,6 +58,19 @@ export async function POST(request: NextRequest) {
     }
     payload[field] = value
   }
+  if ('translate' in record) {
+    if (typeof record.translate !== 'boolean') {
+      return NextResponse.json(
+        {
+          error: 'invalid_field',
+          field: 'translate',
+          message: 'translate must be true or false',
+        },
+        { status: 400 }
+      )
+    }
+    payload.translate = record.translate
+  }
   try {
     const result = await saveMyTeamMember(session, lang, payload)
     return NextResponse.json(result)

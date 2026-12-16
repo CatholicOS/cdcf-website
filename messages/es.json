@@ -320,7 +320,7 @@
   },
   "MyBio": {
     "title": "Editar mi biograf\u00eda",
-    "intro": "Actualiza tu biograf\u00eda en el idioma que prefieras \u2014 las traducciones a los otros 5 idiomas se pondr\u00e1n en cola autom\u00e1ticamente.",
+    "intro": "Actualiza tu biograf\u00eda en el idioma que prefieras \u2014 puedes hacer que los otros 5 idiomas se traduzcan autom\u00e1ticamente.",
     "languageLabel": "Idioma",
     "postTitleLabel": "Nombre",
     "contentLabel": "Biograf\u00eda",
@@ -328,6 +328,8 @@
     "memberTitleBoardReadonly": "Bloqueado porque refleja tu cargo formal en la Junta Directiva. Contacta a un administrador para cambiarlo.",
     "linkedinLabel": "URL de LinkedIn",
     "githubLabel": "URL de GitHub",
+    "translateOthers": "Actualizar tambi\u00e9n los dem\u00e1s idiomas con una traducci\u00f3n autom\u00e1tica",
+    "translateOthersHint": "Esto reemplaza su texto actual. Desmarca la casilla para cambiar solo este idioma.",
     "save": "Guardar cambios",
     "saving": "Guardando\u2026",
     "savedQueued": "Guardado. Traducciones en cola para {langs}.",
