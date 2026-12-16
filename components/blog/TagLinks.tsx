@@ -14,7 +14,7 @@ interface TagLinksProps {
 
 const tagPill = 'border-transparent bg-cdcf-navy/5 text-cdcf-navy'
 const pill =
-  'inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium'
+  'block rounded-full border px-2.5 py-0.5 text-xs font-medium'
 
 /**
  * An article's tags, linked to their pages. On a card, whose title link
@@ -23,7 +23,7 @@ const pill =
 export default function TagLinks({ tags, section, linked }: TagLinksProps) {
   if (!section && tags.length === 0) return null
   return (
-    <ul className="mt-4 flex flex-wrap gap-2">
+    <ul className="mt-4 flex flex-wrap items-center gap-2">
       {section && (
         <li className={`${pill} border-gray-300 text-gray-600`}>{section}</li>
       )}
