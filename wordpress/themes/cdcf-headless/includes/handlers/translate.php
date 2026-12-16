@@ -133,6 +133,11 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
         return new WP_Error('polylang_missing', 'Polylang is not active.', ['status' => 500]);
     }
 
+    $refusal = cdcf_refuse_unless_original($source_id);
+    if ($refusal) {
+        return $refusal;
+    }
+
     // Best-effort side-effect failures (attachment plumbing) after the post
     // exists; the primary success signal (post_id + queue) is unchanged (#109).
     $errors = [];
@@ -191,6 +196,12 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
             if (!cdcf_translate_link_under_lock($source_id, $target_lang, (int) $post_id)) {
                 wp_delete_post((int) $post_id, true);
                 return new WP_Error('link_failed', 'Failed to link translation group.', ['status' => 500]);
+            }
+
+            // An empty draft must not pass for the original while the job waits,
+            // or if it fails.
+            if ($source->post_type === 'post' && function_exists('update_field')) {
+                cdcf_record_translation_origin((int) $post_id, (string) pll_get_post_language($source_id));
             }
 
             // Children translated before this parent existed were created

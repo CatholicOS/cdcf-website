@@ -128,6 +128,11 @@ function cdcf_enqueue_all_translations(int $source_id) {
         return new WP_Error('not_found', "Source post {$source_id} not found.", ['status' => 404]);
     }
 
+    $refusal = cdcf_refuse_unless_original($source_id);
+    if ($refusal) {
+        return $refusal;
+    }
+
     $source_lang = pll_get_post_language($source_id);
     if (!$source_lang) {
         $source_lang = pll_default_language('slug');
@@ -189,6 +194,14 @@ function cdcf_enqueue_all_translations(int $source_id) {
             wp_delete_post((int) $pid, true);
         }
         return new WP_Error('link_failed', 'Failed to save translation group.', ['status' => 500]);
+    }
+
+    // An empty draft must not pass for the original while its job waits, or if
+    // it fails.
+    if ($source->post_type === 'post' && function_exists('update_field')) {
+        foreach (array_keys($created_new) as $pid) {
+            cdcf_record_translation_origin((int) $pid, $source_lang);
+        }
     }
 
     // Enqueue each translation job and mark the target post as queued so the

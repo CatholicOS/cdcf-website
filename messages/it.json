@@ -249,6 +249,8 @@
   },
   "blog": {
     "backToBlog": "Back to Blog",
+    "translatedFrom": "Tradotto automaticamente {language, select, en {dall'inglese} it {dall'italiano} es {dallo spagnolo} fr {dal francese} pt {dal portoghese} de {dal tedesco} other {dall'inglese}}.",
+    "readOriginal": "Leggi l'originale",
     "share": "Share this post",
     "shareNative": "Share",
     "comments": "Comments",

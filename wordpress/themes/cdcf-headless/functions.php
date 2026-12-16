@@ -2092,6 +2092,31 @@ add_action('acf/init', function () {
                 'show_in_graphql' => true,
                 'show_in_rest' => true,
             ],
+            [
+                'key'           => 'field_translated_from',
+                'label'         => 'Automatically translated from',
+                'name'          => 'translated_from',
+                'type'          => 'select',
+                'choices'       => CDCF_LOCALE_NAMES,
+                'allow_null'    => 1,
+                'default_value' => '',
+                'instructions'  => 'Filled in by the AI translation. Readers see a note with a link to the original, and this version cannot be translated into other languages.',
+                'show_in_graphql' => true,
+                'show_in_rest' => true,
+            ],
+            [
+                'key'           => 'field_translation_reviewed',
+                'label'         => 'Reviewed by a person',
+                'name'          => 'translation_reviewed',
+                'type'          => 'true_false',
+                'instructions'  => 'Tick once a person has reviewed this translation: readers no longer see the note. Translating again unticks it.',
+                'default_value' => 0,
+                'conditional_logic' => [
+                    [['field' => 'field_translated_from', 'operator' => '!=empty']],
+                ],
+                'show_in_graphql' => true,
+                'show_in_rest' => true,
+            ],
         ],
         'location' => [
             [['param' => 'post_type', 'operator' => '==', 'value' => 'post']],
@@ -2451,15 +2476,19 @@ function cdcf_ai_translate_meta_box($post) {
         return;
     }
 
-    $default_lang = pll_default_language('slug');
-    $is_source = ($lang === $default_lang);
+    $source_id = cdcf_translation_source_id(
+        (int) $post->ID,
+        $lang,
+        isset($_GET['from_post']) ? absint($_GET['from_post']) : 0
+    );
+    $is_source = ($source_id === (int) $post->ID);
 
     wp_nonce_field('cdcf_ai_translate', 'cdcf_ai_translate_nonce');
 
     if ($is_source) {
         // ── Source post: show buttons for each target language ──
         $all_langs = pll_languages_list(['fields' => 'slug']);
-        $target_langs = array_values(array_filter($all_langs, fn($l) => $l !== $default_lang));
+        $target_langs = array_values(array_filter($all_langs, fn($l) => $l !== $lang));
         $translations = pll_get_post_translations($post->ID);
 
         if (empty($target_langs)) {
@@ -2467,7 +2496,7 @@ function cdcf_ai_translate_meta_box($post) {
             return;
         }
         ?>
-        <p>Translate from <strong><?php echo esc_html(CDCF_LOCALE_NAMES[$default_lang] ?? $default_lang); ?></strong>
+        <p>Translate from <strong><?php echo esc_html(CDCF_LOCALE_NAMES[$lang] ?? $lang); ?></strong>
            to other languages using OpenAI.</p>
         <p><em>Creates translation posts if needed, then translates title, content, excerpt, and ACF fields.</em></p>
         <div style="margin-top:8px;">
@@ -2494,17 +2523,14 @@ function cdcf_ai_translate_meta_box($post) {
         <?php
     } else {
         // ── Translation post: single translate button ──
-        $source_id = pll_get_post($post->ID, $default_lang);
-        if (!$source_id && isset($_GET['from_post'])) {
-            $source_id = (int) $_GET['from_post'];
-        }
         if (!$source_id) {
-            echo '<p>No source post found in the default language.</p>';
+            echo '<p>There is no original to translate from.</p>';
             return;
         }
-        $lang_name = CDCF_LOCALE_NAMES[$lang] ?? $lang;
+        $source_lang = pll_get_post_language($source_id, 'slug');
+        $lang_name   = CDCF_LOCALE_NAMES[$lang] ?? $lang;
         ?>
-        <p>Translate from <strong><?php echo esc_html(CDCF_LOCALE_NAMES[$default_lang] ?? $default_lang); ?></strong>
+        <p>Translate from <strong><?php echo esc_html(CDCF_LOCALE_NAMES[$source_lang] ?? $source_lang); ?></strong>
            to <strong><?php echo esc_html($lang_name); ?></strong> using OpenAI.</p>
         <p><em>This will overwrite the title, content, excerpt, and translatable ACF fields on this post.</em></p>
         <div style="margin-bottom:6px;display:flex;align-items:center;gap:6px;">
@@ -2752,6 +2778,7 @@ add_action('wp_ajax_cdcf_ai_translate', 'cdcf_ajax_ai_translate');
 // and CDCF_LOCALE_NAMES are defined above — because the orchestrator
 // consults both at runtime.
 require_once __DIR__ . '/includes/translation-status.php';
+require_once __DIR__ . '/includes/translation-origin.php';
 require_once __DIR__ . '/includes/translation.php';
 add_action('cdcf_async_translate', 'cdcf_process_translation', 10, 3);
 

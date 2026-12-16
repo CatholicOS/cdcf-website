@@ -71,6 +71,8 @@ final class ProcessTranslationTest extends TestCase
      */
     private function stubCommonFunctions(): void
     {
+        Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('get_post_type')->justReturn('post');
         Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
         Functions\when('sanitize_text_field')->returnArg(1);
         Functions\when('sanitize_textarea_field')->returnArg(1);
@@ -511,6 +513,86 @@ final class ProcessTranslationTest extends TestCase
     }
 
     // ─── Source-language detection ────────────────────────────────────
+
+    /**
+     * Run a translation from an Italian source into English.
+     *
+     * @return array<int, array{string, mixed, int}> Writes to the origin field.
+     */
+    private function originWrites(array $source, array|WP_Error $openai): array
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost($source));
+        Functions\when('pll_get_post_language')->justReturn('it');
+        Functions\when('cdcf_openai_translate')->justReturn($openai);
+
+        $writes = [];
+        Functions\when('update_field')->alias(
+            function (string $field, $value, int $post_id) use (&$writes): bool {
+                if ($field === 'field_translated_from') {
+                    $writes[] = [$field, $value, $post_id];
+                }
+                return true;
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        cdcf_process_translation(99, 100, 'en');
+
+        return $writes;
+    }
+
+    /** Readers of the English version are told that the original is Italian. */
+    public function test_records_the_original_language_on_a_translated_article(): void
+    {
+        $this->assertSame(
+            [['field_translated_from', 'it', 99]],
+            $this->originWrites([], ['post_title' => 'Translated title'])
+        );
+    }
+
+    /** The field belongs to articles only. */
+    public function test_does_not_record_an_origin_for_other_post_types(): void
+    {
+        $this->assertSame(
+            [],
+            $this->originWrites(['post_type' => 'project'], ['post_title' => 'Translated title'])
+        );
+    }
+
+    /** A failed translation leaves the article as it was. */
+    public function test_does_not_record_an_origin_when_the_translation_fails(): void
+    {
+        $this->assertSame(
+            [],
+            $this->originWrites([], new WP_Error('openai_error', 'Down'))
+        );
+    }
+
+    /** An answer with no text in it leaves the article's text, and so its mark. */
+    public function test_does_not_record_an_origin_when_no_text_was_translated(): void
+    {
+        $this->assertSame([], $this->originWrites([], []));
+    }
+
+    /** A job queued from a translation is refused before anything is sent. */
+    public function test_refuses_to_translate_a_translation(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost());
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('get_field')->alias(
+            static fn(string $name, int $id): string => $name === 'translated_from' && $id === 100 ? 'it' : ''
+        );
+        Functions\expect('cdcf_openai_translate')->never();
+        Functions\expect('wp_update_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_process_translation(99, 100, 'it');
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('not_the_original', $result->get_error_code());
+    }
 
     public function test_source_language_read_from_source_post_not_site_default(): void
     {

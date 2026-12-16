@@ -1,0 +1,107 @@
+<?php
+/**
+ * Which language an article was written in, and what that permits.
+ *
+ * An AI translation keeps its original's language in `translated_from` (Post
+ * Settings, "Automatically translated from"). Readers see a note linking to
+ * the original until an editor ticks `translation_reviewed`.
+ *
+ * Only the original may be translated: never a translation, not even a
+ * reviewed one, and so never back over the author's own text. This holds for
+ * articles. Other content, such as bios, has no recorded original.
+ */
+
+defined('ABSPATH') || exit;
+
+/**
+ * The fields' keys. Writes use them rather than the names, so that ACF also
+ * links a post that has never had a value to the field.
+ */
+const CDCF_TRANSLATED_FROM_FIELD_KEY      = 'field_translated_from';
+const CDCF_TRANSLATION_REVIEWED_FIELD_KEY = 'field_translation_reviewed';
+
+/**
+ * Record on an article just translated the language of its original. Any
+ * earlier review was of the text now replaced.
+ */
+function cdcf_record_translation_origin(int $post_id, string $source_lang): void {
+    update_field(CDCF_TRANSLATED_FROM_FIELD_KEY, $source_lang, $post_id);
+    update_field(CDCF_TRANSLATION_REVIEWED_FIELD_KEY, 0, $post_id);
+}
+
+/**
+ * The language an article was written in, or '' when that is not recorded.
+ *
+ * The original carries no mark, so it is known by the marks on the others.
+ * Those count only while the original exists.
+ */
+function cdcf_original_language(int $post_id): string {
+    if (!function_exists('get_field')) {
+        return '';
+    }
+    $own = (string) get_field('translated_from', $post_id);
+    if ($own !== '') {
+        return $own;
+    }
+    $group = function_exists('pll_get_post_translations') ? pll_get_post_translations($post_id) : [];
+    foreach ($group as $sibling_id) {
+        $mark = (string) get_field('translated_from', (int) $sibling_id);
+        if ($mark !== '' && isset($group[$mark])) {
+            return $mark;
+        }
+    }
+    return '';
+}
+
+/** The refusal to translate from this post, or null when it may be a source. */
+function cdcf_refuse_unless_original(int $source_id): ?WP_Error {
+    if (get_post_type($source_id) !== 'post') {
+        return null;
+    }
+    $original = cdcf_original_language($source_id);
+    if ($original === '' || $original === pll_get_post_language($source_id)) {
+        return null;
+    }
+    return new WP_Error(
+        'not_the_original',
+        sprintf(
+            'Only the original of an article can be translated, and this one was written in %s.',
+            CDCF_LOCALE_NAMES[$original] ?? $original
+        ),
+        ['status' => 409]
+    );
+}
+
+/**
+ * The post that the editor's translation box translates from: the post itself
+ * when it is the original, 0 when there is none to translate from.
+ *
+ * An article whose original is not recorded is taken as a translation of its
+ * English version, or as the original when it has none. Other content is
+ * always translated from the default language.
+ *
+ * @param int    $from_post On a new translation, the post it was started from.
+ */
+function cdcf_translation_source_id(int $post_id, string $lang, int $from_post = 0): int {
+    $default  = (string) pll_default_language('slug');
+    $original = $default;
+
+    if (get_post_type($post_id) === 'post') {
+        $original = cdcf_original_language($post_id);
+        if ($original === '' && $from_post) {
+            $original = cdcf_original_language($from_post) ?: (string) pll_get_post_language($from_post);
+        }
+        if ($original === '') {
+            $original = pll_get_post($post_id, $default) ? $default : $lang;
+        }
+    }
+
+    if ($original === $lang) {
+        return $post_id;
+    }
+    $source_id = (int) pll_get_post($post_id, $original);
+    if (!$source_id && $from_post) {
+        $source_id = (int) pll_get_post($from_post, $original);
+    }
+    return $source_id;
+}

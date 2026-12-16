@@ -55,6 +55,9 @@ final class TranslateHandlerTest extends TestCase
         Functions\when('pll_save_post_translations')->justReturn(true);
         Functions\when('pll_get_post_language')->justReturn('en');
         Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('get_post_type')->justReturn('post');
+        Functions\when('get_field')->justReturn('');
+        Functions\when('update_field')->justReturn(true);
         Functions\when('cdcf_enqueue_translation')->justReturn('redis');
         // The reparent backfill sweep only runs for hierarchical types; these
         // tests exercise flat posts, so it must no-op.
@@ -91,6 +94,56 @@ final class TranslateHandlerTest extends TestCase
             'post_mime_type' => '',
             'post_author'    => 7,
         ], $overrides);
+    }
+
+    /** An article's translation is never translated in turn. */
+    public function test_refuses_a_source_that_is_a_translation(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        Functions\when('get_field')->justReturn('it');
+        Functions\expect('cdcf_enqueue_translation')->never();
+        Functions\expect('wp_insert_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_translate($this->makeRequest());
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame('not_the_original', $response->get_error_code());
+    }
+
+    /** Until the job has run, the empty draft must not pass for the original. */
+    public function test_a_new_draft_names_its_original_at_once(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        Functions\when('pll_get_post_language')->justReturn('it');
+        Functions\when('pll_get_post')->justReturn(0);
+        Functions\when('wp_insert_post')->justReturn(800);
+        $writes = [];
+        Functions\when('update_field')->alias(
+            function (string $field, $value, int $id) use (&$writes): bool {
+                $writes[] = [$field, $value, $id];
+                return true;
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        cdcf_rest_translate($this->makeRequest(['target_lang' => 'en']));
+
+        $this->assertContains(['field_translated_from', 'it', 800], $writes);
+    }
+
+    /** A version that has text keeps its record until that text is replaced. */
+    public function test_an_existing_translation_is_not_marked_when_queued(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        Functions\when('pll_get_post')->justReturn(801);
+        Functions\expect('update_field')->never();
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame(202, cdcf_rest_translate($this->makeRequest())->get_status());
     }
 
     // ─── Guard clauses ────────────────────────────────────────────
@@ -608,6 +661,7 @@ final class TranslateHandlerTest extends TestCase
         Functions\when('pll_get_post')->justReturn(0);
         Functions\when('wp_insert_post')->justReturn(800);
         Functions\when('is_post_type_hierarchical')->justReturn(false);
+        Functions\when('get_post_type')->justReturn('post');
         Functions\expect('wp_schedule_single_event')->once()->andReturn(true);
         Functions\expect('spawn_cron')->once()->andReturnNull();
         // Deliberately do NOT stub cdcf_enqueue_translation — it must
