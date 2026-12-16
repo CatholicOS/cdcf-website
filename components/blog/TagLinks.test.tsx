@@ -3,8 +3,18 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/src/i18n/navigation', () => ({
-  Link: ({ href, children }: { href: string; children: ReactNode }) => (
-    <a href={href}>{children}</a>
+  Link: ({
+    href,
+    className,
+    children,
+  }: {
+    href: string
+    className?: string
+    children: ReactNode
+  }) => (
+    <a href={href} className={className}>
+      {children}
+    </a>
   ),
 }))
 
@@ -27,6 +37,13 @@ describe('TagLinks', () => {
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['comunità', '/blog/tag/community'],
     ])
+  })
+
+  it("sits above a card's title link, which covers the card", () => {
+    const root = show({ tags: [{ slug: 'cdcf', name: 'CDCF' }] })
+    const classes = root.querySelector('a')?.classList
+    expect(classes?.contains('relative')).toBe(true)
+    expect(classes?.contains('z-10')).toBe(true)
   })
 
   it('shows a section first, without a link', () => {

@@ -25,7 +25,13 @@ import {
   getTranslationOrigin,
   getTranslationOriginPreview,
 } from './api'
-import { GET_POST_BY_ID, GET_POST_BY_SLUG } from './queries'
+import {
+  GET_POST_BY_ID,
+  GET_POST_BY_SLUG,
+  GET_POSTS,
+  GET_POSTS_BY_AUTHOR,
+  GET_TAGS,
+} from './queries'
 
 const wpQueryMock = vi.mocked(wpQuery)
 
@@ -325,6 +331,19 @@ describe('getAllPages mapping', () => {
     wpQueryMock.mockRejectedValueOnce(new Error('boom'))
 
     await expect(getAllPages('en')).resolves.toEqual([])
+  })
+})
+
+describe('tag queries', () => {
+  it.each([GET_TAGS, GET_POSTS, GET_POSTS_BY_AUTHOR, GET_POST_BY_SLUG])(
+    'ask for the English slug, which is the address of a tag page',
+    (query) => {
+      expect(query).toMatch(/translation\(language: EN\) \{\s+slug\s+\}/)
+    }
+  )
+
+  it('include tags without WordPress articles, which name Substack tags', () => {
+    expect(GET_TAGS).toContain('hideEmpty: false')
   })
 })
 
