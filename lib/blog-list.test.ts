@@ -13,15 +13,15 @@ import {
   entriesWithTag,
   entryDate,
   getBlogEntries,
+  getTagSlugs,
   groupByMonth,
-  listTags,
   mergeFeed,
   paginate,
   type FeedEntry,
 } from './blog-list'
 import type { DirectoryAuthor } from './author-directory'
 import { getSubstackPosts, type SubstackPost } from './substack'
-import { getPosts, getTagNames } from './wordpress/api'
+import { getAuthors, getPosts, getTagNames } from './wordpress/api'
 import type { WPPage, WPPost } from './wordpress/types'
 
 const wpPost = (slug: string, date: string | null) => ({ slug, date }) as WPPost
@@ -148,8 +148,15 @@ describe('tags', () => {
     expect(ids(found?.entries ?? [])).toEqual(['a'])
   })
 
-  it('lists each tag once', () => {
-    expect(listTags(mergeFeed([cdcf], [tagged]))).toEqual(['cdcf', 'building'])
+  it('lists each slug once, asking only for the articles', async () => {
+    vi.mocked(getPosts).mockResolvedValue([cdcf])
+    vi.mocked(getSubstackPosts).mockResolvedValue([tagged])
+    vi.mocked(getTagNames).mockClear()
+    vi.mocked(getAuthors).mockClear()
+    expect((await getTagSlugs('it')).sort()).toEqual(['building', 'cdcf'])
+    expect(getPosts).toHaveBeenCalledWith('it')
+    expect(getTagNames).not.toHaveBeenCalled()
+    expect(getAuthors).not.toHaveBeenCalled()
   })
 
   it('names Substack tags as WordPress does', async () => {

@@ -12,17 +12,10 @@ vi.mock('@/lib/wordpress/api', () => ({
 vi.mock('@/lib/author-directory', () => ({
   getAuthorDirectory: vi.fn(async () => []),
 }))
-const getBlogEntries = vi.hoisted(() => vi.fn())
-vi.mock('@/lib/blog-list', async (original) => ({
-  ...(await original<typeof import('@/lib/blog-list')>()),
-  getBlogEntries,
-}))
+const getTagSlugs = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/blog-list', () => ({ getTagSlugs }))
 
 import { GET } from './route'
-
-const entry = (...slugs: string[]) => ({
-  tags: slugs.map((slug) => ({ slug, name: slug })),
-})
 
 /** The sitemap's entries for tag pages, as text. */
 async function tagEntries(lang: string) {
@@ -34,10 +27,8 @@ async function tagEntries(lang: string) {
 }
 
 beforeEach(() => {
-  getBlogEntries.mockImplementation(async (lang: string) =>
-    lang === 'en' || lang === 'it'
-      ? [entry('cdcf', 'étude'), entry('cdcf')]
-      : [entry('cdcf')]
+  getTagSlugs.mockImplementation(async (lang: string) =>
+    lang === 'en' || lang === 'it' ? ['cdcf', 'étude'] : ['cdcf']
   )
 })
 
@@ -61,7 +52,7 @@ describe('/api/sitemap/[lang] tags', () => {
   })
 
   it('has no tag pages when there are no articles', async () => {
-    getBlogEntries.mockResolvedValue([])
+    getTagSlugs.mockResolvedValue([])
     expect(await tagEntries('en')).toEqual([])
   })
 })

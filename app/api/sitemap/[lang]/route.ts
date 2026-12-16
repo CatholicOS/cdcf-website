@@ -10,7 +10,7 @@ import {
 } from '@/lib/wordpress/api'
 import { getAuthorDirectory } from '@/lib/author-directory'
 import { deriveAuthorSlug } from '@/lib/author-profile'
-import { getBlogEntries, listTags } from '@/lib/blog-list'
+import { getTagSlugs } from '@/lib/blog-list'
 import { tagHref } from '@/lib/blog-tags'
 
 export const revalidate = 3600
@@ -133,8 +133,7 @@ async function tagsByLocale(): Promise<Map<string, Set<string>>> {
   return new Map(
     await Promise.all(
       locales.map(
-        async (locale) =>
-          [locale, new Set(listTags(await getBlogEntries(locale)))] as const
+        async (locale) => [locale, new Set(await getTagSlugs(locale))] as const
       )
     )
   )

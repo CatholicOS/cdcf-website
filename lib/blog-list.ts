@@ -125,9 +125,17 @@ export function entriesWithTag(
   return tag ? { tag, entries: tagged } : null
 }
 
-/** The slug of every tag the entries have, each once. */
-export function listTags(entries: FeedEntry[]): string[] {
-  return [...new Set(entries.flatMap((e) => e.tags.map((t) => t.slug)))]
+/**
+ * The slug of every tag that has a page in this language, each once. Asks
+ * only for the articles: unlike `getBlogEntries`, no tag names or authors.
+ */
+export async function getTagSlugs(locale: string): Promise<string[]> {
+  const [posts, substack] = await Promise.all([
+    getPosts(locale),
+    getSubstackPosts(),
+  ])
+  const tags = mergeFeed(posts, substack).flatMap((entry) => entry.tags)
+  return [...new Set(tags.map(({ slug }) => slug))]
 }
 
 /**
