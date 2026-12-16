@@ -369,31 +369,86 @@ function cdcf_zitadel_bearer_resolve_user(string $sub, string $email, array $pro
     if ($email === '' || !is_email($email)) {
         return 0;
     }
-    $user = get_user_by('email', $email);
-    if ($user instanceof WP_User) {
-        update_user_meta((int) $user->ID, 'cdcf_zitadel_sub', $sub);
-        return (int) $user->ID;
+    $user_id = cdcf_zitadel_bearer_bind_by_email($sub, $email);
+    if ($user_id !== 0) {
+        return $user_id;
     }
 
     // 3. Auto-provision a Subscriber.
-    return cdcf_zitadel_bearer_auto_provision_subscriber($sub, $email, $profile);
+    return cdcf_zitadel_bearer_provision_under_lock($sub, $email, $profile);
+}
+
+/**
+ * Bind the sub to the WP user with this email. Returns their id, or 0 when
+ * nobody has it.
+ */
+function cdcf_zitadel_bearer_bind_by_email(string $sub, string $email): int {
+    $user = get_user_by('email', $email);
+    if (!($user instanceof WP_User)) {
+        return 0;
+    }
+    update_user_meta((int) $user->ID, 'cdcf_zitadel_sub', $sub);
+    return (int) $user->ID;
+}
+
+/**
+ * Auto-provision, one request at a time per identity.
+ *
+ * The page header sends several requests at once after a first sign-in. Each
+ * finds no account, and wp_insert_user() does not stop them all creating one:
+ * it looks for the email before inserting, and the database has no unique key
+ * on it. A MySQL advisory lock makes the others wait, and looking again once
+ * they hold it finds the account the first one made.
+ *
+ * Returns 0 without creating anything when the lock cannot be had in time;
+ * the request stays unauthenticated and the next one resolves the user.
+ *
+ * @param array{display_name:string,first_name:string,last_name:string} $profile
+ */
+function cdcf_zitadel_bearer_provision_under_lock(string $sub, string $email, array $profile): int {
+    global $wpdb;
+
+    $has_db    = isset($wpdb) && is_object($wpdb) && method_exists($wpdb, 'get_var');
+    $lock_name = 'cdcf_sign_in_' . md5($sub);
+    if ($has_db && (int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock_name, 10)) !== 1) {
+        error_log('[cdcf-zitadel-bearer] no lock to create an account; refusing this request');
+        return 0;
+    }
+
+    try {
+        $user = cdcf_zitadel_bearer_user_by_sub($sub);
+        if ($user instanceof WP_User) {
+            return (int) $user->ID;
+        }
+        return cdcf_zitadel_bearer_bind_by_email($sub, $email)
+            ?: cdcf_zitadel_bearer_auto_provision_subscriber($sub, $email, $profile);
+    } finally {
+        if ($has_db) {
+            $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+        }
+    }
 }
 
 /**
  * Find the WP user whose `cdcf_zitadel_sub` user-meta equals $sub.
- * Returns null if no match. Reads via get_users() with a single-row
- * limit so we never return ambiguous results.
+ * Returns null if no match. When several accounts carry the same sub, the
+ * oldest is always the one returned. The query cache is skipped because the
+ * lookup is repeated within a request, after another one may have created
+ * the account.
  */
 function cdcf_zitadel_bearer_user_by_sub(string $sub): ?WP_User {
     if ($sub === '') {
         return null;
     }
     $matches = get_users([
-        'meta_key'    => 'cdcf_zitadel_sub',
-        'meta_value'  => $sub,
-        'number'      => 1,
-        'count_total' => false,
-        'fields'      => 'all',
+        'meta_key'      => 'cdcf_zitadel_sub',
+        'meta_value'    => $sub,
+        'orderby'       => 'ID',
+        'order'         => 'ASC',
+        'number'        => 1,
+        'count_total'   => false,
+        'cache_results' => false,
+        'fields'        => 'all',
     ]);
     if (empty($matches) || !($matches[0] instanceof WP_User)) {
         return null;
@@ -403,11 +458,10 @@ function cdcf_zitadel_bearer_user_by_sub(string $sub): ?WP_User {
 
 /**
  * wp_insert_user() a Subscriber for the given Zitadel identity and
- * bind the sub user-meta. On race (two parallel sign-ins for the same
- * sub each reaching the auto-provision branch), the second
- * wp_insert_user fails with user_email_exists; we re-resolve by sub
- * — populated by the winner — and return that id rather than creating
- * a duplicate.
+ * bind the sub user-meta. Call it through
+ * cdcf_zitadel_bearer_provision_under_lock(): WordPress alone does not
+ * prevent duplicates. If wp_insert_user() does refuse because the account
+ * exists after all, we re-resolve and return that id.
  *
  * Returns the WP user id on success, 0 on hard failure.
  *
@@ -444,10 +498,9 @@ function cdcf_zitadel_bearer_auto_provision_subscriber(string $sub, string $emai
         // Also try email — the parallel writer might have bound by
         // email-fallback rather than auto-provision (different path,
         // same outcome).
-        $by_email = get_user_by('email', $email);
-        if ($by_email instanceof WP_User) {
-            update_user_meta((int) $by_email->ID, 'cdcf_zitadel_sub', $sub);
-            return (int) $by_email->ID;
+        $by_email = cdcf_zitadel_bearer_bind_by_email($sub, $email);
+        if ($by_email !== 0) {
+            return $by_email;
         }
         error_log('[cdcf-zitadel-bearer] auto-provision failed for ' . $email . ': ' . $result->get_error_message());
         return 0;

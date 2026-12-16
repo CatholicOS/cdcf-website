@@ -40,7 +40,7 @@ final class ZitadelBearerTest extends TestCase
     {
         Monkey\tearDown();
         Mockery::close();
-        unset($_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION']);
+        unset($_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $GLOBALS['wpdb']);
         parent::tearDown();
     }
 
@@ -701,12 +701,12 @@ final class ZitadelBearerTest extends TestCase
             'email'          => 'race@example.org',
             'email_verified' => true,
         ]));
-        // get_users called twice: first time (initial lookup) → empty,
-        // second time (post-race recovery) → winner's row.
+        // get_users called three times: initial lookup and the one before
+        // creating → empty, then (post-race recovery) → winner's row.
         $call = 0;
         Functions\when('get_users')->alias(function () use (&$call): array {
             $call++;
-            if ($call >= 2) {
+            if ($call >= 3) {
                 $u = new WP_User(99);
                 $u->user_email = 'race@example.org';
                 return [$u];
@@ -720,6 +720,81 @@ final class ZitadelBearerTest extends TestCase
         Functions\when('wp_generate_password')->justReturn('random');
 
         $this->assertSame(99, cdcf_zitadel_bearer_authenticate(false));
+    }
+
+    /** A database whose GET_LOCK answers $lock. */
+    private function stubLock(string $lock): FakeWpdb
+    {
+        $db = new FakeWpdb();
+        $db->results = [$lock];
+        return $GLOBALS['wpdb'] = $db;
+    }
+
+    private const NO_PROFILE = ['display_name' => '', 'first_name' => '', 'last_name' => ''];
+
+    public function test_second_parallel_sign_in_uses_the_account_the_first_created(): void
+    {
+        // WordPress does not refuse the second wp_insert_user() when both
+        // requests checked the email before either account was saved, so the
+        // request that waited for the lock must look again before creating.
+        $this->stubWp();
+        $db = $this->stubLock('1');
+        Functions\when('get_users')->alias(static function () use ($db): array {
+            return $db->queries === [] ? [] : [new WP_User(36)];
+        });
+        Functions\when('get_user_by')->justReturn(false);
+        Functions\expect('wp_insert_user')->never();
+
+        $this->assertSame(36, cdcf_zitadel_bearer_resolve_user('sub-1', 'new@example.org', self::NO_PROFILE));
+        $this->assertCount(2, $db->queries);
+        $this->assertStringContainsString('GET_LOCK', $db->queries[0]);
+        $this->assertStringContainsString('RELEASE_LOCK', $db->queries[1]);
+    }
+
+    public function test_account_is_created_and_bound_before_the_lock_is_released(): void
+    {
+        $this->stubWp();
+        $db = $this->stubLock('1');
+        Functions\when('get_user_by')->justReturn(false);
+        Functions\when('wp_generate_password')->justReturn('random');
+        Functions\when('wp_insert_user')->alias(static function () use ($db): int {
+            $db->queries[] = 'insert';
+            return 50;
+        });
+        Functions\when('update_user_meta')->alias(static function () use ($db): bool {
+            $db->queries[] = 'bind';
+            return true;
+        });
+
+        $this->assertSame(50, cdcf_zitadel_bearer_resolve_user('sub-1', 'new@example.org', self::NO_PROFILE));
+        $this->assertSame(['insert', 'bind'], array_slice($db->queries, 1, 2));
+        $this->assertStringContainsString('RELEASE_LOCK', $db->queries[3]);
+    }
+
+    public function test_no_account_is_created_without_the_lock(): void
+    {
+        $this->stubWp();
+        $db = $this->stubLock('0');
+        Functions\when('get_user_by')->justReturn(false);
+        Functions\expect('wp_insert_user')->never();
+
+        $this->assertSame(0, cdcf_zitadel_bearer_resolve_user('sub-1', 'new@example.org', self::NO_PROFILE));
+        $this->assertCount(1, $db->queries, 'a lock not held is not released');
+    }
+
+    public function test_sub_lookup_prefers_the_oldest_account_and_skips_the_query_cache(): void
+    {
+        $args = [];
+        Functions\when('get_users')->alias(static function (array $a) use (&$args): array {
+            $args = $a;
+            return [];
+        });
+
+        cdcf_zitadel_bearer_user_by_sub('sub-1');
+
+        $this->assertSame('ID', $args['orderby'] ?? null);
+        $this->assertSame('ASC', $args['order'] ?? null);
+        $this->assertFalse($args['cache_results'] ?? null);
     }
 
     // ─── Multi-audience allow-list (issue #173) ──────────────────────
