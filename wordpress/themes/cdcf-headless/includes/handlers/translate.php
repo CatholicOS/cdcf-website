@@ -198,6 +198,12 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
                 return new WP_Error('link_failed', 'Failed to link translation group.', ['status' => 500]);
             }
 
+            // An empty draft must not pass for the original while the job waits,
+            // or if it fails.
+            if ($source->post_type === 'post' && function_exists('update_field')) {
+                cdcf_record_translation_origin((int) $post_id, (string) pll_get_post_language($source_id));
+            }
+
             // Children translated before this parent existed were created
             // parentless — adopt them now that the parent translation exists.
             // Failures are best-effort errors, same as attachment plumbing.

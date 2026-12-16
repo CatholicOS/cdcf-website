@@ -196,6 +196,14 @@ function cdcf_enqueue_all_translations(int $source_id) {
         return new WP_Error('link_failed', 'Failed to save translation group.', ['status' => 500]);
     }
 
+    // An empty draft must not pass for the original while its job waits, or if
+    // it fails.
+    if ($source->post_type === 'post' && function_exists('update_field')) {
+        foreach (array_keys($created_new) as $pid) {
+            cdcf_record_translation_origin((int) $pid, $source_lang);
+        }
+    }
+
     // Enqueue each translation job and mark the target post as queued so the
     // meta-box UI can poll for completion.
     $queued = [];

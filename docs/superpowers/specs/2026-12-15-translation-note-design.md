@@ -20,7 +20,8 @@ to the English article shows the note when that text is itself a translation.
 
 - WordPress stores the original's language on each translated article, in a
   **Automatically translated from** setting on the article screen.
-- The AI translation fills it in when it finishes, and it stays.
+- The AI translation fills it in: on a new draft as soon as it is created, on
+  an existing translation once its text is replaced. It stays.
 - An editor who has reviewed a translation ticks **Reviewed by a person**, and
   the note disappears. Translating again unticks it.
 - Only the original can be translated (added at the owner's request on

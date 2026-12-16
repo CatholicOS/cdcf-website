@@ -267,7 +267,8 @@ foreach ( $source_posts as $source ) {
             }
         }
 
-        if ( 'post' === $source->post_type && ! empty( $translated ) && function_exists( 'cdcf_record_translation_origin' ) ) {
+        $has_new_text = isset( $translated['post_title'] ) || isset( $translated['post_content'] ) || isset( $translated['post_excerpt'] );
+        if ( 'post' === $source->post_type && $has_new_text && function_exists( 'cdcf_record_translation_origin' ) ) {
             cdcf_record_translation_origin( (int) $translation_id, $default_lang );
         }
 
