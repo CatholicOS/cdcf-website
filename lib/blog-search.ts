@@ -3,6 +3,9 @@ import { decodeEntities } from './decode-entities'
 import { getSubstackContents } from './substack'
 import { getPostContents } from './wordpress/api'
 
+/** Longer queries are cut here. */
+export const MAX_QUERY_LENGTH = 200
+
 /** Elements whose content readers do not see. */
 const HIDDEN = /<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi
 

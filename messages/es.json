@@ -267,7 +267,11 @@
     "nextPage": "Siguiente",
     "pageOf": "Página {page} de {total}",
     "pagination": "Páginas del blog",
-    "taggedWith": "Artículos con la etiqueta «{tag}»"
+    "taggedWith": "Artículos con la etiqueta «{tag}»",
+    "searchArticles": "Buscar artículos",
+    "searchButton": "Buscar",
+    "resultsFor": "Resultados para «{query}»",
+    "noResults": "Ningún artículo coincide."
   },
   "preview": {
     "banner": "Modo de vista previa: mostrando contenido de borrador no publicado.",

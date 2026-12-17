@@ -4,6 +4,7 @@ import { getBlogEntries, groupByMonth } from '@/lib/blog-list'
 import { canonicalAbsoluteUrl } from '@/lib/canonical'
 import { defaultLocale } from '@/src/i18n/routing'
 import ArticleIndex from '@/components/blog/ArticleIndex'
+import SearchBox from '@/components/blog/SearchBox'
 
 interface AllArticlesPageProps {
   params: Promise<{ lang: string }>
@@ -43,6 +44,9 @@ export default async function AllArticlesPage({
       <h1 className="cdcf-heading text-center text-3xl sm:text-4xl">
         {t('allArticles')}
       </h1>
+      <div className="mt-6">
+        <SearchBox />
+      </div>
       <ArticleIndex years={groupByMonth(entries)} locale={lang} />
     </div>
   )

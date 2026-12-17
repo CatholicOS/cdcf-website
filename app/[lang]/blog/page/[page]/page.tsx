@@ -9,6 +9,7 @@ import { getLocalizedPagePaths, getPage } from '@/lib/wordpress/api'
 import { permanentRedirect } from '@/src/i18n/navigation'
 import { defaultLocale } from '@/src/i18n/routing'
 import BlogNav from '@/components/blog/BlogNav'
+import SearchBox from '@/components/blog/SearchBox'
 import BlogFeed from '@/components/sections/BlogFeed'
 
 interface BlogListPageProps {
@@ -68,6 +69,9 @@ export default async function BlogListPage({ params }: BlogListPageProps) {
     <>
       <div className="cdcf-section -mb-16 pb-0 text-center">
         <h1 className="cdcf-heading text-3xl sm:text-4xl">{current.title}</h1>
+        <div className="mt-6">
+          <SearchBox />
+        </div>
       </div>
       <BlogFeed
         entries={current.entries}

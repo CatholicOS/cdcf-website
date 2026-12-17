@@ -28,8 +28,10 @@ export default function LanguageSwitcher() {
 
   function switchLocale(newLocale: Locale) {
     setOpen(false)
+    // Read on click: useSearchParams would keep pages from being static.
+    const query = pathname === '/blog/search' ? window.location.search : ''
     startTransition(() => {
-      router.replace(pathname, { locale: newLocale })
+      router.replace(`${pathname}${query}`, { locale: newLocale })
     })
   }
 

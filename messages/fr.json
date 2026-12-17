@@ -267,7 +267,11 @@
     "nextPage": "Suivante",
     "pageOf": "Page {page} sur {total}",
     "pagination": "Pages du blog",
-    "taggedWith": "Articles avec le mot-clé « {tag} »"
+    "taggedWith": "Articles avec le mot-clé « {tag} »",
+    "searchArticles": "Rechercher des articles",
+    "searchButton": "Rechercher",
+    "resultsFor": "Résultats pour « {query} »",
+    "noResults": "Aucun article ne correspond."
   },
   "preview": {
     "banner": "Mode aperçu — affichage d'un brouillon non publié.",
