@@ -2113,6 +2113,16 @@ add_action('acf/init', function () {
                 'show_in_rest' => true,
             ],
             [
+                'key'           => 'field_substack_url',
+                'label'         => 'On Substack',
+                'name'          => 'substack_url',
+                'type'          => 'url',
+                'readonly'      => 1,
+                'instructions'  => 'Filled in when an article is imported from Substack. The original links there and is not listed on the blog; its translations are. To withdraw an article, set it to draft.',
+                'show_in_graphql' => true,
+                'show_in_rest' => true,
+            ],
+            [
                 'key'           => 'field_translated_from',
                 'label'         => 'Automatically translated from',
                 'name'          => 'translated_from',
@@ -2815,6 +2825,7 @@ add_action('cdcf_async_translate', 'cdcf_process_translation', 10, 3);
 require_once __DIR__ . '/includes/handlers/translate.php';
 require_once __DIR__ . '/includes/handlers/translate-all.php';
 require_once __DIR__ . '/includes/substack/source.php';
+require_once __DIR__ . '/includes/substack/import.php';
 require_once __DIR__ . '/includes/handlers/deploy-translation.php';
 require_once __DIR__ . '/includes/handlers/translation-status.php';
 add_action('wp_ajax_cdcf_ai_translate_all', 'cdcf_ajax_ai_translate_all');
