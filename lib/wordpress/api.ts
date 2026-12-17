@@ -1,5 +1,5 @@
-import { isListed, listedTranslations } from '../article-address'
 import { wpQuery } from './client'
+import { isListed, listedTranslations } from '../article-address'
 import {
   GET_ACADEMIC_COLLABORATION_BY_ID,
   GET_ACADEMIC_COLLABORATION_BY_SLUG,
