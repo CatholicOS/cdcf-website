@@ -409,7 +409,7 @@ describe('PageRenderer Blog with Substack', () => {
       await PageRenderer({ page: blog, blogEntries: mergeFeed([wpPost], []) })
     )
     unmount = view.unmount
-    expect(view.container.querySelectorAll('form[role=search]')).toHaveLength(1)
+    expect(view.container.querySelectorAll('search form')).toHaveLength(1)
   })
 
   it('offers no further page when every entry is shown', async () => {

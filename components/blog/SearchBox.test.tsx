@@ -21,7 +21,7 @@ function show(node: React.ReactNode) {
 describe('SearchBox', () => {
   it('is a plain form that opens the results page', () => {
     const { form, input } = show(<SearchBox />)
-    expect(form?.getAttribute('role')).toBe('search')
+    expect(form?.parentElement?.tagName).toBe('SEARCH')
     expect(form?.getAttribute('action')).toBe('/blog/search')
     expect(form?.getAttribute('method') ?? 'get').toBe('get')
     expect(form?.querySelector('button')?.textContent).toBe('Search')
