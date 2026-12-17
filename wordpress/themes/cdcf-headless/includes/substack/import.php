@@ -142,10 +142,34 @@ function cdcf_substack_reason_to_wait(array $post, int $author): string {
     if (!$author) {
         return 'No WordPress user has the Substack handle ' . (implode(' or ', $post['handles']) ?: '(none given)') . '.';
     }
+    if (str_contains((string) get_userdata($author)->display_name, '@')) {
+        return "The display name of user {$author} is an email address, which the article would show.";
+    }
     if (!isset(CDCF_LOCALE_NAMES[$post['language']])) {
         return "The website has no such language: {$post['language']}.";
     }
     return strtotime($post['date']) === false ? 'Substack gives no usable date.' : '';
+}
+
+/**
+ * Keep an author's email address private. WordPress shows everyone the
+ * nicename of a user with published articles, and for an account made by
+ * website sign-in that is the email address without its punctuation.
+ *
+ * @return true|WP_Error
+ */
+function cdcf_give_author_private_nicename(int $user_id) {
+    $user = get_userdata($user_id);
+    if (!str_contains((string) $user->user_login, '@')) {
+        return true;
+    }
+    $nicename = sanitize_title((string) $user->display_name) ?: "author-{$user_id}";
+    // WordPress adds a number when another user has the same one.
+    if (preg_match('/^' . preg_quote($nicename, '/') . '(-\d+)?$/', (string) $user->user_nicename) === 1) {
+        return true;
+    }
+    $saved = wp_update_user(['ID' => $user_id, 'user_nicename' => $nicename]);
+    return is_wp_error($saved) ? $saved : true;
 }
 
 /**
@@ -158,6 +182,12 @@ function cdcf_store_substack_article(int $post_id, array $post, int $author, arr
     $html = cdcf_substack_body($post['slug']);
     if (is_wp_error($html)) {
         $result['errors'][] = "{$post['url']}: {$html->get_error_message()}";
+        return;
+    }
+
+    $private = cdcf_give_author_private_nicename($author);
+    if (is_wp_error($private)) {
+        $result['errors'][] = "{$post['url']}: {$private->get_error_message()}";
         return;
     }
 

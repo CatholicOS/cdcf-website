@@ -391,6 +391,9 @@ posts into WordPress so that they can be translated. Design:
   translations also carry. The original is the one without `translated_from`.
 - Its author is the WordPress user with the byline's Substack handle. Without
   one the post waits, so that nothing appears under the wrong name.
+- Publishing makes the author's account public. An account made by website
+  sign-in has its email address in its nicename, so the import first replaces
+  that with one made from the display name.
 - The fingerprint of the text (`_cdcf_substack_fingerprint`) is stored last: a
   post without it was interrupted, and the next run completes it.
 - The 25 newest posts are read again on each run. When the text has changed,

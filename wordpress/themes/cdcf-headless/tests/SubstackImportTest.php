@@ -28,6 +28,8 @@ final class SubstackImportTest extends TestCase
     private array $postTerms = [];
     /** @var array<string,list<int>> */
     private array $users = ['alice' => [7]];
+    /** @var array<string,mixed> The account of user 7. */
+    private array $account = ['user_login' => 'alice', 'user_nicename' => 'alice', 'display_name' => 'Alice Lee'];
     /** @var list<array<string,mixed>>|WP_Error */
     private array|WP_Error $archive = [];
     /** @var array<string,string|WP_Error> */
@@ -70,6 +72,14 @@ final class SubstackImportTest extends TestCase
         });
         Functions\when('get_users')->alias(
             fn(array $q): array => array_slice($this->users[$q['meta_value']] ?? [], 0, 1)
+        );
+        Functions\when('get_userdata')->alias(fn(int $id): object => (object) (['ID' => $id] + $this->account));
+        Functions\when('wp_update_user')->alias(function (array $args): int {
+            $this->account = array_merge($this->account, $args);
+            return $args['ID'];
+        });
+        Functions\when('sanitize_title')->alias(
+            static fn(string $s): string => trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($s)), '-')
         );
         Functions\when('download_url')->alias(function () {
             $this->downloads++;
@@ -308,6 +318,57 @@ final class SubstackImportTest extends TestCase
         cdcf_import_substack();
 
         $this->assertSame(7, $this->posts[100]['post_author']);
+    }
+
+    /**
+     * Website sign-in makes an account's login from the email address, and
+     * WordPress its public address from the login.
+     */
+    public function test_publishing_does_not_reveal_the_authors_email(): void
+    {
+        $this->account = [
+            'user_login'    => 'alice@example.org',
+            'user_nicename' => 'aliceexample-org',
+            'display_name'  => 'Alice Lee',
+        ];
+        $this->archive = [self::entry()];
+
+        cdcf_import_substack();
+
+        $this->assertSame('alice-lee', $this->account['user_nicename']);
+        $this->assertSame('alice@example.org', $this->account['user_login']);
+    }
+
+    public function test_other_accounts_keep_their_address(): void
+    {
+        $this->archive = [self::entry()];
+        Functions\expect('wp_update_user')->never();
+
+        cdcf_import_substack();
+
+        $this->assertSame('alice', $this->account['user_nicename']);
+    }
+
+    public function test_a_post_waits_when_the_authors_name_is_an_email(): void
+    {
+        $this->account['display_name'] = 'alice@example.org';
+        $this->archive = [self::entry()];
+
+        $result = cdcf_import_substack();
+
+        $this->assertSame(0, $this->inserts);
+        $this->assertStringContainsString('display name', $result['waiting'][0]['reason']);
+        $this->assertStringNotContainsString('example.org', $result['waiting'][0]['reason']);
+    }
+
+    public function test_a_post_is_not_stored_when_the_address_cannot_be_changed(): void
+    {
+        $this->account['user_login'] = 'alice@example.org';
+        $this->archive = [self::entry()];
+        Functions\when('wp_update_user')->justReturn(new WP_Error('db', 'Could not update user.'));
+
+        $this->assertStringContainsString('Could not update', cdcf_import_substack()['errors'][0]);
+        $this->assertSame(0, $this->inserts);
     }
 
     public function test_a_post_in_another_language_waits(): void
