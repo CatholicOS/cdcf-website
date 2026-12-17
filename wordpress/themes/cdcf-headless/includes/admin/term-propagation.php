@@ -18,6 +18,9 @@
  * IT/ES/FR/PT/DE siblings but no tags — they render with an empty tag
  * row on the frontend.
  *
+ * Articles get their tags (`post_tag`) from the translation worker itself, each
+ * time it translates one: see cdcf_copy_tags_to_translation().
+ *
  * Helpers + callback live here (not in submission-lifecycle.php) so
  * the term-side concern stays separable from the post-side lifecycle.
  *
@@ -97,10 +100,38 @@ function cdcf_propagate_project_tags_on_publish($new_status, $old_status, $post)
 }
 
 /**
- * Find the Polylang sibling of $en_term in $target_lang. If one does
+ * Give a translated article the tags of its original, in its own language.
+ *
+ * Tags are only added: one an editor put on the translation stays. A tag that
+ * cannot be translated is left out, and the next translation tries it again.
+ */
+function cdcf_copy_tags_to_translation(int $post_id, int $source_id, string $source_lang, string $target_lang): void {
+    $source_terms = wp_get_object_terms($source_id, 'post_tag', ['fields' => 'all']);
+    if (is_wp_error($source_terms) || empty($source_terms)) {
+        return;
+    }
+
+    $term_ids = [];
+    foreach ($source_terms as $term) {
+        $term_id = cdcf_get_or_create_translated_term($term, $target_lang, $source_lang, 'post_tag');
+        if ($term_id) {
+            $term_ids[] = $term_id;
+        }
+    }
+
+    if ($term_ids) {
+        wp_set_object_terms($post_id, $term_ids, 'post_tag', true);
+    }
+}
+
+/**
+ * Find the Polylang sibling of $source_term in $target_lang. If one does
  * not exist, OpenAI-translate the term name, create the new term,
- * link it into $en_term's Polylang translation group, and return its
+ * link it into $source_term's Polylang translation group, and return its
  * ID.
+ *
+ * A new term's slug ends in its language, except in English: the English slug
+ * is a tag's address on the website, and what matches it to Substack's tags.
  *
  * @return int|null  The target-language term ID, or null on failure
  *                   (OpenAI error, wp_insert_term error other than a
@@ -108,8 +139,13 @@ function cdcf_propagate_project_tags_on_publish($new_status, $old_status, $post)
  *                   or a slug collision against a term that belongs to a
  *                   different EN sibling — see below).
  */
-function cdcf_get_or_create_translated_term($en_term, string $target_lang): ?int {
-    $existing = pll_get_term((int) $en_term->term_id, $target_lang);
+function cdcf_get_or_create_translated_term(
+    $source_term,
+    string $target_lang,
+    string $source_lang = 'en',
+    string $taxonomy = 'project_tag'
+): ?int {
+    $existing = pll_get_term((int) $source_term->term_id, $target_lang);
     // pll_get_term can return the input term_id itself as a fallback in
     // some Polylang versions when no target-language sibling exists.
     // Without this guard the EN term gets assigned to a non-EN post
@@ -117,17 +153,76 @@ function cdcf_get_or_create_translated_term($en_term, string $target_lang): ?int
     // corrupting the source — observed on production 2026-06-08 with
     // ConfessIt: EN term 171 ("examen") ended up language=fr after
     // propagation runs against ES/FR posts.
-    if ($existing && (int) $existing !== (int) $en_term->term_id) {
+    if ($existing && (int) $existing !== (int) $source_term->term_id) {
         return (int) $existing;
     }
 
-    $translated_name = cdcf_translate_term_name($en_term->name, $target_lang);
+    $translated_name = cdcf_translate_term_name($source_term->name, $target_lang, $source_lang);
     if (!$translated_name) {
         return null;
     }
 
-    $result = wp_insert_term($translated_name, 'project_tag', [
-        'slug' => sanitize_title($translated_name . '-' . $target_lang),
+    return cdcf_with_term_lock(
+        (int) $source_term->term_id,
+        static fn(): ?int => cdcf_create_linked_term($source_term, $translated_name, $target_lang, $source_lang, $taxonomy)
+    );
+}
+
+/**
+ * Run $work while no other job can change this term's translation group.
+ *
+ * The queue can translate an article into several languages at once, each
+ * adding a term to the same group. Saving a group unlinks the terms it lacks,
+ * so without the lock all but one language would lose theirs. When the lock
+ * cannot be had, $work runs all the same.
+ */
+function cdcf_with_term_lock(int $term_id, callable $work): ?int {
+    global $wpdb;
+
+    $lock_name = 'cdcf_pll_term_' . $term_id;
+    $has_db    = isset($wpdb) && is_object($wpdb) && method_exists($wpdb, 'get_var');
+    $locked    = $has_db
+        && (int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock_name, 10)) === 1;
+
+    try {
+        // Forget what this request read before it had the lock.
+        $group = get_object_term_cache($term_id, 'term_translations');
+        if (is_array($group) && $group) {
+            clean_term_cache((int) reset($group)->term_id, 'term_translations');
+        }
+        clean_object_term_cache($term_id, 'term');
+        wp_cache_set_terms_last_changed();
+
+        return $work();
+    } finally {
+        if ($locked) {
+            $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+        }
+    }
+}
+
+/**
+ * Create the term $translated_name in $target_lang and link it to
+ * $source_term, unless another job has done so meanwhile. Runs under
+ * cdcf_with_term_lock().
+ *
+ * @return int|null The term's ID, or null: see cdcf_get_or_create_translated_term().
+ */
+function cdcf_create_linked_term(
+    $source_term,
+    string $translated_name,
+    string $target_lang,
+    string $source_lang,
+    string $taxonomy
+): ?int {
+    $existing = (int) pll_get_term((int) $source_term->term_id, $target_lang);
+    if ($existing && $existing !== (int) $source_term->term_id) {
+        return $existing;
+    }
+
+    $suffix = $target_lang === 'en' ? '' : '-' . $target_lang;
+    $result = wp_insert_term($translated_name, $taxonomy, [
+        'slug' => sanitize_title($translated_name . $suffix),
     ]);
 
     if (is_wp_error($result)) {
@@ -150,19 +245,19 @@ function cdcf_get_or_create_translated_term($en_term, string $target_lang): ?int
             //     fewer tags than the source had.
             $existing_id = (int) $result->get_error_data();
             if ($existing_id) {
-                $en_translations = pll_get_term_translations((int) $en_term->term_id);
-                $is_already_my_sibling = is_array($en_translations)
-                    && isset($en_translations[$target_lang])
-                    && (int) $en_translations[$target_lang] === $existing_id;
+                $source_translations = pll_get_term_translations((int) $source_term->term_id);
+                $is_already_my_sibling = is_array($source_translations)
+                    && isset($source_translations[$target_lang])
+                    && (int) $source_translations[$target_lang] === $existing_id;
                 if ($is_already_my_sibling) {
                     return $existing_id;
                 }
                 error_log(sprintf(
-                    'cdcf_get_or_create_translated_term: slug collision on "%s" (%s); existing term %d is linked to a different EN sibling — skipping to avoid corrupting Polylang group. EN term %d will not be propagated to %s.',
+                    'cdcf_get_or_create_translated_term: slug collision on "%s" (%s); existing term %d is linked to a different source term — skipping to avoid corrupting Polylang group. Term %d will not be propagated to %s.',
                     $translated_name,
                     $target_lang,
                     $existing_id,
-                    (int) $en_term->term_id,
+                    (int) $source_term->term_id,
                     $target_lang
                 ));
                 return null;
@@ -180,13 +275,13 @@ function cdcf_get_or_create_translated_term($en_term, string $target_lang): ?int
     $new_term_id = (int) $result['term_id'];
     pll_set_term_language($new_term_id, $target_lang);
 
-    // Merge into the EN term's existing Polylang group so all language
+    // Merge into the source term's existing Polylang group so all language
     // siblings know about each other.
-    $translations = pll_get_term_translations((int) $en_term->term_id);
+    $translations = pll_get_term_translations((int) $source_term->term_id);
     if (!is_array($translations)) {
         $translations = [];
     }
-    $translations['en']         = (int) $en_term->term_id;
+    $translations[$source_lang] = (int) $source_term->term_id;
     $translations[$target_lang] = $new_term_id;
     pll_save_term_translations($translations);
 
@@ -194,11 +289,11 @@ function cdcf_get_or_create_translated_term($en_term, string $target_lang): ?int
 }
 
 /**
- * Translate a single term name from English to $target_lang_slug via
+ * Translate a single term name from $source_lang_slug to $target_lang_slug via
  * the existing OpenAI helper. Returns the translated name, or null on
  * any failure (missing API key, OpenAI error, empty response).
  */
-function cdcf_translate_term_name(string $en_name, string $target_lang_slug): ?string {
+function cdcf_translate_term_name(string $name, string $target_lang_slug, string $source_lang_slug = 'en'): ?string {
     if (!function_exists('cdcf_openai_translate')) {
         error_log('cdcf_translate_term_name: cdcf_openai_translate helper unavailable.');
         return null;
@@ -210,14 +305,14 @@ function cdcf_translate_term_name(string $en_name, string $target_lang_slug): ?s
         return null;
     }
 
-    $source_name = defined('CDCF_LOCALE_NAMES') ? (CDCF_LOCALE_NAMES['en'] ?? 'English') : 'English';
+    $source_name = defined('CDCF_LOCALE_NAMES') ? (CDCF_LOCALE_NAMES[$source_lang_slug] ?? $source_lang_slug) : $source_lang_slug;
     $target_name = defined('CDCF_LOCALE_NAMES') ? (CDCF_LOCALE_NAMES[$target_lang_slug] ?? $target_lang_slug) : $target_lang_slug;
 
-    $result = cdcf_openai_translate(['term' => $en_name], $source_name, $target_name, $api_key);
+    $result = cdcf_openai_translate(['term' => $name], $source_name, $target_name, $api_key);
     if (is_wp_error($result)) {
         error_log(sprintf(
             'cdcf_translate_term_name: OpenAI error translating "%s" to %s: %s',
-            $en_name,
+            $name,
             $target_lang_slug,
             $result->get_error_message()
         ));

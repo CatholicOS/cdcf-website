@@ -21,9 +21,14 @@ use PHPUnit\Framework\TestCase;
  */
 final class TermPropagationTest extends TestCase
 {
+    private mixed $previousWpdb;
+    private FakeWpdb $wpdb;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->previousWpdb = $GLOBALS['wpdb'] ?? null;
+        $GLOBALS['wpdb'] = $this->wpdb = new FakeWpdb();
         Monkey\setUp();
         // Suppress error_log noise from the handlers' failure branches.
         Patchwork\redefine('error_log', static fn(string $msg): bool => true);
@@ -31,6 +36,7 @@ final class TermPropagationTest extends TestCase
 
     protected function tearDown(): void
     {
+        $GLOBALS['wpdb'] = $this->previousWpdb;
         Monkey\tearDown();
         Mockery::close();
         parent::tearDown();
@@ -86,6 +92,10 @@ final class TermPropagationTest extends TestCase
         Functions\when('cdcf_openai_translate')->justReturn(['term' => 'translated']);
         Functions\when('sanitize_title')->alias(static fn(string $s): string => strtolower(preg_replace('/[^a-z0-9-]+/i', '-', $s)));
         Functions\when('get_post_meta')->justReturn('');
+        Functions\when('get_object_term_cache')->justReturn(false);
+        Functions\when('clean_term_cache')->justReturn(null);
+        Functions\when('clean_object_term_cache')->justReturn(null);
+        Functions\when('wp_cache_set_terms_last_changed')->justReturn(null);
     }
 
     // ─── cdcf_propagate_project_tags_on_publish ───────────────────────
@@ -544,6 +554,158 @@ final class TermPropagationTest extends TestCase
         $this->allowAllFunctionsToExist();
 
         $this->assertNull(cdcf_get_or_create_translated_term($this->fakeTerm(169, 'confession'), 'it'));
+    }
+
+    public function test_get_or_create_creates_and_links_the_term_under_a_lock(): void
+    {
+        $this->stubCommonFunctions();
+        $this->wpdb->results = ['1'];
+        $order = [];
+        $queries = null;
+        Functions\when('clean_object_term_cache')->alias(
+            function (int $id) use (&$order): void {
+                $order[] = "fresh $id";
+            }
+        );
+        Functions\when('pll_get_term_translations')->alias(
+            function () use (&$order): array {
+                $order[] = 'read group';
+                return [];
+            }
+        );
+        Functions\when('pll_save_term_translations')->alias(
+            function () use (&$order, &$queries): bool {
+                $order[] = 'save group';
+                $queries = $this->wpdb->queries;
+                return true;
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        cdcf_get_or_create_translated_term($this->fakeTerm(169, 'confession'), 'it');
+
+        $this->assertSame(['fresh 169', 'read group', 'save group'], $order);
+        // Locked, and not yet released, while the group is saved.
+        $this->assertSame(["SELECT GET_LOCK('cdcf_pll_term_169', 10)"], $queries);
+        $this->assertSame("SELECT RELEASE_LOCK('cdcf_pll_term_169')", end($this->wpdb->queries));
+    }
+
+    public function test_get_or_create_uses_the_term_another_job_made_meanwhile(): void
+    {
+        $this->stubCommonFunctions();
+        $this->wpdb->results = ['1'];
+        $lookups = [0, 880];
+        Functions\when('pll_get_term')->alias(
+            function () use (&$lookups): int {
+                return array_shift($lookups);
+            }
+        );
+        Functions\expect('wp_insert_term')->never();
+        Functions\expect('pll_save_term_translations')->never();
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame(880, cdcf_get_or_create_translated_term($this->fakeTerm(169, 'confession'), 'it'));
+        $this->assertCount(2, $this->wpdb->queries);
+    }
+
+    public function test_get_or_create_makes_an_english_term_from_an_italian_one(): void
+    {
+        $this->stubCommonFunctions();
+        $captured = new stdClass();
+        Functions\when('cdcf_openai_translate')->alias(
+            function (array $strings, string $from, string $to) use ($captured): array {
+                $captured->languages = [$from, $to];
+                return ['term' => 'open source'];
+            }
+        );
+        Functions\when('wp_insert_term')->alias(
+            function (string $name, string $taxonomy, array $args) use ($captured): array {
+                $captured->insert = [$name, $taxonomy, $args['slug']];
+                return ['term_id' => 802];
+            }
+        );
+        Functions\when('pll_save_term_translations')->alias(
+            function (array $translations) use ($captured): bool {
+                $captured->group = $translations;
+                return true;
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_get_or_create_translated_term(
+            $this->fakeTerm(169, 'codice aperto'),
+            'en',
+            'it',
+            'post_tag'
+        );
+
+        $this->assertSame(802, $result);
+        $this->assertSame(['Italian', 'English'], $captured->languages);
+        // The English slug is the tag's address on the website: no suffix.
+        $this->assertSame(['open source', 'post_tag', 'open-source'], $captured->insert);
+        $this->assertSame(['it' => 169, 'en' => 802], $captured->group);
+    }
+
+    // ─── cdcf_copy_tags_to_translation ────────────────────────────────
+
+    public function test_copy_tags_adds_the_translated_tags_and_keeps_the_others(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('wp_get_object_terms')->alias(
+            fn(int $post_id, string $taxonomy): array => $post_id === 50 && $taxonomy === 'post_tag'
+                ? [$this->fakeTerm(169, 'open source'), $this->fakeTerm(170, 'families')]
+                : []
+        );
+        Functions\when('pll_get_term')->alias(
+            static fn(int $term_id, string $lang): int => $lang === 'it' ? $term_id + 100 : 0
+        );
+        $set = [];
+        Functions\when('wp_set_object_terms')->alias(
+            function (...$args) use (&$set): array {
+                $set[] = $args;
+                return [];
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        cdcf_copy_tags_to_translation(99, 50, 'en', 'it');
+
+        $this->assertSame([[99, [269, 270], 'post_tag', true]], $set);
+    }
+
+    public function test_copy_tags_changes_nothing_when_the_original_has_none(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\expect('wp_set_object_terms')->never();
+        $this->allowAllFunctionsToExist();
+
+        cdcf_copy_tags_to_translation(99, 50, 'en', 'it');
+
+        $this->assertTrue(true);
+    }
+
+    public function test_copy_tags_leaves_out_a_tag_that_cannot_be_translated(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('wp_get_object_terms')->justReturn(
+            [$this->fakeTerm(169, 'open source'), $this->fakeTerm(170, 'families')]
+        );
+        Functions\when('pll_get_term')->alias(
+            static fn(int $term_id): int => $term_id === 169 ? 269 : 0
+        );
+        Functions\when('cdcf_openai_translate')->justReturn(new WP_Error('openai_error', 'upstream 500'));
+        $set = [];
+        Functions\when('wp_set_object_terms')->alias(
+            function (...$args) use (&$set): array {
+                $set[] = $args;
+                return [];
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        cdcf_copy_tags_to_translation(99, 50, 'en', 'it');
+
+        $this->assertSame([[99, [269], 'post_tag', true]], $set);
     }
 
     // ─── cdcf_translate_term_name ─────────────────────────────────────
