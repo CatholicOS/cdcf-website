@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import clsx from 'clsx'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { MAX_QUERY_LENGTH, queryWords, searchBlog } from '@/lib/blog-search'
 import { Link } from '@/src/i18n/navigation'
@@ -51,7 +52,12 @@ export default async function SearchPage({
 
   return (
     <>
-      <div className="cdcf-section -mb-16 pb-0 text-center">
+      <div
+        className={clsx(
+          'cdcf-section relative z-10 pb-0 text-center',
+          entries.length > 0 ? '-mb-28' : '-mb-8'
+        )}
+      >
         <h1 className="cdcf-heading break-words text-3xl sm:text-4xl">
           {query ? t('resultsFor', { query }) : t('searchArticles')}
         </h1>

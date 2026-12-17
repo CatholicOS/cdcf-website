@@ -48,7 +48,7 @@
 - Produces: `htmlToText(html: string): string`, for matching only, never rendered.
 - Produces: `searchEntries(entries: FeedEntry[], query: string, texts: Map<FeedEntry, string>): FeedEntry[]`; keeps the order of `entries` within each group.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `queryWords('  Comunità, OPEN-source ')` is `['comunita', 'open', 'source']`; `queryWords('"?!"')` is `[]`; `queryWords("l'Église")` equals `queryWords('l’Église')`.
   - `htmlToText('<p>One</p><p>t<b>w</b>o &amp; three</p>')`, split into words, gives `one`, `two`, `three`.
   - Each of title, excerpt, byline name, tag name, Substack section and text finds an entry on its own.
@@ -56,10 +56,10 @@
   - `build` finds "Builders"; `uild` does not.
   - An entry with all words in its title comes before a newer one that matches in its text; within each group newest stays first.
   - A query without words gives `[]`. An entry missing from `texts` is still found by title.
-- [ ] **Step 2: Run** `npm test`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement.** Normalize with `normalize('NFD')`, drop `\p{M}`, lowercase, split on `/[^\p{L}\p{N}]+/u`. In `htmlToText`, inline tags (`a b strong em i span code mark sub sup`) disappear and every other tag becomes a space, so words neither split nor join; then decode entities.
-- [ ] **Step 4: Run** `npm test` and `npx tsc --noEmit`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: match blog articles to a search`
+- [x] **Step 2: Run** `npm test`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement.** Normalize with `normalize('NFD')`, drop `\p{M}`, lowercase, split on `/[^\p{L}\p{N}]+/u`. In `htmlToText`, inline tags (`a b strong em i span code mark sub sup`) disappear and every other tag becomes a space, so words neither split nor join; then decode entities.
+- [x] **Step 4: Run** `npm test` and `npx tsc --noEmit`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: match blog articles to a search`
 
 ### Task 2: Full text of both sources
 
@@ -74,14 +74,14 @@
 - Produces: `getSubstackContents(posts: SubstackPost[]): Promise<Map<string, string>>`, post URL to HTML; leaves out those it cannot read.
 - Produces: `searchBlog(locale: string, query: string): Promise<FeedEntry[]>`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `getPostContents('it')` asks with `language: 'IT'`, 25 at a time, follows `pageInfo`, and gives an empty map when the request fails.
   - `getSubstackContents` asks for `/api/v1/posts/{slug}`, with the slug from the post's URL, `revalidate: 86400` and the User-Agent; a 404, a stalled request or a missing `body_html` leaves out only that post; with 12 posts, never more than 5 requests are open at once.
   - `searchBlog` finds a word that is only in a WordPress text, and one only in a Substack text; with both text requests failing it still finds titles; a hidden WordPress article whose text matches is not returned; a query without words asks neither site.
-- [ ] **Step 2: Run** `npm test`. Expected: the new tests fail.
-- [ ] **Step 3: Implement.** `GET_POST_CONTENTS` asks for `slug` and `content` only, `first: 25`, through `wpQueryAllNodes`. `substackInit` takes the refresh time as a parameter (3600 as now, 86400 for texts). One 8-second deadline covers all the texts; what was not read in time is tried by the next search.
-- [ ] **Step 4: Run** `npm test` and `npx tsc --noEmit`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: search the full text of both sources`
+- [x] **Step 2: Run** `npm test`. Expected: the new tests fail.
+- [x] **Step 3: Implement.** `GET_POST_CONTENTS` asks for `slug` and `content` only, `first: 25`, through `wpQueryAllNodes`. `substackInit` takes the refresh time as a parameter (3600 as now, 86400 for texts). One 8-second deadline covers all the texts; what was not read in time is tried by the next search.
+- [x] **Step 4: Run** `npm test` and `npx tsc --noEmit`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: search the full text of both sources`
 
 ### Task 3: Search box
 
@@ -103,14 +103,14 @@ New messages, in `blog`:
 | `resultsFor`     | Results for “{query}” | Risultati per «{query}»      | Resultados para «{query}» | Résultats pour « {query} »   | Resultados para «{query}»  | Ergebnisse für „{query}“ |
 | `noResults`      | No articles match.    | Nessun articolo corrisponde. | Ningún artículo coincide. | Aucun article ne correspond. | Nenhum artigo corresponde. | Keine passenden Artikel. |
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - The form has `role="search"`, method GET and action `/blog/search` in English, `/it/blog/search` in Italian; its input is `type="search"`, `name="q"`, `maxLength` 200, labelled `searchArticles`, and shows `query`.
   - Page 1 from `PageRenderer`, `/blog/page/2` and `/blog/all` each have one box.
   - The language switcher on `/blog/search?q=tools` goes to `/blog/search?q=tools` in the new language; on any other page it drops the query as today.
-- [ ] **Step 2: Run** `npm test`. Expected: FAIL.
-- [ ] **Step 3: Implement.** A plain `<form>`. The switcher reads `window.location.search` when clicked, so static pages stay static.
-- [ ] **Step 4: Run** `npm test` and `npx tsc --noEmit`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: add a search box to the blog pages`
+- [x] **Step 2: Run** `npm test`. Expected: FAIL.
+- [x] **Step 3: Implement.** A plain `<form>`. The switcher reads `window.location.search` when clicked, so static pages stay static.
+- [x] **Step 4: Run** `npm test` and `npx tsc --noEmit`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: add a search box to the blog pages`
 
 ### Task 4: Results page
 
@@ -122,26 +122,27 @@ New messages, in `blog`:
 
 - Consumes: `searchBlog`, `queryWords`, `SearchBox`, `BlogFeed`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `q=tools` shows the box filled in, the heading `resultsFor` and the cards; in Italian, Substack cards carry "In English".
   - No `q`, an empty one, and `?!` show the heading `searchArticles` and the box, with no message and no search.
   - No results shows `noResults` and a link to `/blog/all`.
   - `q` given twice uses the first. A 300-character `q` is searched and shown as its first 200.
   - Metadata has `robots: { index: false, follow: true }`.
-- [ ] **Step 2: Run** `npm test`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement**, laid out like the tag page.
-- [ ] **Step 4: Run** `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run format:check`, `npm run build`. Expected: all pass; the build lists the Blog page's route as it does on `main`, and only `/[lang]/blog/search` is new.
-- [ ] **Step 5: Commit** `feat: add the blog search results page`
+- [x] **Step 2: Run** `npm test`. Expected: FAIL, module not found.
+- [x] **Step 3: Implement**, laid out like the tag page.
+- [x] **Step 4: Run** `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run format:check`, `npm run build`. Expected: all pass; the build lists the Blog page's route as it does on `main`, and only `/[lang]/blog/search` is new.
+- [x] **Step 5: Commit** `feat: add the blog search results page`
 
 ### Task 5: Check in a browser and document
 
-- [ ] **Step 1:** With live content, in English and Italian, at 375px and 1280px: search for a word only in a WordPress text, one only in a Substack text, an author, an accented word without its accent, and nonsense. Repeat one with JavaScript off. Switch language on a results page.
-- [ ] **Step 2:** Count requests: a second search within a minute asks neither WordPress nor Substack for article texts.
-- [ ] **Step 3:** Describe `lib/blog-search.ts` in `AGENTS.md`.
-- [ ] **Step 4: Commit** `docs: describe blog search`, then push and open the pull request.
+- [x] **Step 1:** With live content, in English and Italian, at 375px and 1280px: search for a word only in a WordPress text, one only in a Substack text, an author, an accented word without its accent, and nonsense. Repeat one with JavaScript off. Switch language on a results page.
+- [x] **Step 2:** Count requests: a second search within a minute asks neither WordPress nor Substack for article texts.
+- [x] **Step 3:** Describe `lib/blog-search.ts` in `AGENTS.md`.
+- [x] **Step 4: Commit** `docs: describe blog search`, then push and open the pull request.
 
 ## Known limits
 
 - Word beginnings only: no typo correction, synonyms or word stems ("families" does not find "family").
 - A change to a Substack post's text can take a day to be found. Its title, subtitle and tags follow within the hour.
+- The full texts of at most 500 WordPress articles per language are read; any beyond that are found by the rest.
 - The whole list is matched on each search. That suits hundreds of articles, not tens of thousands.

@@ -302,7 +302,8 @@ async function renderBlog(
   return (
     <>
       {await UpcomingEventsStrip({ events, locale })}
-      <div className="cdcf-section -mb-16 pb-0">
+      {/* Pulled towards the cards, and kept above them so it can be clicked. */}
+      <div className="cdcf-section relative z-10 -mb-28 pb-0">
         <SearchBox />
       </div>
       <BlogFeed
