@@ -86,6 +86,56 @@ function cdcf_chunk_html_content(string $html, int $max_chars = CDCF_TRANSLATION
 }
 
 /**
+ * Set the code blocks of an article aside, so that the AI can neither change
+ * nor shorten them. Each `<pre>` is replaced by one that holds its number.
+ *
+ * @return array{0: string, 1: list<string>} The remaining HTML, and the blocks.
+ */
+function cdcf_hold_code_blocks(string $html): array {
+    $blocks = [];
+    $held   = preg_replace_callback(
+        '#<pre\b[^>]*>.*?</pre>#is',
+        static function (array $match) use (&$blocks): string {
+            $blocks[] = $match[0];
+            return '<pre>CDCF_CODE_' . (count($blocks) - 1) . '</pre>';
+        },
+        $html
+    );
+    return $held === null ? [$html, []] : [$held, $blocks];
+}
+
+/**
+ * Put the code blocks back. Null when one has lost its place, or has more
+ * than one.
+ *
+ * @param list<string> $blocks
+ */
+function cdcf_restore_code_blocks(string $html, array $blocks): ?string {
+    foreach ($blocks as $i => $block) {
+        $place = "<pre>CDCF_CODE_{$i}</pre>";
+        if (substr_count($html, $place) !== 1) {
+            return null;
+        }
+        $html = str_replace($place, $block, $html);
+    }
+    return $html;
+}
+
+/**
+ * The dates for a new translation of a published article: its original's, so
+ * that it takes the same place in the blog. A draft has no date to pass on.
+ *
+ * @param WP_Post $source
+ * @return array<string,string>
+ */
+function cdcf_translation_dates($source): array {
+    if ($source->post_type !== 'post' || $source->post_status !== 'publish' || empty($source->post_date_gmt)) {
+        return [];
+    }
+    return ['post_date' => $source->post_date, 'post_date_gmt' => $source->post_date_gmt];
+}
+
+/**
  * @return true|WP_Error  true on success (or no-op), WP_Error on failure so
  *                        callers (Redis Queue job, REST handler) can retry.
  */
@@ -120,7 +170,10 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     // Collect translatable strings.
     $strings = [];
     if ($source->post_title)   $strings['post_title']   = $source->post_title;
-    if ($source->post_content) $strings['post_content'] = $source->post_content;
+    $code_blocks = [];
+    if ($source->post_content) {
+        [$strings['post_content'], $code_blocks] = cdcf_hold_code_blocks((string) $source->post_content);
+    }
     if ($source->post_excerpt) $strings['post_excerpt'] = $source->post_excerpt;
 
     if ($source->post_type === 'attachment') {
@@ -246,6 +299,19 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         $result[$key] = implode('', $translated_parts);
     }
 
+    if ($code_blocks) {
+        $content = cdcf_restore_code_blocks((string) ($result['post_content'] ?? ''), $code_blocks);
+        if ($content === null) {
+            $message = 'The translation lost a code block.';
+            error_log("cdcf_process_translation: {$message} Post {$post_id} ({$target_lang}).");
+            if (function_exists('cdcf_translation_status_set_failed')) {
+                cdcf_translation_status_set_failed((int) $post_id, $message);
+            }
+            return new WP_Error('code_block_lost', $message);
+        }
+        $result['post_content'] = $content;
+    }
+
     // Write translations.
     $update = [];
     if (isset($result['post_title']))   $update['post_title']   = sanitize_text_field($result['post_title']);
@@ -254,7 +320,8 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
 
     if (!empty($update)) {
         $update['ID'] = $post_id;
-        wp_update_post($update);
+        // WordPress removes one level of slashes, which would damage code.
+        wp_update_post(wp_slash($update));
     }
 
     if (isset($result['alt_text'])) {

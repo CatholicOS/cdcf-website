@@ -77,6 +77,7 @@ final class ProcessTranslationTest extends TestCase
         Functions\when('sanitize_text_field')->returnArg(1);
         Functions\when('sanitize_textarea_field')->returnArg(1);
         Functions\when('wp_kses_post')->returnArg(1);
+        Functions\when('wp_slash')->returnArg(1);
         Functions\when('wp_json_encode')->alias(static fn($v) => json_encode($v));
         Functions\when('get_option')->alias(
             static fn(string $opt) => $opt === 'cdcf_openai_api_key' ? 'sk-test' : null
@@ -178,6 +179,75 @@ final class ProcessTranslationTest extends TestCase
         $this->assertSame('Titolo Tradotto', $updateArgs['post_title']);
         $this->assertSame('<p>Contenuto tradotto.</p>', $updateArgs['post_content']);
         $this->assertSame('Estratto tradotto.', $updateArgs['post_excerpt']);
+    }
+
+    // ─── Code blocks ──────────────────────────────────────────────────
+
+    private const CODE = "<pre><code>echo \"a\\n\"  # C:\\dir</code></pre>";
+
+    public function test_code_blocks_are_held_and_restored(): void
+    {
+        $html = '<p>a</p>' . self::CODE . '<p>b</p><pre class="x">two</pre>';
+
+        [$held, $blocks] = cdcf_hold_code_blocks($html);
+
+        $this->assertSame('<p>a</p><pre>CDCF_CODE_0</pre><p>b</p><pre>CDCF_CODE_1</pre>', $held);
+        $this->assertSame($html, cdcf_restore_code_blocks($held, $blocks));
+    }
+
+    public function test_a_lost_or_repeated_code_placeholder_is_noticed(): void
+    {
+        $this->assertNull(cdcf_restore_code_blocks('<p>a</p>', [self::CODE]));
+        $this->assertNull(cdcf_restore_code_blocks('<pre>CDCF_CODE_0</pre><pre>CDCF_CODE_0</pre>', [self::CODE]));
+    }
+
+    /** Translate an article with a code block; `$answer` maps the text sent to the text returned. */
+    private function translateCode(callable $answer): array
+    {
+        $this->stubCommonFunctions();
+        Functions\when('wp_slash')->alias(
+            static fn(array $v): array => array_map(static fn($x) => is_string($x) ? addslashes($x) : $x, $v)
+        );
+        Functions\when('get_post')->justReturn($this->fakePost([
+            'post_content' => '<p>Run it.</p>' . self::CODE,
+            'post_status'  => 'draft',
+        ]));
+        $seen = (object) ['sent' => null, 'saved' => null, 'meta' => []];
+        Functions\when('cdcf_openai_translate')->alias(function (array $strings) use ($seen, $answer): array {
+            $seen->sent = $strings['post_content'];
+            return ['post_title' => 'T', 'post_content' => $answer($strings['post_content'])];
+        });
+        Functions\when('wp_update_post')->alias(function (array $args) use ($seen): int {
+            $seen->saved = $args;
+            return 99;
+        });
+        Functions\when('update_post_meta')->alias(function (int $id, string $key, $value) use ($seen): bool {
+            $seen->meta[$key] = $value;
+            return true;
+        });
+        $this->allowAllFunctionsToExist();
+
+        return [cdcf_process_translation(99, 100, 'it'), $seen];
+    }
+
+    public function test_code_is_not_sent_and_keeps_its_backslashes(): void
+    {
+        [$result, $seen] = $this->translateCode(static fn(string $s): string => str_replace('Run it.', 'Eseguilo.', $s));
+
+        $this->assertTrue($result);
+        $this->assertStringNotContainsString('echo', $seen->sent);
+        // WordPress removes one level of slashes when it saves.
+        $this->assertSame('<p>Eseguilo.</p>' . self::CODE, stripslashes($seen->saved['post_content']));
+    }
+
+    public function test_an_article_is_not_saved_without_its_code(): void
+    {
+        [$result, $seen] = $this->translateCode(static fn(string $s): string => '<p>Eseguilo.</p>');
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('code_block_lost', $result->get_error_code());
+        $this->assertNull($seen->saved);
+        $this->assertSame('failed', $seen->meta['_cdcf_translation_status']);
     }
 
     public function test_openai_wp_error_surfaces_unchanged(): void

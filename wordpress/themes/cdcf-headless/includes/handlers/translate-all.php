@@ -54,7 +54,7 @@ function cdcf_create_or_reuse_translation_draft($source, string $target_lang) {
         // Inherit the source author; otherwise wp_insert_post defaults to the
         // user who triggered the translation.
         'post_author' => $source->post_author,
-    ];
+    ] + cdcf_translation_dates($source);
 
     if ($source->post_parent) {
         $parent_translation = pll_get_post($source->post_parent, $target_lang);

@@ -160,7 +160,7 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
                 // Inherit the source author; otherwise wp_insert_post defaults
                 // to the user who triggered the translation.
                 'post_author' => $source->post_author,
-            ];
+            ] + cdcf_translation_dates($source);
 
             // Propagate parent: use the parent's translation in the target language.
             if ($source->post_parent) {
