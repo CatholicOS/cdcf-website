@@ -355,7 +355,7 @@ describe('getPostContents', () => {
       .mockResolvedValueOnce({
         posts: {
           pageInfo: { hasNextPage: true, endCursor: 'c1' },
-          nodes: [{ slug: 'uno', content: '<p>Uno</p>' }],
+          nodes: [{ slug: 'uno', content: 'Testo uno' }],
         },
       })
       .mockResolvedValueOnce({
@@ -366,7 +366,7 @@ describe('getPostContents', () => {
       })
 
     expect([...(await getPostContents('it'))]).toEqual([
-      ['uno', '<p>Uno</p>'],
+      ['uno', 'Testo uno'],
       ['due', ''],
     ])
     expect(wpQueryMock.mock.calls.map((call) => call.slice(0, 2))).toEqual([

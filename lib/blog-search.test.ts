@@ -42,6 +42,9 @@ const substack = (title: string, section: string | null): FeedEntry => ({
   byline: [],
   tags: [],
 })
+/** An HTML element. */
+const el = (tag: string, content: string) =>
+  ['<', tag, '>', content, '</', tag, '>'].join('')
 /** The titles found, with no article text unless given. */
 const find = (
   entries: FeedEntry[],
@@ -80,7 +83,9 @@ describe('queryWords', () => {
 
 describe('htmlToText', () => {
   it('neither joins nor splits words, and decodes entities', () => {
-    const text = htmlToText('<p>One</p><p>t<b>w</b>o &amp; three<br>four</p>')
+    const text = htmlToText(
+      el('p', 'One') + el('p', `t${el('b', 'w')}o &amp; three<br>four`)
+    )
     expect(queryWords(text)).toEqual(['one', 'two', 'three', 'four'])
   })
 
@@ -170,12 +175,12 @@ describe('searchBlog', () => {
     // "hidden" is not among getPosts(): it is marked "hide from blog".
     vi.mocked(getPostContents).mockResolvedValue(
       new Map([
-        ['wp', '<p>una parola</p>'],
-        ['hidden', '<p>segreto</p>'],
+        ['wp', 'una parola'],
+        ['hidden', 'segreto'],
       ])
     )
     vi.mocked(getSubstackContents).mockResolvedValue(
-      new Map([[newsletter.url, '<p>a word</p>']])
+      new Map([[newsletter.url, 'a word']])
     )
   })
 

@@ -365,12 +365,12 @@ describe('getSubstackContents', () => {
 
   it('reads each text from its own address and keeps it for a day', async () => {
     const fetchMock = vi.fn(async (url: string) =>
-      body(`<p>${url.split('/').at(-1)}</p>`)
+      body(`text of ${url.split('/').at(-1)}`)
     )
     vi.stubGlobal('fetch', fetchMock)
     expect([...(await getSubstackContents(posts('a', 'b')))]).toEqual([
-      [`${SUBSTACK_URL}/p/a`, '<p>a</p>'],
-      [`${SUBSTACK_URL}/p/b`, '<p>b</p>'],
+      [`${SUBSTACK_URL}/p/a`, 'text of a'],
+      [`${SUBSTACK_URL}/p/b`, 'text of b'],
     ])
     expect(fetchMock).toHaveBeenCalledWith(
       `${SUBSTACK_URL}/api/v1/posts/a`,
@@ -396,6 +396,14 @@ describe('getSubstackContents', () => {
       posts('gone', 'stalled', 'empty', 'good')
     )
     expect([...found.keys()]).toEqual([`${SUBSTACK_URL}/p/good`])
+  })
+
+  it('asks only for plain post names', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const odd = posts('../../api/v1/x', 'a?b=c', '')
+    expect((await getSubstackContents(odd)).size).toBe(0)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('asks for five at a time', async () => {

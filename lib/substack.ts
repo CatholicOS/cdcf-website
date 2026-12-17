@@ -264,18 +264,21 @@ async function readContent(
   signal: AbortSignal
 ): Promise<string | null> {
   const slug = url.slice(`${SUBSTACK_URL}/p/`.length)
+  if (!/^[\w-]+$/.test(slug)) return null
   try {
+    // The host is fixed, and the slug is one plain path segment.
     const response = await fetch(
+      // nosemgrep
       `${SUBSTACK_URL}/api/v1/posts/${slug}`,
       substackInit(signal, 86400)
     )
     if (!response.ok) {
-      console.error(`Substack post ${slug} returned ${response.status}`)
+      console.error('Substack post returned', response.status, slug)
       return null
     }
     return nonEmpty(fieldsOf(await response.json()).body_html)
   } catch (error) {
-    console.error(`Failed to read the Substack post ${slug}:`, error)
+    console.error('Failed to read a Substack post:', slug, error)
     return null
   }
 }
