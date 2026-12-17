@@ -1,6 +1,6 @@
 # Substack articles in every language: design
 
-Status: proposed, 2026-12-17. Follows option 3 of issue #424.
+Status: approved, 2026-12-17. Follows option 3 of issue #424.
 
 ## Intent
 
