@@ -52,6 +52,7 @@ jobs:
           jq -r '
             def line: gsub("[\r\n]+"; " ");
             (.waiting[]  | "::warning::Not imported: \(.url | line) \(.reason | line)"),
+            (.retried[]  | "::warning::Translated again: \(. | line)"),
             (.reviewed[] | "::warning::The original changed, but this reviewed translation did not: \(. | line)"),
             (.errors[]   | "::error::\(. | line)")
           ' "$RESULT"
