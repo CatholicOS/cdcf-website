@@ -19,6 +19,29 @@ export function isSubstackOriginal(
   )
 }
 
+/** Whether lists of articles and the sitemap include this one. */
+export function isListed(post: Pick<WPPost, 'postSettings'>): boolean {
+  return !post.postSettings?.hideFromBlog && !isSubstackOriginal(post)
+}
+
+/**
+ * An article's translations for the sitemap, without our copy of an original
+ * on Substack.
+ */
+export function listedTranslations({
+  postSettings,
+  translations,
+}: Pick<WPPost, 'postSettings'> & {
+  translations?: { language: { code: string }; slug: string }[]
+}): { code: string; slug: string }[] {
+  const onSubstack = postSettings?.substackUrl
+    ? postSettings.translatedFrom?.[0]
+    : null
+  return (translations ?? [])
+    .map(({ language, slug }) => ({ code: language.code.toLowerCase(), slug }))
+    .filter(({ code }) => code !== onSubstack)
+}
+
 /** Locale-aware absolute URL (the default locale has no prefix). */
 export function absoluteUrl(lang: string, path: string): string {
   const prefix = lang === routing.defaultLocale ? '' : `${lang}/`

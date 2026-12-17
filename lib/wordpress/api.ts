@@ -1,4 +1,4 @@
-import { isSubstackOriginal } from '../article-address'
+import { isListed, listedTranslations } from '../article-address'
 import { wpQuery } from './client'
 import {
   GET_ACADEMIC_COLLABORATION_BY_ID,
@@ -231,11 +231,6 @@ export async function getPostPreview(id: number): Promise<WPPost | null> {
     console.error('Failed to fetch post preview:', error)
     return null
   }
-}
-
-/** Whether lists of articles and the sitemap include this one. */
-function isListed(post: Pick<WPPost, 'postSettings'>): boolean {
-  return !post.postSettings?.hideFromBlog && !isSubstackOriginal(post)
 }
 
 /**
@@ -621,22 +616,11 @@ export async function getPostsForSitemap(
       posts: { nodes: RawSitemapPost[] }
     }>(GET_POSTS_FOR_SITEMAP, { language: langCode(locale) }, options)
 
-    return data.posts.nodes.filter(isListed).map((p) => {
-      // The original of an article from Substack is not ours to list.
-      const onSubstack = p.postSettings?.substackUrl
-        ? p.postSettings.translatedFrom?.[0]
-        : null
-      return {
-        slug: p.slug,
-        modified: toLastmodUtc(p.modifiedGmt ?? p.dateGmt),
-        translations: (p.translations ?? [])
-          .map((t) => ({
-            code: t.language.code.toLowerCase(),
-            slug: t.slug,
-          }))
-          .filter(({ code }) => code !== onSubstack),
-      }
-    })
+    return data.posts.nodes.filter(isListed).map((p) => ({
+      slug: p.slug,
+      modified: toLastmodUtc(p.modifiedGmt ?? p.dateGmt),
+      translations: listedTranslations(p),
+    }))
   } catch (error) {
     console.error('Failed to fetch posts for sitemap:', error)
     return []
