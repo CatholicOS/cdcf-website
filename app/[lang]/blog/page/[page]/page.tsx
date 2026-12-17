@@ -22,12 +22,15 @@ const SITE_URL =
 
 /**
  * The page of the list an address names, or null when there is none. Only
- * the plain number counts, so a page has one address ("02" is not page 2).
+ * the plain number counts, so a page has one address ("02" is not page 2),
+ * and only one small enough to be exact.
  * While WordPress cannot be read, a page past the end may still exist, so it
  * is shown empty, with a notice, rather than answered with a 404.
  */
 const loadPage = cache(async (lang: string, page: string) => {
-  if (!/^[1-9]\d*$/.test(page)) return null
+  if (!/^[1-9]\d*$/.test(page) || !Number.isSafeInteger(Number(page))) {
+    return null
+  }
   const [blogPage, { entries, unavailable }] = await Promise.all([
     getPage('blog', lang),
     getBlogEntries(lang),

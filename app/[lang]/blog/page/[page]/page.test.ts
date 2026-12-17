@@ -2,13 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getPage = vi.hoisted(() => vi.fn())
 const getPosts = vi.hoisted(() =>
-  vi.fn(async (): Promise<unknown[] | null> =>
-    Array.from({ length: 7 }, (_, i) => ({
-      slug: `p${i}`,
-      date: '2026-06-06T00:00:00',
-    }))
-  )
+  vi.fn(async (): Promise<unknown[] | null> => [])
 )
+const sevenPosts = Array.from({ length: 7 }, (_, i) => ({
+  slug: `p${i}`,
+  date: '2026-06-06T00:00:00',
+}))
 vi.mock('@/lib/wordpress/api', () => ({
   getPage,
   getAuthors: vi.fn(async () => []),
@@ -49,6 +48,8 @@ const props = (page: string, lang = 'en') => ({
 })
 
 beforeEach(() => {
+  getPosts.mockReset()
+  getPosts.mockResolvedValue(sevenPosts)
   getPage.mockResolvedValue({ title: 'Il Blog', blogFields: { maxPosts: 6 } })
 })
 
@@ -82,6 +83,15 @@ describe('/blog/page/[page]', () => {
       message: 'unavailable',
     })
   })
+
+  it.each(['9'.repeat(309), '9007199254740993'])(
+    'answers 404 for %s even while articles cannot be loaded',
+    async (page) => {
+      getPosts.mockResolvedValue(null)
+      await expect(BlogListPage(props(page))).rejects.toThrow('NOT_FOUND')
+      await expect(generateMetadata(props(page))).resolves.toEqual({})
+    }
+  )
 
   it('has no notice when the articles are there', async () => {
     const all = elements(await BlogListPage(props('2')))
