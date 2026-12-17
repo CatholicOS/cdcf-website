@@ -546,6 +546,106 @@ final class TermPropagationTest extends TestCase
         $this->assertNull(cdcf_get_or_create_translated_term($this->fakeTerm(169, 'confession'), 'it'));
     }
 
+    public function test_get_or_create_makes_an_english_term_from_an_italian_one(): void
+    {
+        $this->stubCommonFunctions();
+        $captured = new stdClass();
+        Functions\when('cdcf_openai_translate')->alias(
+            function (array $strings, string $from, string $to) use ($captured): array {
+                $captured->languages = [$from, $to];
+                return ['term' => 'open source'];
+            }
+        );
+        Functions\when('wp_insert_term')->alias(
+            function (string $name, string $taxonomy, array $args) use ($captured): array {
+                $captured->insert = [$name, $taxonomy, $args['slug']];
+                return ['term_id' => 802];
+            }
+        );
+        Functions\when('pll_save_term_translations')->alias(
+            function (array $translations) use ($captured): bool {
+                $captured->group = $translations;
+                return true;
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_get_or_create_translated_term(
+            $this->fakeTerm(169, 'codice aperto'),
+            'en',
+            'it',
+            'post_tag'
+        );
+
+        $this->assertSame(802, $result);
+        $this->assertSame(['Italian', 'English'], $captured->languages);
+        // The English slug is the tag's address on the website: no suffix.
+        $this->assertSame(['open source', 'post_tag', 'open-source'], $captured->insert);
+        $this->assertSame(['it' => 169, 'en' => 802], $captured->group);
+    }
+
+    // ─── cdcf_copy_tags_to_translation ────────────────────────────────
+
+    public function test_copy_tags_adds_the_translated_tags_and_keeps_the_others(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('wp_get_object_terms')->alias(
+            fn(int $post_id, string $taxonomy): array => $post_id === 50 && $taxonomy === 'post_tag'
+                ? [$this->fakeTerm(169, 'open source'), $this->fakeTerm(170, 'families')]
+                : []
+        );
+        Functions\when('pll_get_term')->alias(
+            static fn(int $term_id, string $lang): int => $lang === 'it' ? $term_id + 100 : 0
+        );
+        $set = [];
+        Functions\when('wp_set_object_terms')->alias(
+            function (...$args) use (&$set): array {
+                $set[] = $args;
+                return [];
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        cdcf_copy_tags_to_translation(99, 50, 'en', 'it');
+
+        $this->assertSame([[99, [269, 270], 'post_tag', true]], $set);
+    }
+
+    public function test_copy_tags_changes_nothing_when_the_original_has_none(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\expect('wp_set_object_terms')->never();
+        $this->allowAllFunctionsToExist();
+
+        cdcf_copy_tags_to_translation(99, 50, 'en', 'it');
+
+        $this->assertTrue(true);
+    }
+
+    public function test_copy_tags_leaves_out_a_tag_that_cannot_be_translated(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('wp_get_object_terms')->justReturn(
+            [$this->fakeTerm(169, 'open source'), $this->fakeTerm(170, 'families')]
+        );
+        Functions\when('pll_get_term')->alias(
+            static fn(int $term_id): int => $term_id === 169 ? 269 : 0
+        );
+        Functions\when('cdcf_openai_translate')->justReturn(new WP_Error('openai_error', 'upstream 500'));
+        $set = [];
+        Functions\when('wp_set_object_terms')->alias(
+            function (...$args) use (&$set): array {
+                $set[] = $args;
+                return [];
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        cdcf_copy_tags_to_translation(99, 50, 'en', 'it');
+
+        $this->assertSame([[99, [269], 'post_tag', true]], $set);
+    }
+
     // ─── cdcf_translate_term_name ─────────────────────────────────────
 
     public function test_translate_term_name_returns_null_when_helper_missing(): void

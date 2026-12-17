@@ -96,6 +96,7 @@ final class ProcessTranslationTest extends TestCase
         Functions\when('set_post_thumbnail')->justReturn(true);
         Functions\when('get_post_status')->justReturn('draft');
         Functions\when('pll_get_post')->justReturn(0);
+        Functions\when('wp_get_object_terms')->justReturn([]);
     }
 
     private function allowAllFunctionsToExist(): void
@@ -576,6 +577,46 @@ final class ProcessTranslationTest extends TestCase
     }
 
     /** A job queued from a translation is refused before anything is sent. */
+    /**
+     * @return array<int, array<int, mixed>> Arguments of each wp_set_object_terms() call.
+     */
+    private function tagWrites(array $source): array
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost($source));
+        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'Titel']);
+        $tag = new stdClass();
+        $tag->term_id = 169;
+        $tag->name    = 'open source';
+        Functions\when('wp_get_object_terms')->justReturn([$tag]);
+        Functions\when('pll_get_term')->justReturn(269);
+        Functions\when('pll_set_term_language')->justReturn(true);
+        Functions\when('pll_save_term_translations')->justReturn(true);
+        Functions\when('pll_get_term_translations')->justReturn([]);
+        $writes = [];
+        Functions\when('wp_set_object_terms')->alias(
+            function (...$args) use (&$writes): array {
+                $writes[] = $args;
+                return [];
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        $this->assertTrue(cdcf_process_translation(99, 100, 'de'));
+
+        return $writes;
+    }
+
+    public function test_copies_the_tags_to_a_translated_article(): void
+    {
+        $this->assertSame([[99, [269], 'post_tag', true]], $this->tagWrites([]));
+    }
+
+    public function test_does_not_copy_tags_for_other_post_types(): void
+    {
+        $this->assertSame([], $this->tagWrites(['post_type' => 'page']));
+    }
+
     public function test_refuses_to_translate_a_translation(): void
     {
         $this->stubCommonFunctions();
