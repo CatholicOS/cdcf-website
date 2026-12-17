@@ -181,7 +181,12 @@ export interface WPPost {
     nodes: WPTag[]
   }
   postSettings: {
-    hideFromBlog: boolean | null
+    /** Only in lists, which leave such articles out. */
+    hideFromBlog?: boolean | null
+    /** Address on Substack of the original, if it was published there. */
+    substackUrl?: string | null
+    /** Locale of the original (an ACF select, hence a list); empty if none. */
+    translatedFrom?: (string | null)[] | null
   } | null
 }
 

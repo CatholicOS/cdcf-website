@@ -1,4 +1,5 @@
 import { wpQuery } from './client'
+import { isListed, listedTranslations } from '../article-address'
 import {
   GET_ACADEMIC_COLLABORATION_BY_ID,
   GET_ACADEMIC_COLLABORATION_BY_SLUG,
@@ -232,7 +233,10 @@ export async function getPostPreview(id: number): Promise<WPPost | null> {
   }
 }
 
-/** Every article in this language, except those hidden from the blog. */
+/**
+ * Every article in this language, except those hidden from the blog and our
+ * copies of articles on Substack.
+ */
 export async function getPosts(
   locale: string,
   options?: FetchOptions
@@ -244,7 +248,7 @@ export async function getPosts(
       (data: { posts: Connection<WPPost> }) => data.posts,
       options
     )
-    return posts.filter((p) => !p.postSettings?.hideFromBlog)
+    return posts.filter(isListed)
   } catch (error) {
     console.error('Failed to fetch posts:', error)
     return []
@@ -303,7 +307,7 @@ export async function getPostsByAuthor(
       GET_POSTS_BY_AUTHOR,
       { authorName: authorSlug, language: langCode(locale), first: count }
     )
-    return data.posts.nodes.filter((p) => !p.postSettings?.hideFromBlog)
+    return data.posts.nodes.filter(isListed)
   } catch (error) {
     console.error('Failed to fetch posts by author:', error)
     return []
@@ -599,7 +603,7 @@ interface RawSitemapPost {
   slug: string
   dateGmt: string
   modifiedGmt?: string | null
-  postSettings?: { hideFromBlog?: boolean | null } | null
+  postSettings: WPPost['postSettings']
   translations?: { language: { code: string }; slug: string }[]
 }
 
@@ -612,16 +616,11 @@ export async function getPostsForSitemap(
       posts: { nodes: RawSitemapPost[] }
     }>(GET_POSTS_FOR_SITEMAP, { language: langCode(locale) }, options)
 
-    return data.posts.nodes
-      .filter((p) => !p.postSettings?.hideFromBlog)
-      .map((p) => ({
-        slug: p.slug,
-        modified: toLastmodUtc(p.modifiedGmt ?? p.dateGmt),
-        translations: (p.translations ?? []).map((t) => ({
-          code: t.language.code.toLowerCase(),
-          slug: t.slug,
-        })),
-      }))
+    return data.posts.nodes.filter(isListed).map((p) => ({
+      slug: p.slug,
+      modified: toLastmodUtc(p.modifiedGmt ?? p.dateGmt),
+      translations: listedTranslations(p),
+    }))
   } catch (error) {
     console.error('Failed to fetch posts for sitemap:', error)
     return []

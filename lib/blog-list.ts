@@ -59,7 +59,8 @@ function bylinePerson(
  * WordPress articles and Substack posts together, newest first, with bylines
  * linked to the authors in `directory`. People are matched by nicename or
  * Substack handle, never by name. `tagNames` (`getTagNames`) gives Substack
- * tags the names WordPress has for them.
+ * tags the names WordPress has for them. A Substack post whose translation is
+ * among `posts` is listed as that translation only.
  */
 export function mergeFeed(
   posts: WPPost[],
@@ -67,6 +68,8 @@ export function mergeFeed(
   directory: DirectoryAuthor[] = [],
   tagNames: Map<string, string> = new Map()
 ): FeedEntry[] {
+  const translated = new Set(posts.map((p) => p.postSettings?.substackUrl))
+  const untranslated = substack.filter(({ url }) => !translated.has(url))
   const entries: FeedEntry[] = [
     ...posts.map((post) => {
       const node = post.author?.node
@@ -80,7 +83,7 @@ export function mergeFeed(
         tags: wpTags(post.tags?.nodes),
       }
     }),
-    ...substack.map((post) => ({
+    ...untranslated.map((post) => ({
       kind: 'substack' as const,
       post,
       byline: post.authors.map(({ name, handle }) =>
@@ -99,7 +102,7 @@ export function mergeFeed(
 
 /**
  * Every article the blog lists in this language, newest first: the visible
- * WordPress articles and all Substack posts.
+ * WordPress articles, and the Substack posts not translated into it.
  */
 export async function getBlogEntries(locale: string): Promise<FeedEntry[]> {
   const [posts, substack, directory, tagNames] = await Promise.all([

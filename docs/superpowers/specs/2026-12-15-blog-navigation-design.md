@@ -2,6 +2,9 @@
 
 Status: awaiting approval
 
+Since 2026-12-17 Substack articles are also published here in translation; see
+[Substack articles in every language](2026-12-17-substack-translations-design.md).
+
 ## Intent
 
 The Blog page shows the newest 6 entries (its **Max Posts** setting) and

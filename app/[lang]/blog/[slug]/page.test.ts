@@ -23,7 +23,10 @@ vi.mock('@/components/blog/DisqusComments', () => ({ default: () => null }))
 
 import { isValidElement, type ReactNode } from 'react'
 import TagLinks from '@/components/blog/TagLinks'
-import BlogPostPage from './page'
+import TranslationNote from '@/components/blog/TranslationNote'
+import SubstackNote from '@/components/blog/SubstackNote'
+import JsonLd from '@/components/JsonLd'
+import BlogPostPage, { generateMetadata } from './page'
 
 const tags = (...slugs: string[]) => ({
   nodes: slugs.map((slug) => ({
@@ -33,13 +36,18 @@ const tags = (...slugs: string[]) => ({
   })),
 })
 
-type TagProps = Parameters<typeof TagLinks>[0]
-
-/** What the page passes to its tag list. */
-function tagProps(node: ReactNode): TagProps | undefined {
-  if (Array.isArray(node)) return node.map(tagProps).find(Boolean)
-  if (!isValidElement<TagProps & { children?: ReactNode }>(node)) return
-  return node.type === TagLinks ? node.props : tagProps(node.props.children)
+/** What the page passes to one of its components; undefined if not shown. */
+function propsOf<P>(
+  node: ReactNode,
+  component: (props: P) => ReactNode
+): P | undefined {
+  if (Array.isArray(node)) {
+    return node.map((child) => propsOf(child, component)).find(Boolean)
+  }
+  if (!isValidElement<P & { children?: ReactNode }>(node)) return
+  return node.type === component
+    ? node.props
+    : propsOf(node.props.children, component)
 }
 
 beforeEach(() => {
@@ -61,12 +69,70 @@ describe('/blog/[slug]', () => {
     const page = await BlogPostPage({
       params: Promise.resolve({ lang: 'it', slug: 'nascosto' }),
     })
-    const props = tagProps(page)
+    const props = propsOf(page, TagLinks)
     expect(props?.tags).toEqual([
       { slug: 'community', name: 'community (it)' },
       { slug: 'secret', name: 'secret (it)' },
     ])
     expect([...(props?.linked ?? [])]).toEqual(['community'])
     expect(api.getPosts).toHaveBeenCalledWith('it')
+  })
+
+  describe('for an article from Substack', () => {
+    const url = 'https://catholicdigitalcommons.substack.com/p/one'
+    const article = (slug: string, from: string | null) =>
+      api.getPostBySlug.mockResolvedValue({
+        title: 'One',
+        slug,
+        date: '2026-12-01T20:20:32',
+        tags: { nodes: [] },
+        postSettings: {
+          substackUrl: url,
+          translatedFrom: from ? [from] : null,
+        },
+      })
+    const at = (lang: string, slug: string) => ({
+      params: Promise.resolve({ lang, slug }),
+    })
+
+    it('names Substack as the place of our copy of the original', async () => {
+      article('one', null)
+      const metadata = await generateMetadata(at('en', 'one'))
+      expect(metadata.alternates?.canonical).toBe(url)
+      expect(metadata.robots).toBeUndefined()
+
+      const page = await BlogPostPage(at('en', 'one'))
+      expect(propsOf(page, SubstackNote)).toEqual({ url })
+      expect(propsOf(page, TranslationNote)).toBeUndefined()
+      expect(propsOf(page, JsonLd)?.data.mainEntityOfPage).toMatchObject({
+        '@id': url,
+      })
+    })
+
+    it('gives a translation its own address, also under another slug', async () => {
+      article('uno', 'en')
+      const { alternates } = await generateMetadata(at('it', 'one'))
+      expect(alternates?.canonical).toBe(
+        'https://catholicdigitalcommons.org/it/blog/uno'
+      )
+    })
+
+    it('links the note on a translation to Substack', async () => {
+      article('uno', 'en')
+      const origin = { locale: 'en', slug: 'one' }
+      api.getTranslationOrigin.mockResolvedValueOnce(origin as never)
+      const page = await BlogPostPage(at('it', 'uno'))
+      expect(propsOf(page, TranslationNote)).toEqual({
+        origin,
+        substackUrl: url,
+      })
+      expect(propsOf(page, SubstackNote)).toBeUndefined()
+    })
+
+    it('still credits Substack on a reviewed translation', async () => {
+      article('uno', 'en')
+      const page = await BlogPostPage(at('it', 'uno'))
+      expect(propsOf(page, SubstackNote)).toEqual({ url })
+    })
   })
 })

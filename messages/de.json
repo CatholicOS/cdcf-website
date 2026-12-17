@@ -251,6 +251,7 @@
     "backToBlog": "Zurück zum Blog",
     "translatedFrom": "Automatisch aus dem {language, select, en {Englischen} it {Italienischen} es {Spanischen} fr {Französischen} pt {Portugiesischen} de {Deutschen} other {Englischen}} übersetzt.",
     "readOriginal": "Original lesen",
+    "publishedOnSubstack": "Urspr\u00fcnglich auf <link>Substack</link> ver\u00f6ffentlicht.",
     "share": "Share this post",
     "shareNative": "Share",
     "comments": "Comments",

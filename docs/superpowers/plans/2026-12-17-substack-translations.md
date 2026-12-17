@@ -165,12 +165,12 @@ Order for a new post: insert as draft (slashed, with date, author and subtitle a
 - Produces: `WPPost.postSettings` gains `substackUrl?: string | null` and `translatedFrom?: (string | null)[] | null`.
 - Produces: `isSubstackOriginal(post: Pick<WPPost, 'postSettings'>): boolean`, exported from `lib/wordpress/api.ts`: has `substackUrl` and no `translatedFrom`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `getPosts` and `getPostsByAuthor` leave out the copy of a Substack original, and keep its translation, reviewed or not.
   - `getPostsForSitemap` leaves the original out, and out of its translations' `translations`.
   - An article without `substackUrl` is unaffected.
-- [ ] **Step 2: Run, implement, run.** `npx vitest run lib/wordpress/api.test.ts`. Expected: FAIL, then PASS.
-- [ ] **Step 3: Commit** `feat: keep our copy of Substack originals out of lists`.
+- [x] **Step 2: Run, implement, run.** `npx vitest run lib/wordpress/api.test.ts`. Expected: FAIL, then PASS.
+- [x] **Step 3: Commit** `feat: keep our copy of Substack originals out of lists`.
 
 ### Task 6: One entry per article in every list
 
@@ -184,14 +184,14 @@ Order for a new post: insert as draft (slashed, with date, author and subtitle a
 - Consumes: `postSettings.substackUrl`.
 - Produces: `mergeFeed` leaves out a Substack post whose `url` is the `substackUrl` of one of `posts`. Its signature is unchanged, so blog pages, index, tags, search, author pages and `getTagSlugs` all follow.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - With the Italian translation in `posts`, the list has the article once, as `kind: 'wp'`, at the original's date.
   - Without a translation, the Substack card stays.
   - With `substack` empty (Substack unreadable), the translation is still listed.
   - `getTagSlugs` does not give a tag that only the left-out Substack card had.
   - Search in Italian finds the translation by a word of its text, and not the English post.
-- [ ] **Step 2: Run, implement, run.** `npx vitest run lib/blog-list.test.ts lib/blog-search.test.ts`. Expected: FAIL, then PASS.
-- [ ] **Step 3: Commit** `feat: list a Substack article's translation in place of its card`.
+- [x] **Step 2: Run, implement, run.** `npx vitest run lib/blog-list.test.ts lib/blog-search.test.ts`. Expected: FAIL, then PASS.
+- [x] **Step 3: Commit** `feat: list a Substack article's translation in place of its card`.
 
 ### Task 7: The article page
 
@@ -214,15 +214,15 @@ Order for a new post: insert as draft (slashed, with date, author and subtitle a
   - pt `Publicado originalmente no <link>Substack</link>.`
   - de `Ursprünglich auf <link>Substack</link> veröffentlicht.`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `generateMetadata`: for the original, `alternates.canonical` is the Substack address and `robots` is not set; the same at `/it/blog/…` when there is no Italian version and the English text is shown.
   - For a translation opened under another language's slug (`/it/blog/english-slug`, what the language switch does), canonical is `/it/blog/{its own slug}`.
   - The structured data's `mainEntityOfPage` is the same address as canonical.
   - The notes, in all six languages, and where each links.
   - `isArticlePath`: true for `/blog/x` and `/it/blog/x`; false for `/blog`, `/blog/all`, `/it/blog/search`, `/blog/tag/x`, `/blog/page/2`, `/blog/authors/x`.
-- [ ] **Step 2: Run, implement, run.** In `proxy.ts`, delete the `link` header when `isArticlePath(pathname)`. Expected: FAIL, then PASS.
-- [ ] **Step 3: Check in a browser** against the local WordPress of Task 4, at 375 and 1280 px: Italian article, switch to English (same article, Substack note), switch to German; the cards in English and Italian; the response headers; the sitemap.
-- [ ] **Step 4: Commit** `feat: article pages credit Substack`.
+- [x] **Step 2: Run, implement, run.** In `proxy.ts`, delete the `link` header when `isArticlePath(pathname)`. Expected: FAIL, then PASS.
+- [x] **Step 3: Check in a browser** against the local WordPress of Task 4, at 375 and 1280 px: Italian article, switch to English (same article, Substack note), switch to German; the cards in English and Italian; the response headers; the sitemap.
+- [x] **Step 4: Commit** `feat: article pages credit Substack`.
 
 ### Task 8: The daily run, and going live
 
@@ -231,8 +231,8 @@ Order for a new post: insert as draft (slashed, with date, author and subtitle a
 - Create: `.github/workflows/import-substack.yml`
 - Modify: `AGENTS.md` (`lib/substack.ts` and `lib/blog-list.ts` entries, which say Substack text is never published here), `docs/superpowers/specs/2026-12-15-blog-navigation-design.md` (point to the new design)
 
-- [ ] **Step 1: Write the workflow.** `schedule` at `17 6 * * *` and `workflow_dispatch`; `permissions: {}`; `environment: production` for `WP_REST_URL` and the same WordPress credentials `deploy.yml` uses; its own `concurrency` group; a 10-minute limit. It posts to the endpoint, writes the result to the run's summary, gives a warning for each `waiting` and `reviewed` entry, and fails on any status but `200` or on a non-empty `errors`.
-- [ ] **Step 2: Run everything.** `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run lint:biome`, `npm run format:check`, `npm run lint:md`, `npm run build`. Expected: all pass.
-- [ ] **Step 3: Commit, independent review of both pull requests' code, push, open pull request 2.**
+- [x] **Step 1: Write the workflow.** `schedule` at `17 6 * * *` and `workflow_dispatch`; `permissions: {}`; `environment: production` for `WP_REST_URL` and the same WordPress credentials `deploy.yml` uses; its own `concurrency` group; a 10-minute limit. It posts to the endpoint, writes the result to the run's summary, gives a warning for each `waiting` and `reviewed` entry, and fails on any status but `200` or on a non-empty `errors`.
+- [x] **Step 2: Run everything.** `npm test`, `npx tsc --noEmit`, `npm run lint`, `npm run lint:biome`, `npm run format:check`, `npm run lint:md`, `npm run build`. Expected: all pass.
+- [x] **Step 3: Commit, independent review of both pull requests' code, push, open pull request 2.**
 - [ ] **Step 4: After merging and deploying, with the user's approval,** start the workflow by hand. It publishes 20 translated articles.
 - [ ] **Step 5: Check the live site:** every translation present and dated right; one article read in full in Italian; canonical, sitemap and language switch; a second run that reports nothing new.

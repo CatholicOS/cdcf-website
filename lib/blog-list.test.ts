@@ -69,6 +69,41 @@ describe('mergeFeed', () => {
   })
 })
 
+describe('an article translated from Substack', () => {
+  const url = 'https://catholicdigitalcommons.substack.com/p/one'
+  const original = {
+    ...ssPost(url, '2026-12-01T19:20:32.000Z'),
+    tags: [{ slug: 'hermes', name: 'Hermes' }],
+  }
+  const translation = {
+    ...wpPost('uno', '2026-12-01T20:20:32'),
+    dateGmt: '2026-12-01T19:20:32',
+    postSettings: { hideFromBlog: null, substackUrl: url },
+  } as WPPost
+
+  it('is listed once, as the translation, in its own place', () => {
+    const merged = mergeFeed(
+      [wpPost('a', '2026-06-06T00:00:00'), translation],
+      [ssPost('newer', '2026-12-06T00:00:00Z'), original]
+    )
+    expect(ids(merged)).toEqual(['newer', 'uno', 'a'])
+  })
+
+  it('stays a Substack card until there is a translation', () => {
+    expect(ids(mergeFeed([], [original]))).toEqual([url])
+  })
+
+  it('is listed while Substack cannot be read', () => {
+    expect(ids(mergeFeed([translation], []))).toEqual(['uno'])
+  })
+
+  it('leaves no page for a tag that only its Substack card had', async () => {
+    vi.mocked(getPosts).mockResolvedValueOnce([translation])
+    vi.mocked(getSubstackPosts).mockResolvedValueOnce([original])
+    expect(await getTagSlugs('it')).toEqual([])
+  })
+})
+
 describe('bylines', () => {
   const directory = [
     { author: { name: 'Ann R. Lee' }, nicename: 'ann_login', handle: 'ann' },

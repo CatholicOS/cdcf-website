@@ -10,6 +10,7 @@ import {
   getTranslationOrigin,
   getTranslationOriginPreview,
 } from '@/lib/wordpress/api'
+import { absoluteUrl, canonicalArticleUrl } from '@/lib/article-address'
 import { wpTags } from '@/lib/blog-tags'
 import { authorHref } from '@/lib/author-profile'
 import { activePreviewId } from '@/lib/wordpress/preview'
@@ -18,15 +19,11 @@ import { Link } from '@/src/i18n/navigation'
 import ShareButtons from '@/components/blog/ShareButtons'
 import DisqusComments from '@/components/blog/DisqusComments'
 import TranslationNote from '@/components/blog/TranslationNote'
+import SubstackNote from '@/components/blog/SubstackNote'
 import TagLinks from '@/components/blog/TagLinks'
 import AuthorBio from '@/components/blog/AuthorBio'
 import JsonLd from '@/components/JsonLd'
 import { decodeUrl } from '@/lib/decode-url'
-
-/** Locale-aware absolute URL (default locale has no prefix). */
-function absoluteUrl(lang: string, path: string): string {
-  return `${SITE_URL}/${lang === 'en' ? '' : `${lang}/`}${path}`
-}
 
 interface BlogPostPageProps {
   params: Promise<{ lang: string; slug: string }>
@@ -78,9 +75,7 @@ export async function generateMetadata({
     },
     // A draft has no public URL, so no canonical.
     ...(!previewId && {
-      alternates: {
-        canonical: `${SITE_URL}/${lang === 'en' ? '' : `${lang}/`}blog/${slug}`,
-      },
+      alternates: { canonical: canonicalArticleUrl(post, lang) },
     }),
   }
 }
@@ -115,6 +110,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     : null
 
   const image = post.featuredImage?.node
+  const substackUrl = post.postSettings?.substackUrl
 
   // Tag pages list what the blog shows in this language, so a tag that only
   // a hidden or untranslated article has leads nowhere. Substack is not asked:
@@ -133,7 +129,11 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
   // BlogPosting structured data (https://schema.org/BlogPosting), per Google's
   // Article structured-data technical guidelines.
-  const articleUrl = absoluteUrl(lang, `blog/${slug}`)
+  // A draft may have no slug yet.
+  const articleUrl = canonicalArticleUrl(
+    { ...post, slug: post.slug || slug },
+    lang
+  )
   const articleSchema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',
@@ -211,7 +211,10 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
         <TagLinks tags={wpTags(post.tags?.nodes)} linked={linkedTags} />
 
-        {origin && <TranslationNote origin={origin} />}
+        {origin && (
+          <TranslationNote origin={origin} substackUrl={substackUrl} />
+        )}
+        {!origin && substackUrl && <SubstackNote url={substackUrl} />}
 
         <div className="cdcf-divider" />
 

@@ -1,6 +1,7 @@
 import createMiddleware from 'next-intl/middleware'
 import { getToken } from 'next-auth/jwt'
 import { NextRequest, NextResponse } from 'next/server'
+import { isArticlePath } from './lib/article-address'
 import { handlers } from './lib/auth'
 import { normalizeRedirectLocation } from './lib/normalize-redirect'
 import { refreshSessionCookies } from './lib/session-refresh'
@@ -109,6 +110,12 @@ export async function proxy(incoming: NextRequest) {
     : intlProxy(request)
   for (const cookie of renewed?.setCookies ?? []) {
     response.headers.append('set-cookie', cookie)
+  }
+
+  // next-intl lists the page in every language under the same slug, but an
+  // article's slug differs by language; the sitemap has the right addresses.
+  if (isArticlePath(request.nextUrl.pathname)) {
+    response.headers.delete('link')
   }
 
   // Fix Location header when next-intl produces a locale redirect. The

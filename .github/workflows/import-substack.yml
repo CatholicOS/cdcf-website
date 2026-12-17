@@ -1,0 +1,59 @@
+name: Import Substack articles
+
+# Once a day, asks WordPress to store new and changed posts from the
+# Foundation's Substack and to translate them; see "Articles from Substack" in
+# AGENTS.md. Translations publish automatically. A run with nothing to do
+# changes nothing, so it can also be started by hand at any time.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: import-substack
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # For the WordPress address and credentials.
+    environment: production
+    steps:
+      - name: Import from Substack
+        env:
+          WP_REST_URL: ${{ vars.WP_REST_URL }}
+          WP_APP_USERNAME: ${{ secrets.WP_APP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: |
+          RESULT="$RUNNER_TEMP/result.json"
+          # Not retried: the next run completes whatever this one did not.
+          STATUS=$(curl -sS -o "$RESULT" -w '%{http_code}' \
+            --connect-timeout 10 --max-time 400 \
+            --user "$WP_APP_USERNAME:$WP_APP_PASSWORD" \
+            -X POST "$WP_REST_URL/cdcf/v1/import-substack") || true
+
+          if [ "$STATUS" != "200" ]; then
+            echo "::error::The import answered HTTP $STATUS"
+            head -c 2000 "$RESULT" || true
+            exit 1
+          fi
+
+          {
+            echo '```json'
+            jq . "$RESULT"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # One line each: a line break would end the annotation.
+          jq -r '
+            def line: gsub("[\r\n]+"; " ");
+            (.waiting[]  | "::warning::Not imported: \(.url | line) \(.reason | line)"),
+            (.retried[]  | "::warning::Translated again: \(. | line)"),
+            (.reviewed[] | "::warning::The original changed, but this reviewed translation did not: \(. | line)"),
+            (.errors[]   | "::error::\(. | line)")
+          ' "$RESULT"
+          jq -e '.errors | length == 0' "$RESULT" > /dev/null

@@ -319,6 +319,14 @@ const TAG_FIELDS = `
 // Shared by the public slug query (under `translation`) and the by-id
 // preview query.
 
+// Where an article imported from Substack belongs; see isSubstackOriginal().
+const SUBSTACK_FIELDS = `
+  postSettings {
+    substackUrl
+    translatedFrom
+  }
+`
+
 const POST_FIELDS = `
   databaseId
   title
@@ -339,6 +347,7 @@ const POST_FIELDS = `
     }
   }
   ${TAG_FIELDS}
+  ${SUBSTACK_FIELDS}
 `
 
 // Lighter selection for post cards (blog listing, author archive).
@@ -364,6 +373,8 @@ const POST_CARD_FIELDS = `
   ${TAG_FIELDS}
   postSettings {
     hideFromBlog
+    substackUrl
+    translatedFrom
   }
 `
 
@@ -718,6 +729,8 @@ export const GET_POSTS_FOR_SITEMAP = `
         modifiedGmt
         postSettings {
           hideFromBlog
+          substackUrl
+          translatedFrom
         }
         translations {
           language { code }
