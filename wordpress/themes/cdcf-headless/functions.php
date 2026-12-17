@@ -2824,10 +2824,27 @@ add_action('cdcf_async_translate', 'cdcf_process_translation', 10, 3);
 
 require_once __DIR__ . '/includes/handlers/translate.php';
 require_once __DIR__ . '/includes/handlers/translate-all.php';
-require_once __DIR__ . '/includes/substack/source.php';
-require_once __DIR__ . '/includes/substack/import.php';
 require_once __DIR__ . '/includes/handlers/deploy-translation.php';
 require_once __DIR__ . '/includes/handlers/translation-status.php';
+
+// ─── Import from Substack ────────────────────────────────────────────
+//
+// POST /wp-json/cdcf/v1/import-substack (Application Password auth)
+// Stores new and changed Substack posts and queues their translations.
+// A scheduled GitHub Actions workflow calls it once a day.
+
+require_once __DIR__ . '/includes/substack/source.php';
+require_once __DIR__ . '/includes/substack/import.php';
+require_once __DIR__ . '/includes/handlers/import-substack.php';
+
+add_action('rest_api_init', function () {
+    register_rest_route('cdcf/v1', '/import-substack', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_import_substack',
+        'permission_callback' => 'cdcf_can_import_substack',
+    ]);
+});
+
 add_action('wp_ajax_cdcf_ai_translate_all', 'cdcf_ajax_ai_translate_all');
 
 add_action('rest_api_init', function () {

@@ -64,15 +64,15 @@
 - Produces: `cdcf_restore_code_blocks(string $html, array $blocks): ?string`; null when a placeholder is missing or repeated.
 - Produces: `cdcf_translation_dates(WP_Post $source): array`; `post_date` and `post_date_gmt` of a published source of type `post`, otherwise `[]`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `test_code_blocks_are_held_and_restored`: for `<p>a</p><pre><code>x = "\n"</code></pre>`, the held text has no `x =`, and restoring gives the input back exactly.
   - `test_a_missing_code_placeholder_is_an_error`: restoring `<p>a</p>` with one block gives null; `cdcf_process_translation` returns `WP_Error` `code_block_lost`, marks the translation failed, and does not call `wp_update_post`.
   - `test_backslashes_survive`: the content given to `wp_update_post` is slashed (`C:\\\\dir` in the source arrives as `wp_slash` output).
   - `test_a_translation_takes_the_date_of_a_published_article`, in both handler tests: `wp_insert_post` receives the source's `post_date` and `post_date_gmt`; not for a draft source, nor for a `project`.
-- [ ] **Step 2: Run them.** `composer test --working-dir=wordpress/themes/cdcf-headless -- --filter 'ProcessTranslation|TranslateHandler|TranslateAll'`. Expected: the new tests fail.
-- [ ] **Step 3: Implement.** Hold the blocks in `post_content` before chunking, restore them before `wp_kses_post`. Slash the array passed to `wp_update_post`.
-- [ ] **Step 4: Run the whole theme suite.** Expected: PASS.
-- [ ] **Step 5: Commit** `fix: translations keep the original's date and code`.
+- [x] **Step 2: Run them.** `composer test --working-dir=wordpress/themes/cdcf-headless -- --filter 'ProcessTranslation|TranslateHandler|TranslateAll'`. Expected: the new tests fail.
+- [x] **Step 3: Implement.** Hold the blocks in `post_content` before chunking, restore them before `wp_kses_post`. Slash the array passed to `wp_update_post`.
+- [x] **Step 4: Run the whole theme suite.** Expected: PASS.
+- [x] **Step 5: Commit** `fix: translations keep the original's date and code`.
 
 ### Task 2: Read and clean a Substack post
 
@@ -88,16 +88,16 @@
 - Produces: `cdcf_clean_substack_html(string $html): string`.
 - Produces: `cdcf_substack_fingerprint(string $title, string $subtitle, string $html): string`; SHA-256, with each image address reduced to the original file it names.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - Archive: two pages are joined; a post with `audience` `only_paid` is left out; hidden tags are left out; a URL not under `https://catholicdigitalcommons.substack.com/p/` is left out; HTTP 500 on page 2 gives `WP_Error`, not half a list.
   - Body: a slug other than `[\w-]+` is refused without a request.
   - Cleaning, on the fixtures: no `form`, `input`, `button`, `svg`, `script`, `style`, `subscription-widget` or "Type your email" is left, nor any `class` or `data-` attribute; every paragraph, heading, list item, link and `<pre>` outside the widgets is; an image becomes `<figure><img src alt><figcaption>`, without the link around it; `’`, `“` and `é` are intact; an `iframe` becomes a link to its address; a footnote keeps its `id` and its link.
   - Fingerprint: the same for two sizes of one image, different when one word changes.
-- [ ] **Step 2: Run them.** `composer test --working-dir=wordpress/themes/cdcf-headless -- --filter SubstackSource`. Expected: FAIL, functions not defined.
-- [ ] **Step 3: Implement** with `wp_remote_get` (15 s) and `DOMDocument`, reading the text as UTF-8; finish with `wp_kses_post(cdcf_protect_fragment_anchors(…))`.
-- [ ] **Step 4: Run them.** Expected: PASS.
-- [ ] **Step 5: Compare with the live posts.** A throwaway script cleans all four and lists any paragraph present on Substack and missing from the result. Expected: only subscribe texts. Fetch each twice: the fingerprints are equal.
-- [ ] **Step 6: Commit** `feat: read and clean Substack posts`.
+- [x] **Step 2: Run them.** `composer test --working-dir=wordpress/themes/cdcf-headless -- --filter SubstackSource`. Expected: FAIL, functions not defined.
+- [x] **Step 3: Implement** with `wp_remote_get` (15 s) and `DOMDocument`, reading the text as UTF-8; finish with `wp_kses_post(cdcf_protect_fragment_anchors(…))`.
+- [x] **Step 4: Run them.** Expected: PASS.
+- [x] **Step 5: Compare with the live posts.** A throwaway script cleans all four and lists any paragraph present on Substack and missing from the result. Expected: only subscribe texts. Fetch each twice: the fingerprints are equal.
+- [x] **Step 6: Commit** `feat: read and clean Substack posts`.
 
 ### Task 3: Store posts and queue their translations
 
@@ -115,7 +115,7 @@
 
 Order for a new post: insert as draft (slashed, with date, author and subtitle as excerpt), language, `substack_url`, tags, cover, publish, queue five translations, fingerprint.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - A new post is stored with its date, author, language, excerpt, `substack_url` and tags, published, and queued for the five other languages.
   - A second run with the same text inserts, updates and queues nothing.
   - An unfinished post is completed without a second `wp_insert_post`.
@@ -128,10 +128,10 @@ Order for a new post: insert as draft (slashed, with date, author and subtitle a
   - A cover from a host outside `substackcdn.com`, `substack-post-media.s3.amazonaws.com` and `images.unsplash.com` is not fetched; a failed cover is an entry in `errors`, and the post is still published.
   - Twelve new posts: ten imported, `remaining` 2.
   - The archive fails: `WP_Error`, and nothing is written.
-- [ ] **Step 2: Run them.** `… --filter SubstackImport`. Expected: FAIL.
-- [ ] **Step 3: Implement.** A MySQL lock (`GET_LOCK('cdcf_substack_import', 0)`) keeps two runs apart; the second gets `WP_Error` `import_running`, status 409.
-- [ ] **Step 4: Run the whole theme suite.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: import Substack posts and queue their translations`.
+- [x] **Step 2: Run them.** `… --filter SubstackImport`. Expected: FAIL.
+- [x] **Step 3: Implement.** A MySQL lock (`GET_LOCK('cdcf_substack_import', 0)`) keeps two runs apart; the second gets `WP_Error` `import_running`, status 409.
+- [x] **Step 4: Run the whole theme suite.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: import Substack posts and queue their translations`.
 
 ### Task 4: The endpoint, and a real run in local WordPress
 
@@ -144,10 +144,10 @@ Order for a new post: insert as draft (slashed, with date, author and subtitle a
 
 - Produces: `POST /cdcf/v1/import-substack`, no parameters, capability `manage_options`. `200` with the result of `cdcf_import_substack()`; `502` when Substack cannot be read; `409` when a run is under way.
 
-- [ ] **Step 1: Write the failing tests** for the three answers and for the permission callback.
-- [ ] **Step 2: Run, implement, run the suite.** Expected: FAIL, then PASS.
-- [ ] **Step 3: Run it for real** in the local stack, with three local users given the handles and a faked OpenAI answer. Check: 4 originals and 20 translations, all published with Substack's dates; the four texts as on Substack; a second run reports nothing; after one changed word in a stored fingerprint, one post is updated; `postSettings { substackUrl }` answers in GraphQL for a translation. Remove the test data.
-- [ ] **Step 4: Commit** `feat: endpoint to import Substack posts`, push, and open pull request 1.
+- [x] **Step 1: Write the failing tests** for the three answers and for the permission callback.
+- [x] **Step 2: Run, implement, run the suite.** Expected: FAIL, then PASS.
+- [x] **Step 3: Run it for real** in the local stack, with three local users given the handles and a faked OpenAI answer. Check: 4 originals and 20 translations, all published with Substack's dates; the four texts as on Substack; a second run reports nothing; after one changed word in a stored fingerprint, one post is updated; `postSettings { substackUrl }` answers in GraphQL for a translation. Remove the test data.
+- [x] **Step 4: Commit** `feat: endpoint to import Substack posts`, push, and open pull request 1.
 
 ---
 
