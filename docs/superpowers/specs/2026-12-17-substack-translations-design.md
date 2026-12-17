@@ -19,7 +19,8 @@ This replaces the non-goals "copying Substack posts into WordPress" and
   it was not written in, published without anyone having to act.
 - Each translation is an ordinary article: its own address, in the sitemap,
   with author, tags, search and the "translated automatically" note.
-- Our copy of the original never competes with Substack in search results.
+- Search engines are told that Substack holds the original, so that our copy of
+  it does not compete with it.
 - Changing language on an article always leads to the same article.
 
 ## Non-goals
@@ -65,17 +66,31 @@ This replaces the non-goals "copying Substack posts into WordPress" and
 
 ### What readers see
 
-| Where                                   | In the original's language                                                                                        | In the other languages                                                |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Blog, index, tags, author pages, search | The Substack card, linking to Substack, as today                                                                  | The translated article, in place of the Substack card                 |
-| The article's page on our site          | The original text, with a note linking to Substack; hidden from search engines (`noindex`) and not in the sitemap | The translation, with the note and a link to the original on Substack |
+| Where                                   | In the original's language                                                                                         | In the other languages                                                |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Blog, index, tags, author pages, search | The Substack card, linking to Substack, as today                                                                   | The translated article, in place of the Substack card                 |
+| The article's page on our site          | The original text, with a note linking to Substack; with Substack as its canonical address, and not in the sitemap | The translation, with the note and a link to the original on Substack |
 
 - **Changing language.** From the Italian article to English, the reader stays
   on our site and gets the English text, with the note "Originally published
   on Substack". From there they can change to any other language.
 - Until a translation is ready, or if it fails, that language keeps showing
   the Substack card marked "In English", as today.
-- The sitemap and language links list only the translations.
+- The sitemap and language links (`hreflang`) list only the translations. The
+  `Link` header that next-intl adds to every page also lists the original's
+  address, which would contradict its canonical link, so it must leave that
+  address out for these articles.
+- Each translation is its own canonical address, never Substack's: a canonical
+  link to a page in another language would take it out of search results.
+
+### Canonical link or `noindex` for our copy of the original
+
+A canonical link to Substack (chosen) passes the credit for links to our copy
+on to Substack. Search engines treat it as a hint, so our copy may still be
+listed at times. `noindex` would prevent that for certain, and Google advises it
+for articles republished by a partner, but it passes nothing on. Here both
+sites are ours, so our copy being listed now and then does no harm. The two are
+not combined, because they give search engines contradictory instructions.
 
 ### Later changes
 
@@ -98,6 +113,6 @@ This replaces the non-goals "copying Substack posts into WordPress" and
 - All four posts imported and translated in a local WordPress; the text
   compared with Substack for anything lost or left over.
 - Every language: card, page, language change in both directions, sitemap,
-  `noindex` on the original only.
+  canonical link to Substack on the original only.
 - A second run changes nothing; a changed text updates only unreviewed
   translations; an unknown handle imports nothing.
