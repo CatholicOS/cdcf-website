@@ -43,8 +43,8 @@ const substack = (title: string, section: string | null): FeedEntry => ({
   tags: [],
 })
 /** An HTML element. */
-const el = (tag: string, content: string) =>
-  ['<', tag, '>', content, '</', tag, '>'].join('')
+const el = (tag: string, ...content: string[]) =>
+  ['<', tag, '>', ...content, '</', tag, '>'].join('')
 /** The titles found, with no article text unless given. */
 const find = (
   entries: FeedEntry[],
@@ -85,7 +85,7 @@ describe('htmlToText', () => {
   it('neither joins nor splits words, and decodes entities', () => {
     const text = htmlToText(
       el('p', 'One') +
-        el('p', 't' + el('b', 'w') + 'o &amp; three') +
+        el('p', 't', el('b', 'w'), 'o &amp; three') +
         el('p', 'four')
     )
     expect(queryWords(text)).toEqual(['one', 'two', 'three', 'four'])
