@@ -8,6 +8,7 @@ import { localizeHref } from '@/lib/localized-href'
 import { getLocalizedPagePaths, getPage } from '@/lib/wordpress/api'
 import { permanentRedirect } from '@/src/i18n/navigation'
 import { defaultLocale } from '@/src/i18n/routing'
+import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
 import BlogNav from '@/components/blog/BlogNav'
 import SearchBox from '@/components/blog/SearchBox'
 import BlogFeed from '@/components/sections/BlogFeed'
@@ -22,15 +23,22 @@ const SITE_URL =
 /**
  * The page of the list an address names, or null when there is none. Only
  * the plain number counts, so a page has one address ("02" is not page 2).
+ * While WordPress cannot be read, a page past the end may still exist, so it
+ * is shown empty, with a notice, rather than answered with a 404.
  */
 const loadPage = cache(async (lang: string, page: string) => {
   if (!/^[1-9]\d*$/.test(page)) return null
-  const [blogPage, entries] = await Promise.all([
+  const [blogPage, { entries, unavailable }] = await Promise.all([
     getPage('blog', lang),
     getBlogEntries(lang),
   ])
-  const current = paginate(entries, Number(page), blogPageSize(blogPage))
-  return current && { ...current, title: blogPage?.title || 'Blog' }
+  const number = Number(page)
+  const current =
+    paginate(entries, number, blogPageSize(blogPage)) ??
+    (unavailable ? { entries: [], page: number, totalPages: number } : null)
+  return (
+    current && { ...current, unavailable, title: blogPage?.title || 'Blog' }
+  )
 })
 
 export async function generateMetadata({
@@ -72,6 +80,9 @@ export default async function BlogListPage({ params }: BlogListPageProps) {
         <div className="mt-6">
           <SearchBox />
         </div>
+        {current.unavailable && (
+          <ArticlesUnavailable message={t('unavailable')} />
+        )}
       </div>
       <BlogFeed
         entries={current.entries}

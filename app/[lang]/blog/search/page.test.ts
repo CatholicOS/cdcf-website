@@ -14,6 +14,7 @@ vi.mock('next-intl/server', () => ({
 }))
 vi.mock('@/src/i18n/navigation', () => ({ Link: () => null }))
 
+import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
 import SearchBox from '@/components/blog/SearchBox'
 import BlogFeed from '@/components/sections/BlogFeed'
 import { elements } from '@/components/testing/elements'
@@ -34,13 +35,14 @@ async function show(q?: string | string[], lang?: string) {
     feed: find(BlogFeed),
     link: find(Link),
     text: all.map((e) => e.props.children).filter((c) => c === 'noResults'),
+    notice: find(ArticlesUnavailable),
   }
 }
 const found = [{ kind: 'wp', post: { slug: 'a' }, byline: [], tags: [] }]
 
 beforeEach(() => {
   searchBlog.mockReset()
-  searchBlog.mockResolvedValue(found)
+  searchBlog.mockResolvedValue({ entries: found, unavailable: false })
 })
 
 describe('/blog/search', () => {
@@ -55,6 +57,7 @@ describe('/blog/search', () => {
       language: 'inEnglish',
     })
     expect(page.text).toEqual([])
+    expect(page.notice).toBeUndefined()
   })
 
   it('does not note the language on English pages', async () => {
@@ -75,11 +78,25 @@ describe('/blog/search', () => {
   )
 
   it('says so when nothing matches, and links to all articles', async () => {
-    searchBlog.mockResolvedValue([])
+    searchBlog.mockResolvedValue({ entries: [], unavailable: false })
     const page = await show('zzz')
     expect(page.text).toEqual(['noResults'])
     expect(page.link?.href).toBe('/blog/all')
     expect(page.feed).toBeUndefined()
+  })
+
+  it('says articles could not be loaded, not that none match', async () => {
+    searchBlog.mockResolvedValue({ entries: [], unavailable: true })
+    const page = await show('zzz')
+    expect(page.notice).toEqual({ message: 'unavailable' })
+    expect(page.text).toEqual([])
+  })
+
+  it('shows what it found with the notice', async () => {
+    searchBlog.mockResolvedValue({ entries: found, unavailable: true })
+    const page = await show('tools')
+    expect(page.feed?.entries).toBe(found)
+    expect(page.notice).toEqual({ message: 'unavailable' })
   })
 
   it('takes the first of several queries', async () => {

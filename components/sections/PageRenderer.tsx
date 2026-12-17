@@ -13,6 +13,7 @@ import StatsBar from './StatsBar'
 import ProjectGrid from './ProjectGrid'
 import BlogFeed from './BlogFeed'
 import NewsletterSignup from './NewsletterSignup'
+import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
 import BlogNav from '@/components/blog/BlogNav'
 import SearchBox from '@/components/blog/SearchBox'
 import {
@@ -53,6 +54,8 @@ interface PageRendererProps {
   events?: EventView[]
   /** Every article the blog lists (`getBlogEntries`); the Blog shows page 1. */
   blogEntries?: FeedEntry[]
+  /** WordPress could not be read, so `blogEntries` lacks its articles. */
+  blogUnavailable?: boolean
 }
 
 export default async function PageRenderer({
@@ -68,6 +71,7 @@ export default async function PageRenderer({
   locale = 'en',
   events = [],
   blogEntries = [],
+  blogUnavailable = false,
 }: PageRendererProps) {
   const template = page.template?.templateName || 'Default'
   const t = await getTranslations('about')
@@ -92,7 +96,7 @@ export default async function PageRenderer({
       {template === 'Community' &&
         renderCommunity(page, await getTranslations('community'))}
       {template === 'Blog' &&
-        (await renderBlog(page, blogEntries, events, locale))}
+        (await renderBlog(page, blogEntries, blogUnavailable, events, locale))}
       {template === 'Events' && (await renderEvents(page, events, locale))}
       {template === 'Contact' && renderContact(page)}
       {template === 'Donate' && (
@@ -294,6 +298,7 @@ function renderCommunity(page: WPPage, t: (key: string) => string) {
 async function renderBlog(
   page: WPPage,
   blogEntries: FeedEntry[],
+  unavailable: boolean,
   events: EventView[],
   locale: string
 ) {
@@ -305,6 +310,7 @@ async function renderBlog(
       {/* Pulled towards the cards, and kept above them so it can be clicked. */}
       <div className="cdcf-section relative z-10 -mb-28 pb-0">
         <SearchBox />
+        {unavailable && <ArticlesUnavailable message={t('unavailable')} />}
       </div>
       <BlogFeed
         entries={current?.entries ?? []}

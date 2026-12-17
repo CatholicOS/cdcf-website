@@ -1,4 +1,4 @@
-import { getBlogEntries, type FeedEntry } from './blog-list'
+import { getBlogEntries, type BlogList, type FeedEntry } from './blog-list'
 import { decodeEntities } from './decode-entities'
 import { getSubstackContents } from './substack'
 import { getPostContents } from './wordpress/api'
@@ -94,10 +94,12 @@ export function searchEntries(
 export async function searchBlog(
   locale: string,
   query: string
-): Promise<FeedEntry[]> {
-  if (queryWords(query).length === 0) return []
+): Promise<BlogList> {
+  if (queryWords(query).length === 0) {
+    return { entries: [], unavailable: false }
+  }
 
-  const entries = await getBlogEntries(locale)
+  const { entries, unavailable } = await getBlogEntries(locale)
   const [wordpress, substack] = await Promise.all([
     getPostContents(locale),
     getSubstackContents(
@@ -116,5 +118,5 @@ export async function searchBlog(
       ),
     ])
   )
-  return searchEntries(entries, query, texts)
+  return { entries: searchEntries(entries, query, texts), unavailable }
 }

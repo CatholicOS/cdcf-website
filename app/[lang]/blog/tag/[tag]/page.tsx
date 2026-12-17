@@ -7,6 +7,7 @@ import { decodeTagSlug, tagHref } from '@/lib/blog-tags'
 import { canonicalAbsoluteUrl } from '@/lib/canonical'
 import { Link } from '@/src/i18n/navigation'
 import { defaultLocale } from '@/src/i18n/routing'
+import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
 import BlogFeed from '@/components/sections/BlogFeed'
 
 interface TagPageProps {
@@ -16,17 +17,22 @@ interface TagPageProps {
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || 'https://catholicdigitalcommons.org'
 
-/** The tag an address names and its articles, or null when it has none. */
+/**
+ * The tag an address names and its articles, null when it has none, and
+ * whether WordPress could not be read, when the tag may well have some.
+ */
 const loadTag = cache(async (lang: string, param: string) => {
   const slug = decodeTagSlug(param)
-  return slug ? entriesWithTag(await getBlogEntries(lang), slug) : null
+  if (!slug) return { found: null, unavailable: false }
+  const { entries, unavailable } = await getBlogEntries(lang)
+  return { found: entriesWithTag(entries, slug), unavailable }
 })
 
 export async function generateMetadata({
   params,
 }: TagPageProps): Promise<Metadata> {
   const { lang, tag: param } = await params
-  const found = await loadTag(lang, param)
+  const { found } = await loadTag(lang, param)
   if (!found) return {}
   const t = await getTranslations({ locale: lang, namespace: 'blog' })
   const prefix = lang === defaultLocale ? '' : `/${lang}`
@@ -46,16 +52,24 @@ export default async function TagPage({ params }: TagPageProps) {
   const { lang, tag: param } = await params
   setRequestLocale(lang)
 
-  const found = await loadTag(lang, param)
-  if (!found) notFound()
+  const { found, unavailable } = await loadTag(lang, param)
+  if (!found && !unavailable) notFound()
 
   const t = await getTranslations('blog')
+  if (!found) {
+    return (
+      <div className="cdcf-section text-center">
+        <ArticlesUnavailable message={t('unavailable')} />
+      </div>
+    )
+  }
   return (
     <>
       <div className="cdcf-section -mb-16 pb-0 text-center">
         <h1 className="cdcf-heading text-3xl sm:text-4xl">
           {t('taggedWith', { tag: found.tag.name })}
         </h1>
+        {unavailable && <ArticlesUnavailable message={t('unavailable')} />}
       </div>
       <BlogFeed
         entries={found.entries}

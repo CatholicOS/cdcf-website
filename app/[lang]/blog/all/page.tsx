@@ -4,6 +4,7 @@ import { getBlogEntries, groupByMonth } from '@/lib/blog-list'
 import { canonicalAbsoluteUrl } from '@/lib/canonical'
 import { defaultLocale } from '@/src/i18n/routing'
 import ArticleIndex from '@/components/blog/ArticleIndex'
+import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
 import SearchBox from '@/components/blog/SearchBox'
 
 interface AllArticlesPageProps {
@@ -34,7 +35,7 @@ export default async function AllArticlesPage({
   const { lang } = await params
   setRequestLocale(lang)
 
-  const [entries, t] = await Promise.all([
+  const [{ entries, unavailable }, t] = await Promise.all([
     getBlogEntries(lang),
     getTranslations('blog'),
   ])
@@ -47,6 +48,7 @@ export default async function AllArticlesPage({
       <div className="mt-6">
         <SearchBox />
       </div>
+      {unavailable && <ArticlesUnavailable message={t('unavailable')} />}
       <ArticleIndex years={groupByMonth(entries)} locale={lang} />
     </div>
   )

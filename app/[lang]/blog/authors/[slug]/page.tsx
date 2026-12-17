@@ -19,6 +19,7 @@ import { linkedTeamMemberId, resolveAuthorProfile } from '@/lib/author-profile'
 import { Link } from '@/src/i18n/navigation'
 import BlogFeed from '@/components/sections/BlogFeed'
 import SocialLinks from '@/components/blog/SocialLinks'
+import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
 import JsonLd from '@/components/JsonLd'
 
 interface AuthorPageProps {
@@ -80,8 +81,10 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
     handle ? getSubstackPosts() : Promise.resolve([]),
     getTagNames(lang),
   ])
+  // Null when WordPress could not be read: the page says so.
+  const unavailable = posts === null
   const entries = mergeFeed(
-    posts,
+    posts ?? [],
     postsByHandle(substack, handle),
     directory,
     tagNames
@@ -174,6 +177,7 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
         {t('articlesBy', { name: profile.name })}
       </h2>
 
+      {unavailable && <ArticlesUnavailable message={tBlog('unavailable')} />}
       {entries.length > 0 ? (
         <BlogFeed
           entries={entries}
@@ -183,7 +187,7 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
           }}
         />
       ) : (
-        <p className="mt-6 text-gray-500">{t('noArticles')}</p>
+        !unavailable && <p className="mt-6 text-gray-500">{t('noArticles')}</p>
       )}
     </div>
   )

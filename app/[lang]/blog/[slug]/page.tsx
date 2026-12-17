@@ -116,7 +116,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   // a hidden or untranslated article has leads nowhere. Substack is not asked:
   // an article must not wait for it.
   const linkedTags = new Set(
-    visiblePosts.flatMap((p) => wpTags(p.tags?.nodes).map((tag) => tag.slug))
+    (visiblePosts ?? []).flatMap((p) =>
+      wpTags(p.tags?.nodes).map((tag) => tag.slug)
+    )
   )
 
   // Resolve the (locale-aware) author profile for the byline link + bio card.

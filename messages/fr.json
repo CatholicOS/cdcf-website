@@ -272,7 +272,8 @@
     "searchArticles": "Rechercher des articles",
     "searchButton": "Rechercher",
     "resultsFor": "Résultats pour « {query} »",
-    "noResults": "Aucun article ne correspond."
+    "noResults": "Aucun article ne correspond.",
+    "unavailable": "Certains articles n'ont pas pu être chargés pour le moment. Veuillez réessayer dans quelques minutes."
   },
   "preview": {
     "banner": "Mode aperçu — affichage d'un brouillon non publié.",

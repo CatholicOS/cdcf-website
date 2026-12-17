@@ -235,12 +235,13 @@ export async function getPostPreview(id: number): Promise<WPPost | null> {
 
 /**
  * Every article in this language, except those hidden from the blog and our
- * copies of articles on Substack.
+ * copies of articles on Substack. Null when WordPress cannot be read, so that
+ * a list missing its articles is not taken for a short one.
  */
 export async function getPosts(
   locale: string,
   options?: FetchOptions
-): Promise<WPPost[]> {
+): Promise<WPPost[] | null> {
   try {
     const posts = await wpQueryAllNodes(
       GET_POSTS,
@@ -251,7 +252,7 @@ export async function getPosts(
     return posts.filter(isListed)
   } catch (error) {
     console.error('Failed to fetch posts:', error)
-    return []
+    return null
   }
 }
 
@@ -297,11 +298,12 @@ export async function getTagNames(
   }
 }
 
+/** An author's listed articles in this language; null when unreadable. */
 export async function getPostsByAuthor(
   authorSlug: Nicename,
   locale: string,
   count: number = 50
-): Promise<WPPost[]> {
+): Promise<WPPost[] | null> {
   try {
     const data = await wpQuery<{ posts: { nodes: WPPost[] } }>(
       GET_POSTS_BY_AUTHOR,
@@ -310,7 +312,7 @@ export async function getPostsByAuthor(
     return data.posts.nodes.filter(isListed)
   } catch (error) {
     console.error('Failed to fetch posts by author:', error)
-    return []
+    return null
   }
 }
 

@@ -23,6 +23,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/src/i18n/navigation', () => ({ Link: () => null }))
 
+import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
 import BlogFeed from '@/components/sections/BlogFeed'
 import { elements } from '@/components/testing/elements'
 import type { FeedEntry } from '@/lib/blog-list'
@@ -79,6 +80,23 @@ describe('/blog/tag/[tag]', () => {
       await expect(generateMetadata(props(tag))).resolves.toEqual({})
     }
   )
+
+  it('says articles could not be loaded instead of answering 404', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    api.getPosts.mockResolvedValue(null)
+    const all = elements(await TagPage(props('codice-aperto-it')))
+    expect(all.find((e) => e.type === ArticlesUnavailable)?.props).toEqual({
+      message: 'unavailable',
+    })
+    expect(all.find((e) => e.type === BlogFeed)).toBeUndefined()
+  })
+
+  it('shows the Substack articles with the notice', async () => {
+    api.getPosts.mockResolvedValue(null)
+    const all = elements(await TagPage(props('open-source')))
+    expect(all.find((e) => e.type === BlogFeed)?.props.entries).toHaveLength(1)
+    expect(all.some((e) => e.type === ArticlesUnavailable)).toBe(true)
+  })
 
   it('keeps the WordPress articles when Substack has none', async () => {
     getSubstackPosts.mockResolvedValue([])

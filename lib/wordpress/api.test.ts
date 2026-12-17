@@ -459,9 +459,9 @@ describe('articles written on Substack', () => {
   it('lists translations, but not our copy of the original', async () => {
     wpQueryMock.mockResolvedValue(answer)
     const slugs = ['uno', 'ours']
-    expect((await getPosts('it')).map((p) => p.slug)).toEqual(slugs)
+    expect((await getPosts('it'))?.map((p) => p.slug)).toEqual(slugs)
     expect(
-      (await getPostsByAuthor('ann' as Nicename, 'it')).map((p) => p.slug)
+      (await getPostsByAuthor('ann' as Nicename, 'it'))?.map((p) => p.slug)
     ).toEqual(slugs)
   })
 
@@ -687,7 +687,7 @@ describe('getPosts', () => {
 
     const posts = await getPosts('it')
 
-    expect(posts.map((p) => p.title)).toEqual(['A', 'B'])
+    expect(posts?.map((p) => p.title)).toEqual(['A', 'B'])
     expect(wpQueryMock.mock.calls.map((call) => call[1])).toEqual([
       expect.objectContaining({ language: 'IT' }),
       expect.objectContaining({ language: 'IT', after: 'cursor-1' }),
@@ -714,14 +714,27 @@ describe('getPosts', () => {
     })
 
     const posts = await getPosts('en')
-    expect(posts.map((p) => p.title)).toEqual(['Visible', 'No-flag'])
+    expect(posts?.map((p) => p.title)).toEqual(['Visible', 'No-flag'])
   })
 
-  it('returns [] when wpQuery rejects', async () => {
+  it('returns null when WordPress cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     wpQueryMock.mockRejectedValueOnce(new Error('boom'))
 
-    await expect(getPosts('en')).resolves.toEqual([])
+    await expect(getPosts('en')).resolves.toBeNull()
+  })
+
+  it('returns null when a later page fails, not the first page alone', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    wpQueryMock.mockResolvedValueOnce({
+      posts: {
+        nodes: [{ databaseId: 1, title: 'First' }],
+        pageInfo: { hasNextPage: true, endCursor: 'c1' },
+      },
+    })
+    wpQueryMock.mockRejectedValueOnce(new Error('boom'))
+
+    await expect(getPosts('en')).resolves.toBeNull()
   })
 })
 
