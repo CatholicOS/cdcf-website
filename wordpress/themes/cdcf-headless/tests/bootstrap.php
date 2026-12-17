@@ -306,6 +306,7 @@ require_once __DIR__ . '/../includes/admin/ai-translate.php';
 require_once __DIR__ . '/../includes/admin/submission-lifecycle.php';
 require_once __DIR__ . '/../includes/admin/term-propagation.php';
 require_once __DIR__ . '/../includes/events.php';
+require_once __DIR__ . '/../includes/substack/source.php';
 
 /**
  * Typed exceptions used by AjaxAiTranslateTest. wp_send_json_success /
