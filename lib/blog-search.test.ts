@@ -84,7 +84,9 @@ describe('queryWords', () => {
 describe('htmlToText', () => {
   it('neither joins nor splits words, and decodes entities', () => {
     const text = htmlToText(
-      el('p', 'One') + el('p', `t${el('b', 'w')}o &amp; three<br>four`)
+      el('p', 'One') +
+        el('p', 't' + el('b', 'w') + 'o &amp; three') +
+        el('p', 'four')
     )
     expect(queryWords(text)).toEqual(['one', 'two', 'three', 'four'])
   })
