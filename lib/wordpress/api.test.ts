@@ -13,7 +13,6 @@ import {
   getPage,
   getPostBySlug,
   getPosts,
-  isSubstackOriginal,
   getAcademicCollaborationsForSitemap,
   getPostsByAuthor,
   getPostsForSitemap,
@@ -28,9 +27,8 @@ import {
   getTranslationOrigin,
   getTranslationOriginPreview,
 } from './api'
-import type { Nicename, WPPost } from './types'
+import type { Nicename } from './types'
 import {
-  GET_POST_BY_ID,
   GET_POST_BY_SLUG,
   GET_POST_CONTENTS,
   GET_POSTS,
@@ -474,14 +472,6 @@ describe('articles written on Substack', () => {
       ['uno', [{ code: 'de', slug: 'eins' }]],
       ['ours', [{ code: 'en', slug: 'ours-en' }]],
     ])
-  })
-
-  it('knows an original from a translation and from our own articles', () => {
-    const post = (p: object) => p as WPPost
-    expect(isSubstackOriginal(post(original))).toBe(true)
-    expect(isSubstackOriginal(post(translation))).toBe(false)
-    expect(isSubstackOriginal(post(ours))).toBe(false)
-    expect(isSubstackOriginal(post({ postSettings: null }))).toBe(false)
   })
 })
 

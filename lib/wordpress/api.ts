@@ -1,3 +1,4 @@
+import { isSubstackOriginal } from '../article-address'
 import { wpQuery } from './client'
 import {
   GET_ACADEMIC_COLLABORATION_BY_ID,
@@ -230,18 +231,6 @@ export async function getPostPreview(id: number): Promise<WPPost | null> {
     console.error('Failed to fetch post preview:', error)
     return null
   }
-}
-
-/**
- * Whether this is our copy of an article first published on Substack, rather
- * than a translation of one. Substack holds the original, so lists link there.
- */
-export function isSubstackOriginal(
-  post: Pick<WPPost, 'postSettings'>
-): boolean {
-  return Boolean(
-    post.postSettings?.substackUrl && !post.postSettings.translatedFrom?.[0]
-  )
 }
 
 /** Whether lists of articles and the sitemap include this one. */

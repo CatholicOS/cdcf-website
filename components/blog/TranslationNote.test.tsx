@@ -34,7 +34,7 @@ import pt from '@/messages/pt.json'
 
 const messages = { de, en, es, fr, it: it_, pt }
 
-function show(page: Locale, origin: TranslationOrigin) {
+function show(page: Locale, origin: TranslationOrigin, substackUrl?: string) {
   return renderToStaticMarkup(
     <NextIntlClientProvider
       locale={page}
@@ -44,7 +44,7 @@ function show(page: Locale, origin: TranslationOrigin) {
         throw error
       }}
     >
-      <TranslationNote origin={origin} />
+      <TranslationNote origin={origin} substackUrl={substackUrl} />
     </NextIntlClientProvider>
   )
 }
@@ -59,6 +59,17 @@ describe('TranslationNote', () => {
     )
     expect(html).toContain(
       '<a href="/blog/originale" data-locale="it" hrefLang="it">Read the original</a>'
+    )
+  })
+
+  it('links to Substack when the original is there', () => {
+    const url = 'https://catholicdigitalcommons.substack.com/p/one'
+    const html = show('it', { locale: 'en', slug: 'one' }, url)
+    const links = new DOMParser()
+      .parseFromString(html, 'text/html')
+      .querySelectorAll('a')
+    expect([...links].map((a) => [a.getAttribute('href'), a.hreflang])).toEqual(
+      [[url, 'en']]
     )
   })
 
