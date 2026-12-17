@@ -168,7 +168,7 @@ describe('searchBlog', () => {
     date: '2026-12-01',
   } as SubstackPost
   const titles = async (query: string) =>
-    (await searchBlog('it', query)).map((entry) => entry.post.title)
+    (await searchBlog('it', query)).entries.map((entry) => entry.post.title)
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -196,6 +196,18 @@ describe('searchBlog', () => {
     vi.mocked(getPostContents).mockResolvedValue(new Map())
     vi.mocked(getSubstackContents).mockResolvedValue(new Map())
     expect(await titles('commons')).toEqual(['Commons'])
+  })
+
+  it('says the results may be incomplete when WordPress cannot be read', async () => {
+    vi.mocked(getPosts).mockResolvedValue(null)
+    const results = await searchBlog('it', 'word')
+    expect(results.entries.map((entry) => entry.post.title)).toEqual(['Letter'])
+    expect(results.unavailable).toBe(true)
+    expect((await searchBlog('it', 'commons')).unavailable).toBe(true)
+  })
+
+  it('is complete when WordPress can be read', async () => {
+    expect((await searchBlog('it', 'commons')).unavailable).toBe(false)
   })
 
   it('never returns an article hidden from the blog', async () => {

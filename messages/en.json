@@ -272,7 +272,8 @@
     "searchArticles": "Search articles",
     "searchButton": "Search",
     "resultsFor": "Results for “{query}”",
-    "noResults": "No articles match."
+    "noResults": "No articles match.",
+    "unavailable": "Some articles couldn't be loaded right now. Please try again in a few minutes."
   },
   "preview": {
     "banner": "Preview mode — showing unpublished draft content.",

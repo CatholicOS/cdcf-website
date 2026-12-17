@@ -197,7 +197,9 @@ describe('tags', () => {
   it('names Substack tags as WordPress does', async () => {
     vi.mocked(getPosts).mockResolvedValue([])
     vi.mocked(getSubstackPosts).mockResolvedValue([tagged])
-    const [entry] = await getBlogEntries('it')
+    const {
+      entries: [entry],
+    } = await getBlogEntries('it')
     expect(entry.tags.map((tag) => tag.name)).toEqual(['CDCF (it)', 'Building'])
     expect(getTagNames).toHaveBeenCalledWith('it')
   })
@@ -212,13 +214,33 @@ describe('getBlogEntries', () => {
   })
 
   it("lists the language's articles with every Substack post", async () => {
-    expect(ids(await getBlogEntries('it'))).toEqual(['s', 'a'])
+    const list = await getBlogEntries('it')
+    expect(ids(list.entries)).toEqual(['s', 'a'])
+    expect(list.unavailable).toBe(false)
     expect(getPosts).toHaveBeenCalledWith('it')
   })
 
   it('keeps the WordPress articles when Substack yields nothing', async () => {
     vi.mocked(getSubstackPosts).mockResolvedValue([])
-    expect(ids(await getBlogEntries('en'))).toEqual(['a'])
+    expect(ids((await getBlogEntries('en')).entries)).toEqual(['a'])
+  })
+
+  it('says the list is incomplete when WordPress cannot be read', async () => {
+    vi.mocked(getPosts).mockResolvedValue(null)
+    const list = await getBlogEntries('en')
+    expect(ids(list.entries)).toEqual(['s'])
+    expect(list.unavailable).toBe(true)
+  })
+
+  it('still gives the Substack tags when WordPress cannot be read', async () => {
+    vi.mocked(getPosts).mockResolvedValue(null)
+    vi.mocked(getSubstackPosts).mockResolvedValue([
+      {
+        ...ssPost('t', '2026-12-01T19:20:32.000Z'),
+        tags: [{ slug: 'cdcf', name: 'CDCF' }],
+      } as SubstackPost,
+    ])
+    expect(await getTagSlugs('en')).toEqual(['cdcf'])
   })
 })
 

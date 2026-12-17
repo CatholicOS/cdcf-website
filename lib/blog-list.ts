@@ -101,17 +101,29 @@ export function mergeFeed(
 }
 
 /**
+ * Articles to show, and whether WordPress could not be read, in which case
+ * they are only the Substack posts and the page should say so.
+ */
+export interface BlogList {
+  entries: FeedEntry[]
+  unavailable: boolean
+}
+
+/**
  * Every article the blog lists in this language, newest first: the visible
  * WordPress articles, and the Substack posts not translated into it.
  */
-export async function getBlogEntries(locale: string): Promise<FeedEntry[]> {
+export async function getBlogEntries(locale: string): Promise<BlogList> {
   const [posts, substack, directory, tagNames] = await Promise.all([
     getPosts(locale),
     getSubstackPosts(),
     getAuthorDirectory(),
     getTagNames(locale),
   ])
-  return mergeFeed(posts, substack, directory, tagNames)
+  return {
+    entries: mergeFeed(posts ?? [], substack, directory, tagNames),
+    unavailable: posts === null,
+  }
 }
 
 /**
@@ -137,7 +149,7 @@ export async function getTagSlugs(locale: string): Promise<string[]> {
     getPosts(locale),
     getSubstackPosts(),
   ])
-  const tags = mergeFeed(posts, substack).flatMap((entry) => entry.tags)
+  const tags = mergeFeed(posts ?? [], substack).flatMap((entry) => entry.tags)
   return [...new Set(tags.map(({ slug }) => slug))]
 }
 

@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getPage = vi.hoisted(() => vi.fn())
+const getPosts = vi.hoisted(() =>
+  vi.fn(async (): Promise<unknown[] | null> => [])
+)
+const sevenPosts = Array.from({ length: 7 }, (_, i) => ({
+  slug: `p${i}`,
+  date: '2026-06-06T00:00:00',
+}))
 vi.mock('@/lib/wordpress/api', () => ({
   getPage,
   getAuthors: vi.fn(async () => []),
   getSubstackAuthors: vi.fn(async () => []),
   getTagNames: vi.fn(async () => new Map()),
-  getPosts: vi.fn(async () =>
-    Array.from({ length: 7 }, (_, i) => ({
-      slug: `p${i}`,
-      date: '2026-06-06T00:00:00',
-    }))
-  ),
+  getPosts,
   getLocalizedPagePaths: vi.fn(async (lang: string) =>
     lang === 'it' ? { '/blog': '/blog-2' } : {}
   ),
@@ -37,6 +39,7 @@ vi.mock('@/src/i18n/navigation', () => ({
 }))
 
 import { elements } from '@/components/testing/elements'
+import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
 import SearchBox from '@/components/blog/SearchBox'
 import BlogListPage, { generateMetadata } from './page'
 
@@ -45,6 +48,8 @@ const props = (page: string, lang = 'en') => ({
 })
 
 beforeEach(() => {
+  getPosts.mockReset()
+  getPosts.mockResolvedValue(sevenPosts)
   getPage.mockResolvedValue({ title: 'Il Blog', blogFields: { maxPosts: 6 } })
 })
 
@@ -69,6 +74,36 @@ describe('/blog/page/[page]', () => {
     await expect(BlogListPage(props('2'))).resolves.toBeTruthy()
     getPage.mockResolvedValue(null)
     await expect(BlogListPage(props('2'))).resolves.toBeTruthy()
+  })
+
+  it('says articles could not be loaded instead of answering 404', async () => {
+    getPosts.mockResolvedValueOnce(null)
+    const all = elements(await BlogListPage(props('3')))
+    expect(all.find((e) => e.type === ArticlesUnavailable)?.props).toEqual({
+      message: 'unavailable',
+    })
+  })
+
+  it('keeps a page that may not exist out of search results', async () => {
+    getPosts.mockResolvedValue(null)
+    await expect(generateMetadata(props('3'))).resolves.toEqual({
+      title: 'Il Blog – pageOf',
+      robots: { index: false },
+    })
+  })
+
+  it.each(['9'.repeat(309), '9007199254740993'])(
+    'answers 404 for %s even while articles cannot be loaded',
+    async (page) => {
+      getPosts.mockResolvedValue(null)
+      await expect(BlogListPage(props(page))).rejects.toThrow('NOT_FOUND')
+      await expect(generateMetadata(props(page))).resolves.toEqual({})
+    }
+  )
+
+  it('has no notice when the articles are there', async () => {
+    const all = elements(await BlogListPage(props('2')))
+    expect(all.some((e) => e.type === ArticlesUnavailable)).toBe(false)
   })
 
   it('has a search box', async () => {

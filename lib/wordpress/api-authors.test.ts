@@ -53,13 +53,13 @@ describe('getPostsByAuthor', () => {
       },
     })
     const posts = await getPostsByAuthor('jdoe_1' as Nicename, 'en')
-    expect(posts.map((p) => p.slug)).toEqual(['visible', 'no-settings'])
+    expect(posts?.map((p) => p.slug)).toEqual(['visible', 'no-settings'])
   })
 
-  it('returns [] on error', async () => {
+  it('returns null when WordPress cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     wpQueryMock.mockRejectedValueOnce(new Error('boom'))
-    expect(await getPostsByAuthor('jdoe_1' as Nicename, 'en')).toEqual([])
+    expect(await getPostsByAuthor('jdoe_1' as Nicename, 'en')).toBeNull()
   })
 })
 

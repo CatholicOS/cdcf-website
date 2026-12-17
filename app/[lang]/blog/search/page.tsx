@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { MAX_QUERY_LENGTH, queryWords, searchBlog } from '@/lib/blog-search'
 import { Link } from '@/src/i18n/navigation'
 import { defaultLocale } from '@/src/i18n/routing'
+import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
 import SearchBox from '@/components/blog/SearchBox'
 import BlogFeed from '@/components/sections/BlogFeed'
 
@@ -45,8 +46,8 @@ export default async function SearchPage({
   setRequestLocale(lang)
 
   const query = await readQuery(searchParams)
-  const [entries, t] = await Promise.all([
-    query ? searchBlog(lang, query) : [],
+  const [{ entries, unavailable }, t] = await Promise.all([
+    query ? searchBlog(lang, query) : { entries: [], unavailable: false },
     getTranslations('blog'),
   ])
 
@@ -64,7 +65,8 @@ export default async function SearchPage({
         <div className="mt-6">
           <SearchBox query={query} />
         </div>
-        {query && entries.length === 0 && (
+        {unavailable && <ArticlesUnavailable message={t('unavailable')} />}
+        {query && entries.length === 0 && !unavailable && (
           <p className="mt-12 text-gray-600">{t('noResults')}</p>
         )}
       </div>

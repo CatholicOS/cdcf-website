@@ -464,6 +464,28 @@ describe('PageRenderer Blog with Substack', () => {
     )
   })
 
+  it('says when articles could not be loaded', async () => {
+    const view = renderDom(
+      await PageRenderer({
+        page: blog,
+        blogEntries: mergeFeed([], [substack]),
+        blogUnavailable: true,
+        locale: 'it',
+      })
+    )
+    unmount = view.unmount
+    const notice = view.container.querySelector('[role="status"]')
+    expect(notice?.textContent).toBe('unavailable')
+  })
+
+  it('has no notice when the articles are there', async () => {
+    const view = renderDom(
+      await PageRenderer({ page: blog, blogEntries: mergeFeed([], [substack]) })
+    )
+    unmount = view.unmount
+    expect(view.container.querySelector('[role="status"]')).toBeNull()
+  })
+
   it("shows the post's Substack section, untranslated and not as a link", async () => {
     const view = renderDom(
       await PageRenderer({

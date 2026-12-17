@@ -272,7 +272,8 @@
     "searchArticles": "Artikel durchsuchen",
     "searchButton": "Suchen",
     "resultsFor": "Ergebnisse für „{query}“",
-    "noResults": "Keine passenden Artikel."
+    "noResults": "Keine passenden Artikel.",
+    "unavailable": "Einige Artikel konnten gerade nicht geladen werden. Bitte versuchen Sie es in einigen Minuten erneut."
   },
   "preview": {
     "banner": "Vorschaumodus – nicht veröffentlichter Entwurf wird angezeigt.",

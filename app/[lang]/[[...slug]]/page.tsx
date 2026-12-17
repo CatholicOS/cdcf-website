@@ -96,7 +96,7 @@ export default async function CatchAllPage({ params }: PageProps) {
 
   // Fetch additional data based on template
   const [
-    blogEntries,
+    blogList,
     projects,
     sponsors,
     partners,
@@ -105,7 +105,7 @@ export default async function CatchAllPage({ params }: PageProps) {
     donatableProjects,
     events,
   ] = await Promise.all([
-    template === 'Blog' ? getBlogEntries(lang) : Promise.resolve([]),
+    template === 'Blog' ? getBlogEntries(lang) : Promise.resolve(null),
     template === 'Projects' ? getProjects(lang) : Promise.resolve([]),
     template === 'Home' ? getSponsors(lang) : Promise.resolve([]),
     template === 'Home' ? getPartners(lang) : Promise.resolve([]),
@@ -124,7 +124,8 @@ export default async function CatchAllPage({ params }: PageProps) {
   return (
     <PageRenderer
       page={page}
-      blogEntries={blogEntries}
+      blogEntries={blogList?.entries}
+      blogUnavailable={blogList?.unavailable}
       projects={projects}
       sponsors={sponsors}
       partners={partners}
