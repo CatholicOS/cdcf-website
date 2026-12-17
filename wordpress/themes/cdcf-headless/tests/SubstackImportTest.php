@@ -41,6 +41,7 @@ final class SubstackImportTest extends TestCase
     /** @var list<string> */
     private array $bodiesRead = [];
     private string $queueFailsFor = '';
+    private bool $publishingFails = false;
     private string|WP_Error $download = '/tmp/cover';
     private int $inserts = 0;
     private int $updates = 0;
@@ -113,7 +114,11 @@ final class SubstackImportTest extends TestCase
             $this->posts[$id] = $args;
             return $id;
         });
-        Functions\when('wp_update_post')->alias(function (array $args): int {
+        Functions\when('get_post')->alias(fn(int $id): object => (object) $this->posts[$id]);
+        Functions\when('wp_update_post')->alias(function (array $args): int|WP_Error {
+            if ($this->publishingFails && ($args['post_status'] ?? '') === 'publish') {
+                return new WP_Error('db_update_error', 'Could not update post.');
+            }
             $this->updates++;
             $this->posts[$args['ID']] = array_merge($this->posts[$args['ID']], $args);
             return $args['ID'];
@@ -163,6 +168,14 @@ final class SubstackImportTest extends TestCase
         Functions\when('pll_set_post_language')->alias(function (int $id, string $lang): bool {
             $this->postLang[$id] = $lang;
             return true;
+        });
+        Functions\when('pll_get_post_translations')->alias(function (int $id): array {
+            foreach ($this->groups as $source => $group) {
+                if ($id === $source || in_array($id, $group, true)) {
+                    return ['en' => $source] + $group;
+                }
+            }
+            return [];
         });
         Functions\when('pll_get_post_language')->alias(fn(int $id): string => $this->postLang[$id] ?? '');
         Functions\when('pll_get_post')->alias(fn(int $id, string $lang): int => $this->groups[$id][$lang] ?? 0);
@@ -527,6 +540,51 @@ final class SubstackImportTest extends TestCase
         cdcf_import_substack();
 
         $this->assertSame(['es', 'fr', 'pt', 'de'], $this->queued);
+    }
+
+    /** The address reaches a translation only when its job succeeds. */
+    public function test_a_deleted_translation_that_never_succeeded_does_not_come_back(): void
+    {
+        $this->archive = [self::entry()];
+        cdcf_import_substack();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+
+        cdcf_remember_deleted_substack_article($it);
+
+        $this->assertSame([self::URL . ' (it)'], $this->options['cdcf_substack_deleted']);
+    }
+
+    public function test_an_article_that_could_not_be_published_is_tried_again(): void
+    {
+        $this->archive = [self::entry()];
+        $this->publishingFails = true;
+
+        $result = cdcf_import_substack();
+
+        $this->assertSame([], $result['imported']);
+        $this->assertSame([self::URL . ': Could not update post.'], $result['errors']);
+        $this->assertSame([], $this->queued);
+
+        $this->publishingFails = false;
+        cdcf_import_substack();
+
+        $this->assertSame('publish', $this->posts[100]['post_status']);
+        $this->assertSame(1, $this->inserts);
+    }
+
+    /** One language could not be queued, and the text changed before the next run. */
+    public function test_a_change_before_the_post_was_finished_reaches_every_language(): void
+    {
+        $this->archive = [self::entry()];
+        $this->queueFailsFor = 'fr';
+        $this->importAndTranslate();
+        $this->queueFailsFor = '';
+        $this->bodies['one'] = '<p>Corrected</p>';
+
+        cdcf_import_substack();
+
+        $this->assertSame(['it', 'es', 'fr', 'pt', 'de'], $this->queued);
     }
 
     /** Revisions carry the address too, and WordPress deletes old ones. */

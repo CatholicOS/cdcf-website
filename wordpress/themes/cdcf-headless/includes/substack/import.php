@@ -104,8 +104,17 @@ function cdcf_import_substack_posts(array $posts): array {
 
 /** Remember that an article from Substack was deleted, so that it stays so. */
 function cdcf_remember_deleted_substack_article(int $post_id): void {
-    $url = (string) get_post_meta($post_id, 'substack_url', true);
-    if ($url === '' || get_post_type($post_id) !== 'post') {
+    if (get_post_type($post_id) !== 'post') {
+        return;
+    }
+    // A translation gets the address when its first job succeeds; until then
+    // the original has it.
+    $url      = '';
+    $siblings = function_exists('pll_get_post_translations') ? pll_get_post_translations($post_id) : [];
+    foreach ([$post_id, ...array_values($siblings)] as $id) {
+        $url = $url ?: (string) get_post_meta((int) $id, 'substack_url', true);
+    }
+    if ($url === '') {
         return;
     }
     $is_original = (string) get_field('translated_from', $post_id) === '';
@@ -193,6 +202,12 @@ function cdcf_give_author_private_nicename(int $user_id) {
     return is_wp_error($saved) ? $saved : true;
 }
 
+/** The fingerprint of an article's text as it is now in WordPress. */
+function cdcf_stored_substack_fingerprint(int $post_id): string {
+    $stored = get_post($post_id);
+    return cdcf_substack_fingerprint($stored->post_title, $stored->post_excerpt, $stored->post_content);
+}
+
 /**
  * Store a post, or complete one left unfinished, and queue its translations.
  *
@@ -221,6 +236,9 @@ function cdcf_store_substack_article(int $post_id, array $post, int $author, arr
         'post_date'     => get_date_from_gmt($date),
         'post_date_gmt' => $date,
     ];
+    // Some translations may exist already, made from the text of an earlier run.
+    $changed = $post_id && cdcf_stored_substack_fingerprint($post_id)
+        !== cdcf_substack_fingerprint($post['title'], $post['subtitle'], $html);
     $saved = $post_id
         ? wp_update_post(wp_slash(['ID' => $post_id] + $args), true)
         : wp_insert_post(wp_slash($args + [
@@ -249,10 +267,14 @@ function cdcf_store_substack_article(int $post_id, array $post, int $author, arr
             set_post_thumbnail($post_id, $image);
         }
     }
-    wp_update_post(['ID' => $post_id, 'post_status' => 'publish']);
+    $published = wp_update_post(['ID' => $post_id, 'post_status' => 'publish'], true);
+    if (is_wp_error($published)) {
+        $result['errors'][] = "{$post['url']}: {$published->get_error_message()}";
+        return;
+    }
 
     $result['imported'][] = $post['url'];
-    cdcf_finish_substack_article($post_id, $post, $html, false, $result);
+    cdcf_finish_substack_article($post_id, $post, $html, $changed, $result);
 }
 
 /**

@@ -364,6 +364,42 @@ final class ProcessTranslationTest extends TestCase
         );
     }
 
+    /** @return array<string,array{string}> */
+    public static function failingSteps(): array
+    {
+        return ['the text' => ['post_content'], 'publishing' => ['post_status']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('failingSteps')]
+    public function test_a_translation_that_cannot_be_saved_has_failed(string $field): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost());
+        Functions\when('cdcf_openai_translate')->justReturn(
+            ['post_title' => 'X', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X']
+        );
+        $error   = new WP_Error('db_update_error', 'Could not update post.');
+        $updates = [];
+        Functions\when('wp_update_post')->alias(
+            static function (array $args) use (&$updates, $field, $error): int|WP_Error {
+                $updates[] = $args;
+                return isset($args[$field]) ? $error : 99;
+            }
+        );
+        $status = '';
+        Functions\when('update_post_meta')->alias(
+            static function (int $id, string $key, $value) use (&$status): bool {
+                $status = $key === '_cdcf_translation_status' ? $value : $status;
+                return true;
+            }
+        );
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame($error, cdcf_process_translation(99, 100, 'it'));
+        $this->assertSame('failed', $status);
+        $this->assertCount($field === 'post_content' ? 1 : 2, $updates);
+    }
+
     public function test_a_long_text_missing_a_part_is_not_published(): void
     {
         $this->assertIncompleteAnswerSavesNothing(

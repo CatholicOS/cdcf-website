@@ -153,6 +153,15 @@ function cdcf_incomplete_translation(int $post_id, string $target_lang, string $
     return new WP_Error('incomplete_translation', $message);
 }
 
+/** Note that WordPress could not save or publish a translation. */
+function cdcf_unsaved_translation(int $post_id, string $target_lang, WP_Error $error): WP_Error {
+    error_log("cdcf_process_translation: Post {$post_id} ({$target_lang}) not saved: {$error->get_error_message()}");
+    if (function_exists('cdcf_translation_status_set_failed')) {
+        cdcf_translation_status_set_failed($post_id, $error->get_error_message());
+    }
+    return $error;
+}
+
 /**
  * The dates for a new translation of a published article: its original's, so
  * that it takes the same place in the blog. A draft has no date to pass on.
@@ -345,7 +354,10 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     if (!empty($update)) {
         $update['ID'] = $post_id;
         // WordPress removes one level of slashes, which would damage code.
-        wp_update_post(wp_slash($update));
+        $saved = wp_update_post(wp_slash($update), true);
+        if (is_wp_error($saved)) {
+            return cdcf_unsaved_translation((int) $post_id, $target_lang, $saved);
+        }
     }
 
     if (isset($result['alt_text'])) {
@@ -398,7 +410,10 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
 
     // Auto-publish if source is published.
     if ($source->post_type !== 'attachment' && $source->post_status === 'publish' && get_post_status($post_id) !== 'publish') {
-        wp_update_post(['ID' => $post_id, 'post_status' => 'publish']);
+        $published = wp_update_post(['ID' => $post_id, 'post_status' => 'publish'], true);
+        if (is_wp_error($published)) {
+            return cdcf_unsaved_translation((int) $post_id, $target_lang, $published);
+        }
     }
 
     error_log("cdcf_process_translation: Translation complete for post {$post_id} ({$target_lang}).");
