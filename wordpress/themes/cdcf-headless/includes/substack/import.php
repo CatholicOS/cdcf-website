@@ -19,6 +19,9 @@ defined('ABSPATH') || exit;
 const CDCF_SUBSTACK_URL_FIELD_KEY    = 'field_substack_url';
 const CDCF_SUBSTACK_FINGERPRINT_META = '_cdcf_substack_fingerprint';
 
+/** Set while a changed text has been saved but not yet queued in every language. */
+const CDCF_SUBSTACK_CHANGED_META = '_cdcf_substack_changed';
+
 /** Deleted articles: "address" for an original, "address (it)" for a translation. */
 const CDCF_SUBSTACK_DELETED_OPTION = 'cdcf_substack_deleted';
 
@@ -237,8 +240,15 @@ function cdcf_store_substack_article(int $post_id, array $post, int $author, arr
         'post_date_gmt' => $date,
     ];
     // Some translations may exist already, made from the text of an earlier run.
-    $changed = $post_id && cdcf_stored_substack_fingerprint($post_id)
-        !== cdcf_substack_fingerprint($post['title'], $post['subtitle'], $html);
+    $changed = $post_id && (
+        get_post_meta($post_id, CDCF_SUBSTACK_CHANGED_META, true) !== ''
+        || cdcf_stored_substack_fingerprint($post_id)
+            !== cdcf_substack_fingerprint($post['title'], $post['subtitle'], $html)
+    );
+    if ($changed) {
+        // Saving the text below hides the change from the next run.
+        update_post_meta($post_id, CDCF_SUBSTACK_CHANGED_META, 1);
+    }
     $saved = $post_id
         ? wp_update_post(wp_slash(['ID' => $post_id] + $args), true)
         : wp_insert_post(wp_slash($args + [
@@ -320,6 +330,7 @@ function cdcf_refresh_substack_article(int $post_id, array $post, bool $read, ar
  */
 function cdcf_finish_substack_article(int $post_id, array $post, string $html, bool $changed, array &$result): void {
     if (cdcf_queue_substack_translations($post_id, $post['url'], $changed, $result)) {
+        delete_post_meta($post_id, CDCF_SUBSTACK_CHANGED_META);
         update_post_meta(
             $post_id,
             CDCF_SUBSTACK_FINGERPRINT_META,

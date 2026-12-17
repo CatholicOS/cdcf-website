@@ -133,6 +133,10 @@ final class SubstackImportTest extends TestCase
             $this->meta[$id][$key] = $value;
             return true;
         });
+        Functions\when('delete_post_meta')->alias(function (int $id, string $key): bool {
+            unset($this->meta[$id][$key]);
+            return true;
+        });
         Functions\when('get_field')->alias(fn(string $key, int $id) => $this->meta[$id][$key] ?? '');
     }
 
@@ -585,6 +589,25 @@ final class SubstackImportTest extends TestCase
         cdcf_import_substack();
 
         $this->assertSame(['it', 'es', 'fr', 'pt', 'de'], $this->queued);
+    }
+
+    /** The corrected text was saved, but the run stopped before queuing it. */
+    public function test_a_change_survives_a_run_that_stopped_after_saving_it(): void
+    {
+        $this->archive = [self::entry()];
+        $this->queueFailsFor = 'fr';
+        $this->importAndTranslate();
+        $this->bodies['one'] = '<p>Corrected</p>';
+        $this->publishingFails = true;
+        cdcf_import_substack();
+        $this->publishingFails = false;
+        $this->queueFailsFor = '';
+        $this->queued = [];
+
+        cdcf_import_substack();
+
+        $this->assertSame(['it', 'es', 'fr', 'pt', 'de'], $this->queued);
+        $this->assertArrayNotHasKey('_cdcf_substack_changed', $this->meta[100]);
     }
 
     /** Revisions carry the address too, and WordPress deletes old ones. */
