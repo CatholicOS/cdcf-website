@@ -59,9 +59,9 @@ Headless CMS: Next.js 15 (App Router) frontend fetches content from WordPress vi
 - `lib/wordpress/queries.ts` — GraphQL query strings built from fragments
 - `lib/wordpress/api.ts` — Typed fetch functions (`getPage`, `getPosts`, `getProjects`, etc.) that map next-intl locale codes to Polylang uppercase codes (`en` → `EN`)
 - `lib/wordpress/types.ts` — TypeScript interfaces for all WordPress data
-- `lib/substack.ts` — reads all of the newsletter's Substack posts (hourly) from Substack's archive API, with the RSS feed, which only carries the latest ones, as fallback. The blog lists them among its articles as links out to Substack (the full text stays there, so nothing is published twice); "Newsletter" in the News menu and the box under the list link to the publication
+- `lib/substack.ts` — reads all of the newsletter's Substack posts (hourly) from Substack's archive API, with the RSS feed, which only carries the latest ones, as fallback. The blog lists them among its articles as links out to Substack, or in other languages as the translation made by the import (see [Articles from Substack](#articles-from-substack)); "Newsletter" in the News menu and the box under the list link to the publication
 - `lib/author-directory.ts` — everyone with an author page: WordPress users with published articles, and users with a **Substack handle** (an administrator-only field on the user profile, `includes/admin/substack-handle.php`). Author pages, the authors list, the sitemap and bylines all use it. Substack articles are matched by handle, never by name. The theme lists these users in its own `substackAuthors` GraphQL field (`includes/substack-authors.php`), because WPGraphQL hides users without published posts; never add the login, nickname, nicename, email or avatar to it, since accounts made by website sign-in use the email address for them, and an avatar's address is a hash of it
-- `lib/blog-list.ts` — the combined, newest-first list of WordPress articles and Substack posts behind the Blog page, its further pages (`/blog/page/N`) and the All articles index (`/blog/all`). The Blog page's Max Posts field is the number of articles per page (6 when unset)
+- `lib/blog-list.ts` — the combined, newest-first list of WordPress articles and Substack posts behind the Blog page, its further pages (`/blog/page/N`) and the All articles index (`/blog/all`). A Substack post translated into the page's language is listed once, as that translation, matched on `substackUrl`; our copy of the original is never listed (`isSubstackOriginal()` in `lib/article-address.ts`). The Blog page's Max Posts field is the number of articles per page (6 when unset)
 - `lib/blog-tags.ts` — tags of WordPress and Substack articles. A tag is identified by its English slug, which is also its address in every language (`/blog/tag/{slug}`); WordPress tags reach it through their Polylang translation and Substack tags match on slug, never on name. Creating a tag in WordPress with the same slug gives a Substack-only tag translated names. Article pages link only tags that a visible WordPress article in that language has, so they never wait for Substack
 - `lib/blog-search.ts` — the search behind `/blog/search?q=…`: title, excerpt, author, tags and full text of the articles in `getBlogEntries`, matched in memory by word beginnings, ignoring case and accents. The full texts come from `getPostContents` (25 per request, because Next.js does not cache an answer above 2 MB) and `getSubstackContents` (cached for a day); a text that cannot be read only means its article is found by the rest. `?q=` is read only on that page, so the Blog page stays free of query parameters
 
@@ -402,6 +402,12 @@ posts into WordPress so that they can be translated. Design:
 - To withdraw an article or one translation, set it to draft. The import then
   leaves it alone.
 - At most 10 new posts are stored per run; the rest follow on the next.
+- `.github/workflows/import-substack.yml` calls the endpoint once a day, and can
+  be started by hand. It warns about posts that wait and fails on errors.
+- On the website, our copy of the original names Substack as its canonical
+  address and is left out of lists and the sitemap. It exists so that the
+  language switch on a translation leads somewhere. Translations are ordinary
+  articles, and their note links to the original on Substack.
 
 The translation job sets `<pre>` blocks aside, so code never reaches the AI, and
 a new translation of a published article takes its original's date.
