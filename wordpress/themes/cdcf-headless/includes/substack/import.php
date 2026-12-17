@@ -10,13 +10,17 @@
  *
  * The fingerprint of a post's text is stored last, so a post without one was
  * left unfinished and the next run completes it. A finished article that is no
- * longer published was withdrawn by an editor, and is left alone.
+ * longer published was withdrawn by an editor, and is left alone. One that was
+ * deleted is remembered, because WordPress empties the trash after 30 days.
  */
 
 defined('ABSPATH') || exit;
 
 const CDCF_SUBSTACK_URL_FIELD_KEY    = 'field_substack_url';
 const CDCF_SUBSTACK_FINGERPRINT_META = '_cdcf_substack_fingerprint';
+
+/** Deleted articles: "address" for an original, "address (it)" for a translation. */
+const CDCF_SUBSTACK_DELETED_OPTION = 'cdcf_substack_deleted';
 
 /** New posts stored per run: copying cover images is slow. */
 const CDCF_SUBSTACK_IMPORTS_PER_RUN = 10;
@@ -62,13 +66,18 @@ function cdcf_import_substack_posts(array $posts): array {
         'imported'  => [],
         'updated'   => [],
         'queued'    => [],
+        'retried'   => [],
         'waiting'   => [],
         'reviewed'  => [],
         'remaining' => 0,
         'errors'    => [],
     ];
-    $stored = 0;
+    $stored  = 0;
+    $deleted = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
     foreach ($posts as $position => $post) {
+        if (in_array($post['url'], $deleted, true)) {
+            continue;
+        }
         $post_id  = cdcf_substack_article_id($post['url']);
         $finished = $post_id && get_post_meta($post_id, CDCF_SUBSTACK_FINGERPRINT_META, true) !== '';
 
@@ -91,6 +100,18 @@ function cdcf_import_substack_posts(array $posts): array {
         }
     }
     return $result;
+}
+
+/** Remember that an article from Substack was deleted, so that it stays so. */
+function cdcf_remember_deleted_substack_article(int $post_id): void {
+    $url = (string) get_post_meta($post_id, 'substack_url', true);
+    if ($url === '' || get_post_type($post_id) !== 'post') {
+        return;
+    }
+    $is_original = (string) get_field('translated_from', $post_id) === '';
+    $deleted     = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
+    $deleted[]   = $is_original ? $url : "{$url} (" . pll_get_post_language($post_id) . ')';
+    update_option(CDCF_SUBSTACK_DELETED_OPTION, array_values(array_unique($deleted)), false);
 }
 
 /** The stored original of a Substack post, in any status; 0 when there is none. */
@@ -286,32 +307,55 @@ function cdcf_finish_substack_article(int $post_id, array $post, string $html, b
 }
 
 /**
- * Queue the translations that are missing or failed, and all of them when the
- * text has changed. Never one that a person has reviewed, or withdrawn.
+ * Queue the translations that are missing, failed or lost, and all of them
+ * when the text has changed. Never one that a person has reviewed, withdrawn
+ * or deleted.
  *
  * @param array<string,mixed> $result Added to.
  * @return bool Whether everything that needed queuing was queued.
  */
 function cdcf_queue_substack_translations(int $post_id, string $url, bool $changed, array &$result): bool {
     $queued_all = true;
-    $own        = pll_get_post_language($post_id);
-    foreach (array_keys(CDCF_LOCALE_NAMES) as $lang) {
-        $translation = $lang === $own ? 0 : (int) pll_get_post($post_id, $lang);
-        if ($lang === $own || ($translation && !cdcf_substack_translation_is_due($translation, $changed))) {
-            if ($changed && $translation && get_field('translation_reviewed', $translation)) {
-                $result['reviewed'][] = "{$url} ({$lang})";
+    $others     = array_diff(array_keys(CDCF_LOCALE_NAMES), [pll_get_post_language($post_id)]);
+    $deleted    = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
+    foreach ($others as $lang) {
+        $name        = "{$url} ({$lang})";
+        $translation = (int) pll_get_post($post_id, $lang);
+        if (in_array($name, $deleted, true)) {
+            continue;
+        }
+        if ($translation && !cdcf_substack_translation_is_due($translation, $changed)) {
+            if ($changed && get_field('translation_reviewed', $translation)) {
+                $result['reviewed'][] = $name;
             }
             continue;
         }
-        $queued = cdcf_enqueue_post_translation($post_id, $lang);
+        $failure = $translation ? cdcf_translation_failure($translation) : '';
+        $queued  = cdcf_enqueue_post_translation($post_id, $lang);
         if (is_wp_error($queued)) {
-            $result['errors'][] = "{$url} ({$lang}): {$queued->get_error_message()}";
+            $result['errors'][] = "{$name}: {$queued->get_error_message()}";
             $queued_all = false;
-        } else {
-            $result['queued'][] = "{$url} ({$lang})";
+            continue;
+        }
+        $result['queued'][] = $name;
+        if ($failure !== '') {
+            $result['retried'][] = "{$name}: {$failure}";
         }
     }
     return $queued_all;
+}
+
+/** Why the last job of a translation came to nothing; '' when it did not. */
+function cdcf_translation_failure(int $translation): string {
+    $last = cdcf_translation_status_get($translation);
+    if ($last['status'] === 'failed') {
+        return $last['error'] !== '' ? $last['error'] : 'The translation failed.';
+    }
+    // Public without ever having been queued: somebody wrote it by hand.
+    if ($last['status'] === 'unknown' && get_post_status($translation) === 'publish') {
+        return '';
+    }
+    return cdcf_translation_is_lost($translation) ? 'The translation was never finished.' : '';
 }
 
 /** Whether an existing translation is to be made again. */
@@ -319,14 +363,13 @@ function cdcf_substack_translation_is_due(int $translation, bool $changed): bool
     if (get_field('translation_reviewed', $translation)) {
         return false;
     }
-    $status = cdcf_translation_status_get($translation)['status'];
-    if ($status === 'failed') {
-        return get_post_status($translation) !== 'trash';
+    // Made, but not public: an editor withdrew it, and translating it again
+    // would publish it.
+    $status = get_post_status($translation);
+    if ($status === 'trash' || ($status !== 'publish' && cdcf_translation_was_made($translation))) {
+        return false;
     }
-    // Finished but not public: an editor withdrew it, and translating it
-    // again would publish it.
-    $withdrawn = $status === 'completed' && get_post_status($translation) !== 'publish';
-    return $changed && !$withdrawn;
+    return $changed || cdcf_translation_failure($translation) !== '';
 }
 
 /**

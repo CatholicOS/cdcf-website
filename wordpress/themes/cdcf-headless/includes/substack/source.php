@@ -155,11 +155,14 @@ function cdcf_clean_substack_html(string $html): string {
     $xpath = new DOMXPath($document);
 
     $own    = CDCF_SUBSTACK_URL;
+    $share  = "//a[contains(@class, 'button')][starts-with(@href, '{$own}/')][contains(@href, 'action=share') or contains(@href, '/comments')]";
     $remove = [
-        '//form', '//input', '//button', '//svg', '//script', '//style', '//comment()',
+        "//div[contains(@class, 'captioned-button-wrap')][.{$share}]", // With its caption.
+        // The label tells the editor of a poem that its spacing is kept.
+        '//form', '//label', '//input', '//button', '//svg', '//script', '//style', '//comment()',
         '//*[contains(@class, "subscription-widget")]',
         "//a[contains(@class, 'button')][starts-with(@href, '{$own}/subscribe')]",
-        "//a[contains(@class, 'button')][starts-with(@href, '{$own}/')][contains(@href, 'action=share') or contains(@href, '/comments')]",
+        $share,
     ];
     foreach ($remove as $query) {
         foreach (iterator_to_array($xpath->query($query)) as $node) {

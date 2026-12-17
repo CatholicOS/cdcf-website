@@ -22,6 +22,13 @@ defined('ABSPATH') || exit;
 const CDCF_TRANSLATION_STATUS_META_KEY       = '_cdcf_translation_status';
 const CDCF_TRANSLATION_COMPLETED_AT_META_KEY = '_cdcf_translation_completed_at';
 const CDCF_TRANSLATION_ERROR_META_KEY        = '_cdcf_translation_error';
+/** When the job was queued, or last started. */
+const CDCF_TRANSLATION_SINCE_META_KEY        = '_cdcf_translation_since';
+/** Set when the first translation is complete, and kept from then on. */
+const CDCF_TRANSLATION_MADE_META_KEY         = '_cdcf_translation_made';
+
+/** After this long, a job still waiting or running was lost. */
+const CDCF_TRANSLATION_LOST_AFTER = 6 * 3600;
 
 /**
  * Mark the post as queued for translation. Clears any prior error/completion
@@ -32,6 +39,7 @@ function cdcf_translation_status_set_enqueued(int $post_id): void {
         return;
     }
     update_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, 'enqueued');
+    update_post_meta($post_id, CDCF_TRANSLATION_SINCE_META_KEY, time());
     delete_post_meta($post_id, CDCF_TRANSLATION_COMPLETED_AT_META_KEY);
     delete_post_meta($post_id, CDCF_TRANSLATION_ERROR_META_KEY);
 }
@@ -44,6 +52,7 @@ function cdcf_translation_status_set_processing(int $post_id): void {
         return;
     }
     update_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, 'processing');
+    update_post_meta($post_id, CDCF_TRANSLATION_SINCE_META_KEY, time());
     delete_post_meta($post_id, CDCF_TRANSLATION_ERROR_META_KEY);
 }
 
@@ -56,6 +65,7 @@ function cdcf_translation_status_set_completed(int $post_id): void {
     }
     update_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, 'completed');
     update_post_meta($post_id, CDCF_TRANSLATION_COMPLETED_AT_META_KEY, time());
+    update_post_meta($post_id, CDCF_TRANSLATION_MADE_META_KEY, 1);
     delete_post_meta($post_id, CDCF_TRANSLATION_ERROR_META_KEY);
 }
 
@@ -73,6 +83,25 @@ function cdcf_translation_status_set_failed(int $post_id, string $error): void {
         CDCF_TRANSLATION_ERROR_META_KEY,
         mb_substr($error, 0, 500)
     );
+}
+
+/**
+ * Whether nobody is going to finish this translation: it was never queued, or
+ * the worker stopped during the job, which Redis no longer has by then.
+ */
+function cdcf_translation_is_lost(int $post_id): bool {
+    $status = (string) get_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, true);
+    if ($status === '') {
+        return true;
+    }
+    $since = (int) get_post_meta($post_id, CDCF_TRANSLATION_SINCE_META_KEY, true);
+    return in_array($status, ['enqueued', 'processing'], true)
+        && $since < time() - CDCF_TRANSLATION_LOST_AFTER;
+}
+
+/** Whether the post has been translated before, whatever its last job did. */
+function cdcf_translation_was_made(int $post_id): bool {
+    return (bool) get_post_meta($post_id, CDCF_TRANSLATION_MADE_META_KEY, true);
 }
 
 /**

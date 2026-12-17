@@ -36,6 +36,8 @@ final class SubstackImportTest extends TestCase
     private array $bodies = [];
     /** @var list<string> */
     private array $queued = [];
+    /** @var array<string,mixed> */
+    private array $options = [];
     /** @var list<string> */
     private array $bodiesRead = [];
     private string $queueFailsFor = '';
@@ -73,6 +75,12 @@ final class SubstackImportTest extends TestCase
         Functions\when('get_users')->alias(
             fn(array $q): array => array_slice($this->users[$q['meta_value']] ?? [], 0, 1)
         );
+        Functions\when('get_option')->alias(fn(string $name, $default = false) => $this->options[$name] ?? $default);
+        Functions\when('update_option')->alias(function (string $name, $value): bool {
+            $this->options[$name] = $value;
+            return true;
+        });
+        Functions\when('get_post_type')->alias(fn(int $id) => $this->posts[$id]['post_type'] ?? 'post');
         Functions\when('get_userdata')->alias(fn(int $id): object => (object) (['ID' => $id] + $this->account));
         Functions\when('wp_update_user')->alias(function (array $args): int {
             $this->account = array_merge($this->account, $args);
@@ -166,7 +174,11 @@ final class SubstackImportTest extends TestCase
             $id = $this->groups[$source][$lang] ?? 1000 + count($this->posts);
             $this->groups[$source][$lang] = $id;
             $this->posts[$id] ??= ['post_status' => 'draft'];
-            $this->meta[$id] = ['translated_from' => 'en', '_cdcf_translation_status' => 'enqueued'] + ($this->meta[$id] ?? []);
+            $this->meta[$id] = [
+                'translated_from'           => 'en',
+                '_cdcf_translation_status'  => 'enqueued',
+                '_cdcf_translation_since'   => time(),
+            ] + ($this->meta[$id] ?? []);
             return ['post_id' => $id, 'queue' => 'redis', 'errors' => []];
         });
     }
@@ -201,6 +213,7 @@ final class SubstackImportTest extends TestCase
             foreach ($group as $id) {
                 $this->posts[$id]['post_status'] = 'publish';
                 $this->meta[$id]['_cdcf_translation_status'] = 'completed';
+                $this->meta[$id]['_cdcf_translation_made'] = 1;
                 $this->meta[$id]['substack_url'] = $this->meta[$source]['substack_url'];
             }
         }
@@ -415,6 +428,117 @@ final class SubstackImportTest extends TestCase
         cdcf_import_substack();
 
         $this->assertSame(['es'], $this->queued);
+    }
+
+    public function test_the_reason_of_a_failure_is_reported(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        $es = $this->groups[100]['es'];
+        $this->meta[$es]['_cdcf_translation_status'] = 'failed';
+        $this->meta[$es]['_cdcf_translation_error']  = 'OpenAI error';
+
+        $this->assertSame([self::URL . ' (es): OpenAI error'], cdcf_import_substack()['retried']);
+    }
+
+    /** The run stopped after creating the draft, before queuing it. */
+    public function test_a_translation_that_was_never_queued_is_queued(): void
+    {
+        $this->archive = [self::entry()];
+        cdcf_import_substack();
+        unset($this->meta[$this->groups[100]['it']]['_cdcf_translation_status']);
+        $this->queued = [];
+
+        cdcf_import_substack();
+
+        $this->assertSame(['it'], $this->queued);
+    }
+
+    public function test_a_translation_published_by_hand_is_kept(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        $it = $this->groups[100]['it'];
+        unset($this->meta[$it]['_cdcf_translation_status'], $this->meta[$it]['_cdcf_translation_made']);
+
+        cdcf_import_substack();
+
+        $this->assertSame([], $this->queued);
+    }
+
+    /** The worker stopped during a job, which Redis then no longer has. */
+    public function test_a_translation_lost_by_the_worker_is_queued_again(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        foreach (['it' => 'processing', 'fr' => 'enqueued'] as $lang => $status) {
+            $this->meta[$this->groups[100][$lang]]['_cdcf_translation_status'] = $status;
+            $this->meta[$this->groups[100][$lang]]['_cdcf_translation_since']  = time() - 7 * 3600;
+        }
+
+        $result = cdcf_import_substack();
+
+        $this->assertSame(['it', 'fr'], $this->queued);
+        $this->assertCount(2, $result['retried']);
+    }
+
+    public function test_a_withdrawn_translation_stays_so_whatever_its_last_job_did(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        foreach (['it' => 'failed', 'fr' => 'processing'] as $lang => $status) {
+            $id = $this->groups[100][$lang];
+            $this->posts[$id]['post_status'] = 'draft';
+            $this->meta[$id]['_cdcf_translation_status'] = $status;
+            $this->meta[$id]['_cdcf_translation_since']  = 0;
+        }
+
+        cdcf_import_substack();
+
+        $this->assertSame([], $this->queued);
+    }
+
+    /** WordPress empties the trash after 30 days. */
+    public function test_a_deleted_article_does_not_come_back(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        $this->posts[100]['post_type'] = 'post';
+        cdcf_remember_deleted_substack_article(100);
+        unset($this->posts[100], $this->meta[100]);
+        $inserts = $this->inserts;
+
+        cdcf_import_substack();
+
+        $this->assertSame($inserts, $this->inserts);
+        $this->assertSame([], $this->queued);
+    }
+
+    public function test_a_deleted_translation_does_not_come_back(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+        cdcf_remember_deleted_substack_article($it);
+        unset($this->posts[$it], $this->meta[$it], $this->groups[100]['it']);
+        $this->bodies['one'] = '<p>Corrected</p>';
+
+        cdcf_import_substack();
+
+        $this->assertSame(['es', 'fr', 'pt', 'de'], $this->queued);
+    }
+
+    /** Revisions carry the address too, and WordPress deletes old ones. */
+    public function test_only_deleted_articles_from_substack_are_remembered(): void
+    {
+        $this->meta  = [5 => ['substack_url' => self::URL], 6 => []];
+        $this->posts = [5 => ['post_type' => 'revision'], 6 => ['post_type' => 'post']];
+
+        cdcf_remember_deleted_substack_article(5);
+        cdcf_remember_deleted_substack_article(6);
+
+        $this->assertSame([], $this->options);
     }
 
     public function test_a_withdrawn_article_is_left_alone(): void

@@ -530,6 +530,8 @@ add_filter('acf/pre_update_value', 'cdcf_guard_author_team_member_update', 10, 4
 // and the public list of authors made from it.
 require_once __DIR__ . '/includes/admin/substack-handle.php';
 require_once __DIR__ . '/includes/substack-authors.php';
+require_once __DIR__ . '/includes/private-avatar.php';
+add_filter('pre_get_avatar_data', 'cdcf_withhold_avatar', 10, 2);
 add_filter('acf/prepare_field/key=field_substack_handle', 'cdcf_guard_substack_handle_field');
 add_filter('acf/pre_update_value', 'cdcf_guard_substack_handle_update', 10, 4);
 add_filter('acf/validate_value/key=field_substack_handle', 'cdcf_validate_substack_handle', 10, 4);
@@ -2836,6 +2838,7 @@ require_once __DIR__ . '/includes/handlers/translation-status.php';
 require_once __DIR__ . '/includes/substack/source.php';
 require_once __DIR__ . '/includes/substack/import.php';
 require_once __DIR__ . '/includes/handlers/import-substack.php';
+add_action('before_delete_post', 'cdcf_remember_deleted_substack_article');
 
 add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/import-substack', [

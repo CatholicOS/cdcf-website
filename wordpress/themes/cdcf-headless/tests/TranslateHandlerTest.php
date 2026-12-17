@@ -578,7 +578,7 @@ final class TranslateHandlerTest extends TestCase
                 // "Done"/"Failed" — written by cdcf_translation_status_set_enqueued().
                 [800, '_cdcf_translation_status', 'enqueued'],
             ],
-            $metaWrites
+            array_slice($metaWrites, 0, 3)
         );
         // Happy path → errors[] stays empty (#109).
         $this->assertSame([], $response->get_data()['errors']);
