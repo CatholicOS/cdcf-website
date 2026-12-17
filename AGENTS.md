@@ -125,7 +125,7 @@ All endpoints accept either **Application Password** (for the Python CLI and oth
 | `POST`   | `/author-team-member`              | Link (or unlink) a WordPress user to their `team_member` bio card by writing the `author_team_member` ACF field on the user (`user_id`, `team_member_id`; pass `0` to clear). Requires `cdcf_create_limited_users` (see below).                                                                                                                                                                                                                                                                                                                                                                   |
 | `GET`    | `/my-team-member`                  | Discover the caller's linked `team_member` post + every Polylang sibling translation. Returns 403 when the caller has no `author_team_member` link. Phase 3 of bio self-edit.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `PATCH`  | `/my-team-member/{lang}`           | Edit the `{lang}` version of the caller's bio (content + member_title/linkedin/github) and queue re-translation to the other 5 langs from the just-saved source. Ownership enforced via the Polylang group. See below.                                                                                                                                                                                                                                                                                                                                                                            |
-| `POST`   | `/import-substack`                 | Store new and changed public Substack posts as articles and queue their translations (no parameters; see [Articles from Substack](#articles-from-substack)). Requires `manage_options`. Answers with what was `imported`, `updated`, `queued`, left `waiting` (no user has the author's handle) or `reviewed`, how many are `remaining`, and any `errors`. `409` while another run is under way, `502` when Substack cannot be read.                                                                                                                                                              |
+| `POST`   | `/import-substack`                 | Store new and changed public Substack posts as articles and queue their translations (no parameters; see [Articles from Substack](#articles-from-substack)). Requires `manage_options`. Answers with what was `imported`, `updated`, `queued`, `retried` (with the reason), left `waiting` (no user has the author's handle) or `reviewed`, how many are `remaining`, and any `errors`. `409` while another run is under way, `502` when Substack cannot be read.                                                                                                                                 |
 | `GET`    | `/translation-status`              | Read the queued-translation lifecycle (`enqueued`/`processing`/`completed`/`failed`/`unknown`) recorded on a target post. Used by the AI-translate meta-box JS to poll until the worker is done so the badge can flip past "Queued".                                                                                                                                                                                                                                                                                                                                                              |
 | `GET`    | `/review/me`                       | Caller's council/Board membership and review permissions (`member`, `councils[]`, `can{view,discuss,vote,decide}`). Any signed-in user.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `GET`    | `/review/projects`                 | Submissions under council review, optional `stage` filter, paged (`page`, 200 per page; response carries `has_more`), with tally, caller's vote, unread count and `kind` (`referral` or `submission`). Council/Board members only (see [Council review](#council-review-review)).                                                                                                                                                                                                                                                                                                                 |
@@ -393,18 +393,24 @@ posts into WordPress so that they can be translated. Design:
   one the post waits, so that nothing appears under the wrong name.
 - Publishing makes the author's account public. An account made by website
   sign-in has its email address in its nicename, so the import first replaces
-  that with one made from the display name.
+  that with one made from the display name. The avatar of such an account, whose
+  address is a hash of the email, is shown only to administrators
+  (`includes/private-avatar.php`).
 - The fingerprint of the text (`_cdcf_substack_fingerprint`) is stored last: a
   post without it was interrupted, and the next run completes it.
 - The 25 newest posts are read again on each run. When the text has changed,
   it is translated again, except where `translation_reviewed` is ticked. A
-  translation that failed is queued again.
+  translation that failed, or that no worker finished within six hours, is
+  queued again and listed under `retried` with the reason.
 - To withdraw an article or one translation, set it to draft. The import then
-  leaves it alone.
+  leaves it alone. One that is deleted, by hand or by the trash after 30 days,
+  is remembered in the `cdcf_substack_deleted` option and not brought back.
 - At most 10 new posts are stored per run; the rest follow on the next.
 
-The translation job sets `<pre>` blocks aside, so code never reaches the AI, and
-a new translation of a published article takes its original's date.
+The translation job sets `<pre>` blocks with a `<code>` aside, so code never
+reaches the AI; other preformatted text, such as a poem, is translated. An
+answer with a text missing fails the job, and nothing of it is saved. A new
+translation of a published article takes its original's date.
 
 ### Zitadel bearer authentication
 

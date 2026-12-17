@@ -187,12 +187,22 @@ final class ProcessTranslationTest extends TestCase
 
     public function test_code_blocks_are_held_and_restored(): void
     {
-        $html = '<p>a</p>' . self::CODE . '<p>b</p><pre class="x">two</pre>';
+        $html = '<p>a</p>' . self::CODE . '<p>b</p><pre class="x"><code>two</code></pre>';
 
         [$held, $blocks] = cdcf_hold_code_blocks($html);
 
         $this->assertSame('<p>a</p><pre>CDCF_CODE_0</pre><p>b</p><pre>CDCF_CODE_1</pre>', $held);
         $this->assertSame($html, cdcf_restore_code_blocks($held, $blocks));
+    }
+
+    /** Poems and prayers are `<pre>` too, in Substack and in WordPress. */
+    public function test_preformatted_text_without_code_is_translated(): void
+    {
+        $verse = '<pre class="wp-block-verse">Our Father</pre>';
+        $this->assertSame([$verse, []], cdcf_hold_code_blocks($verse));
+
+        $code = '<pre class="wp-block-code"><code>ls</code></pre>';
+        $this->assertSame([$verse . '<pre>CDCF_CODE_0</pre>', [$code]], cdcf_hold_code_blocks($verse . $code));
     }
 
     public function test_a_lost_or_repeated_code_placeholder_is_noticed(): void
@@ -215,7 +225,7 @@ final class ProcessTranslationTest extends TestCase
         $seen = (object) ['sent' => null, 'saved' => null, 'meta' => []];
         Functions\when('cdcf_openai_translate')->alias(function (array $strings) use ($seen, $answer): array {
             $seen->sent = $strings['post_content'];
-            return ['post_title' => 'T', 'post_content' => $answer($strings['post_content'])];
+            return ['post_title' => 'T', 'post_excerpt' => 'E', 'post_content' => $answer($strings['post_content'])];
         });
         Functions\when('wp_update_post')->alias(function (array $args) use ($seen): int {
             $seen->saved = $args;
@@ -318,53 +328,52 @@ final class ProcessTranslationTest extends TestCase
         $this->assertSame('[chunk-1][chunk-2][chunk-3]', $updateArgs['post_content']);
     }
 
-    public function test_falls_back_to_untranslated_chunk_when_model_omits_key(): void
+    /**
+     * @param array<string,string> $source
+     * @param list<array<string,string>> $answers One for each call.
+     */
+    private function assertIncompleteAnswerSavesNothing(array $source, array $answers): void
     {
         $this->stubCommonFunctions();
-
-        // Two-chunk content: first chunked call returns the expected key,
-        // the second returns a wrong/missing key — orchestrator must fall
-        // back to the untranslated chunk so the output still reassembles.
-        $p1 = '<p>' . str_repeat('a', 2600) . '</p>';
-        $p2 = '<p>' . str_repeat('b', 2600) . '</p>';
-
-        Functions\when('get_post')->justReturn($this->fakePost([
-            'post_title'   => '',
-            'post_excerpt' => '',
-            'post_content' => $p1 . $p2,
-        ]));
-
-        $chunkCalls = 0;
+        Functions\when('get_post')->justReturn($this->fakePost($source));
         Functions\when('cdcf_openai_translate')->alias(
-            function (array $strings) use (&$chunkCalls): array {
-                $chunkCalls++;
-                $key = array_key_first($strings);
-                if ($chunkCalls === 1) {
-                    return [$key => '[ok-translated]'];
-                }
-                // Second call: model "hallucinated" — returns a JSON
-                // object without the expected key.
-                return ['wrong_key' => '[hallucinated]'];
+            static function () use (&$answers): array {
+                return array_shift($answers);
             }
         );
-
-        $updateArgs = null;
-        Functions\when('wp_update_post')->alias(
-            function (array $args) use (&$updateArgs): int {
-                if (isset($args['post_content'])) {
-                    $updateArgs = $args;
-                }
-                return 99;
-            }
-        );
+        Functions\expect('wp_update_post')->never();
         $this->allowAllFunctionsToExist();
 
         $result = cdcf_process_translation(99, 100, 'it');
 
-        $this->assertTrue($result);
-        // Second chunk falls back to its original (untranslated) content.
-        $this->assertStringContainsString('[ok-translated]', $updateArgs['post_content']);
-        $this->assertStringContainsString($p2, $updateArgs['post_content']);
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('incomplete_translation', $result->get_error_code());
+        $this->assertStringContainsString('post_content', $result->get_error_message());
+    }
+
+    public function test_an_answer_without_the_text_is_not_published(): void
+    {
+        $this->assertIncompleteAnswerSavesNothing([], [['post_title' => 'Titolo', 'post_excerpt' => 'Estratto']]);
+    }
+
+    public function test_an_answer_with_an_empty_text_is_not_published(): void
+    {
+        $this->assertIncompleteAnswerSavesNothing(
+            [],
+            [['post_title' => 'Titolo', 'post_excerpt' => 'Estratto', 'post_content' => ' ']]
+        );
+    }
+
+    public function test_a_long_text_missing_a_part_is_not_published(): void
+    {
+        $this->assertIncompleteAnswerSavesNothing(
+            [
+                'post_title'   => '',
+                'post_excerpt' => '',
+                'post_content' => '<p>' . str_repeat('a', 2600) . '</p><p>' . str_repeat('b', 2600) . '</p>',
+            ],
+            [['post_content' => '<p>ok</p>'], ['wrong_key' => 'x']]
+        );
     }
 
     public function test_chunked_call_wp_error_surfaces_immediately(): void
@@ -530,7 +539,7 @@ final class ProcessTranslationTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->fakePost());
-        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'X']);
+        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'X', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X']);
         // Source has a thumbnail (id 500), target doesn't (returns 0).
         $thumbnailCallCount = 0;
         Functions\when('get_post_thumbnail_id')->alias(
@@ -563,7 +572,7 @@ final class ProcessTranslationTest extends TestCase
             'post_status' => 'publish',
             'post_type'   => 'post',
         ]));
-        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'X']);
+        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'X', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X']);
         Functions\when('get_post_status')->justReturn('draft');
 
         $updates = [];
@@ -618,7 +627,7 @@ final class ProcessTranslationTest extends TestCase
     {
         $this->assertSame(
             [['field_translated_from', 'it', 99]],
-            $this->originWrites([], ['post_title' => 'Translated title'])
+            $this->originWrites([], ['post_title' => 'Translated title', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X'])
         );
     }
 
@@ -627,7 +636,7 @@ final class ProcessTranslationTest extends TestCase
     {
         $this->assertSame(
             [],
-            $this->originWrites(['post_type' => 'project'], ['post_title' => 'Translated title'])
+            $this->originWrites(['post_type' => 'project'], ['post_title' => 'Translated title', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X'])
         );
     }
 
@@ -654,7 +663,7 @@ final class ProcessTranslationTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->fakePost($source));
-        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'Titel']);
+        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'Titel', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X']);
         $tag = new stdClass();
         $tag->term_id = 169;
         $tag->name    = 'open source';
@@ -718,7 +727,7 @@ final class ProcessTranslationTest extends TestCase
         Functions\when('cdcf_openai_translate')->alias(
             function (array $strings, string $source_name, string $target_name) use (&$capturedSourceName): array {
                 $capturedSourceName = $source_name;
-                return ['post_title' => 'Titolo Tradotto'];
+                return array_map(static fn(): string => 'X', $strings);
             }
         );
         $this->allowAllFunctionsToExist();
@@ -742,7 +751,7 @@ final class ProcessTranslationTest extends TestCase
         Functions\when('cdcf_openai_translate')->alias(
             function (array $strings, string $source_name, string $target_name) use (&$capturedSourceName): array {
                 $capturedSourceName = $source_name;
-                return ['post_title' => 'X'];
+                return array_map(static fn(): string => 'X', $strings);
             }
         );
         $this->allowAllFunctionsToExist();
@@ -758,7 +767,7 @@ final class ProcessTranslationTest extends TestCase
         Functions\when('get_post')->justReturn($this->fakePost([
             'post_status' => 'publish',
         ]));
-        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'X']);
+        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'X', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X']);
         Functions\when('get_post_status')->justReturn('publish');
 
         $updates = [];

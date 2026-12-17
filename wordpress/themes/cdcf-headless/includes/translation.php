@@ -87,7 +87,9 @@ function cdcf_chunk_html_content(string $html, int $max_chars = CDCF_TRANSLATION
 
 /**
  * Set the code blocks of an article aside, so that the AI can neither change
- * nor shorten them. Each `<pre>` is replaced by one that holds its number.
+ * nor shorten them. Each `<pre>` with a `<code>` is replaced by one that holds
+ * its number. One without is text that keeps its line breaks, such as a poem,
+ * and is translated.
  *
  * @return array{0: string, 1: list<string>} The remaining HTML, and the blocks.
  */
@@ -96,6 +98,9 @@ function cdcf_hold_code_blocks(string $html): array {
     $held   = preg_replace_callback(
         '#<pre\b[^>]*>.*?</pre>#is',
         static function (array $match) use (&$blocks): string {
+            if (preg_match('/<code\b/i', $match[0]) !== 1) {
+                return $match[0];
+            }
             $blocks[] = $match[0];
             return '<pre>CDCF_CODE_' . (count($blocks) - 1) . '</pre>';
         },
@@ -119,6 +124,33 @@ function cdcf_restore_code_blocks(string $html, array $blocks): ?string {
         $html = str_replace($place, $block, $html);
     }
     return $html;
+}
+
+/**
+ * The first text that the AI was given and did not return, or null. Saving
+ * the rest would publish an article with a part missing.
+ *
+ * @param array<string,mixed> $asked
+ * @param array<string,mixed> $answer
+ */
+function cdcf_untranslated_key(array $asked, array $answer): ?string {
+    foreach ($asked as $key => $text) {
+        $given = $answer[$key] ?? '';
+        if (trim((string) $text) !== '' && (!is_string($given) || trim($given) === '')) {
+            return (string) $key;
+        }
+    }
+    return null;
+}
+
+/** Note that a translation came back incomplete; nothing of it is saved. */
+function cdcf_incomplete_translation(int $post_id, string $target_lang, string $key): WP_Error {
+    $message = "The translation came back without {$key}.";
+    error_log("cdcf_process_translation: {$message} Post {$post_id} ({$target_lang}).");
+    if (function_exists('cdcf_translation_status_set_failed')) {
+        cdcf_translation_status_set_failed($post_id, $message);
+    }
+    return new WP_Error('incomplete_translation', $message);
 }
 
 /**
@@ -249,6 +281,11 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         return $result; // Surface to caller so retry logic engages.
     }
 
+    $missing = cdcf_untranslated_key($strings, $result);
+    if ($missing !== null) {
+        return cdcf_incomplete_translation((int) $post_id, $target_lang, $missing);
+    }
+
     // Translate each oversized field's chunks individually and reassemble.
     // Pass the tail of the previous translated chunk as context so the model
     // keeps terminology, register, and style consistent across chunk
@@ -277,24 +314,11 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
                 }
                 return $chunk_result;
             }
-            // OpenAI may return a JSON object missing the expected key (model
-            // hallucination, schema drift). Falling back to the untranslated
-            // chunk preserves output structure but mixes source-lang content
-            // into the translation — log so this is investigable rather than
-            // silently shipping bad translations.
-            if (!isset($chunk_result[$key])) {
-                error_log(sprintf(
-                    'cdcf_process_translation: chunk %d/%d for post %d %s (%s) returned no "%s" key; falling back to untranslated chunk. Response: %s',
-                    $i + 1,
-                    $total,
-                    $post_id,
-                    $key,
-                    $target_lang,
-                    $key,
-                    mb_substr((string) wp_json_encode($chunk_result), 0, 500)
-                ));
+            if (cdcf_untranslated_key([$key => $chunk], $chunk_result) !== null) {
+                $part = sprintf('part %d of %d of %s', $i + 1, $total, $key);
+                return cdcf_incomplete_translation((int) $post_id, $target_lang, $part);
             }
-            $translated_parts[] = $chunk_result[$key] ?? $chunk;
+            $translated_parts[] = $chunk_result[$key];
         }
         $result[$key] = implode('', $translated_parts);
     }

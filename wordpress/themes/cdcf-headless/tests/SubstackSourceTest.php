@@ -222,6 +222,28 @@ final class SubstackSourceTest extends TestCase
         $this->assertSame('<p><a href="https://catholicdigitalcommons.org/donate"><span>Donate</span></a></p>', $clean);
     }
 
+    public function test_a_share_button_goes_with_its_caption(): void
+    {
+        $box = '<div class="captioned-button-wrap"><div class="preamble"><p>%s</p></div>'
+            . '<p class="button-wrapper"><a class="button primary" href="%s"><span>Go</span></a></p></div>';
+        $clean = cdcf_clean_substack_html(
+            sprintf($box, 'Feel free to share it.', 'https://catholicdigitalcommons.substack.com/p/x?action=share')
+            . sprintf($box, 'Help us.', 'https://catholicdigitalcommons.org/donate')
+        );
+
+        $this->assertStringNotContainsString('Feel free', $clean);
+        $this->assertStringContainsString('Help us.', $clean);
+        $this->assertStringContainsString('/donate', $clean);
+    }
+
+    public function test_a_poem_loses_the_editors_hint(): void
+    {
+        $this->assertSame("<pre>Our Father,\nwho art</pre>", cdcf_clean_substack_html(
+            '<div class="preformatted-block"><label class="hide-text">Text within this block will maintain its'
+            . " original spacing when published</label><pre class=\"text\">Our Father,\nwho art</pre></div>"
+        ));
+    }
+
     public function test_the_fingerprint_follows_the_text_not_the_image_size(): void
     {
         $image = static fn(string $size): string => '<img src="https://substackcdn.com/image/fetch/$s_!a!,' . $size
