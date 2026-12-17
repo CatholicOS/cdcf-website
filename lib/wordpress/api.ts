@@ -232,7 +232,27 @@ export async function getPostPreview(id: number): Promise<WPPost | null> {
   }
 }
 
-/** Every article in this language, except those hidden from the blog. */
+/**
+ * Whether this is our copy of an article first published on Substack, rather
+ * than a translation of one. Substack holds the original, so lists link there.
+ */
+export function isSubstackOriginal(
+  post: Pick<WPPost, 'postSettings'>
+): boolean {
+  return Boolean(
+    post.postSettings?.substackUrl && !post.postSettings.translatedFrom?.[0]
+  )
+}
+
+/** Whether lists of articles and the sitemap include this one. */
+function isListed(post: Pick<WPPost, 'postSettings'>): boolean {
+  return !post.postSettings?.hideFromBlog && !isSubstackOriginal(post)
+}
+
+/**
+ * Every article in this language, except those hidden from the blog and our
+ * copies of articles on Substack.
+ */
 export async function getPosts(
   locale: string,
   options?: FetchOptions
@@ -244,7 +264,7 @@ export async function getPosts(
       (data: { posts: Connection<WPPost> }) => data.posts,
       options
     )
-    return posts.filter((p) => !p.postSettings?.hideFromBlog)
+    return posts.filter(isListed)
   } catch (error) {
     console.error('Failed to fetch posts:', error)
     return []
@@ -303,7 +323,7 @@ export async function getPostsByAuthor(
       GET_POSTS_BY_AUTHOR,
       { authorName: authorSlug, language: langCode(locale), first: count }
     )
-    return data.posts.nodes.filter((p) => !p.postSettings?.hideFromBlog)
+    return data.posts.nodes.filter(isListed)
   } catch (error) {
     console.error('Failed to fetch posts by author:', error)
     return []
@@ -599,7 +619,7 @@ interface RawSitemapPost {
   slug: string
   dateGmt: string
   modifiedGmt?: string | null
-  postSettings?: { hideFromBlog?: boolean | null } | null
+  postSettings: WPPost['postSettings']
   translations?: { language: { code: string }; slug: string }[]
 }
 
@@ -612,16 +632,22 @@ export async function getPostsForSitemap(
       posts: { nodes: RawSitemapPost[] }
     }>(GET_POSTS_FOR_SITEMAP, { language: langCode(locale) }, options)
 
-    return data.posts.nodes
-      .filter((p) => !p.postSettings?.hideFromBlog)
-      .map((p) => ({
+    return data.posts.nodes.filter(isListed).map((p) => {
+      // The original of an article from Substack is not ours to list.
+      const onSubstack = p.postSettings?.substackUrl
+        ? p.postSettings.translatedFrom?.[0]
+        : null
+      return {
         slug: p.slug,
         modified: toLastmodUtc(p.modifiedGmt ?? p.dateGmt),
-        translations: (p.translations ?? []).map((t) => ({
-          code: t.language.code.toLowerCase(),
-          slug: t.slug,
-        })),
-      }))
+        translations: (p.translations ?? [])
+          .map((t) => ({
+            code: t.language.code.toLowerCase(),
+            slug: t.slug,
+          }))
+          .filter(({ code }) => code !== onSubstack),
+      }
+    })
   } catch (error) {
     console.error('Failed to fetch posts for sitemap:', error)
     return []

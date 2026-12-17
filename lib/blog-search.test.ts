@@ -202,6 +202,17 @@ describe('searchBlog', () => {
     expect(await titles('segreto')).toEqual([])
   })
 
+  it('finds a translated Substack article in its translation', async () => {
+    vi.mocked(getPosts).mockResolvedValue([
+      {
+        ...post,
+        postSettings: { hideFromBlog: null, substackUrl: newsletter.url },
+      },
+    ])
+    expect(await titles('parola')).toEqual(['Commons'])
+    expect(await titles('word')).toEqual([])
+  })
+
   it('asks neither site when the query has no words', async () => {
     expect(await titles('?!')).toEqual([])
     expect(getPosts).not.toHaveBeenCalled()

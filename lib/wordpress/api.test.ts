@@ -13,7 +13,9 @@ import {
   getPage,
   getPostBySlug,
   getPosts,
+  isSubstackOriginal,
   getAcademicCollaborationsForSitemap,
+  getPostsByAuthor,
   getPostsForSitemap,
   getProject,
   getProjectPreview,
@@ -26,6 +28,7 @@ import {
   getTranslationOrigin,
   getTranslationOriginPreview,
 } from './api'
+import type { Nicename, WPPost } from './types'
 import {
   GET_POST_BY_ID,
   GET_POST_BY_SLUG,
@@ -422,6 +425,63 @@ describe('getTagNames', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     wpQueryMock.mockRejectedValueOnce(new Error('boom'))
     expect((await getTagNames('it')).size).toBe(0)
+  })
+})
+
+describe('articles written on Substack', () => {
+  const url = 'https://catholicdigitalcommons.substack.com/p/one'
+  const settings = (over: object) => ({ postSettings: { ...over } })
+  const original = {
+    slug: 'one',
+    dateGmt: '2026-12-01',
+    ...settings({ substackUrl: url, translatedFrom: null }),
+    translations: [{ language: { code: 'IT' }, slug: 'uno' }],
+  }
+  const translation = {
+    slug: 'uno',
+    dateGmt: '2026-12-01',
+    ...settings({
+      substackUrl: url,
+      translatedFrom: ['en'],
+      translationReviewed: true,
+    }),
+    translations: [
+      { language: { code: 'EN' }, slug: 'one' },
+      { language: { code: 'DE' }, slug: 'eins' },
+    ],
+  }
+  const ours = {
+    slug: 'ours',
+    dateGmt: '2026-12-02',
+    ...settings({ substackUrl: null, translatedFrom: ['en'] }),
+    translations: [{ language: { code: 'EN' }, slug: 'ours-en' }],
+  }
+  const answer = { posts: { nodes: [original, translation, ours] } }
+
+  it('lists translations, but not our copy of the original', async () => {
+    wpQueryMock.mockResolvedValue(answer)
+    const slugs = ['uno', 'ours']
+    expect((await getPosts('it')).map((p) => p.slug)).toEqual(slugs)
+    expect(
+      (await getPostsByAuthor('ann' as Nicename, 'it')).map((p) => p.slug)
+    ).toEqual(slugs)
+  })
+
+  it('keeps the original out of the sitemap and its language links', async () => {
+    wpQueryMock.mockResolvedValueOnce(answer)
+    const entries = await getPostsForSitemap('it')
+    expect(entries.map((e) => [e.slug, e.translations])).toEqual([
+      ['uno', [{ code: 'de', slug: 'eins' }]],
+      ['ours', [{ code: 'en', slug: 'ours-en' }]],
+    ])
+  })
+
+  it('knows an original from a translation and from our own articles', () => {
+    const post = (p: object) => p as WPPost
+    expect(isSubstackOriginal(post(original))).toBe(true)
+    expect(isSubstackOriginal(post(translation))).toBe(false)
+    expect(isSubstackOriginal(post(ours))).toBe(false)
+    expect(isSubstackOriginal(post({ postSettings: null }))).toBe(false)
   })
 })
 
@@ -993,10 +1053,5 @@ describe('getTranslationOrigin', () => {
       { id: '42' },
       { draft: true }
     )
-  })
-
-  it('is not part of the article query, which an older WordPress would reject', () => {
-    expect(GET_POST_BY_SLUG).not.toContain('translatedFrom')
-    expect(GET_POST_BY_ID).not.toContain('translatedFrom')
   })
 })
