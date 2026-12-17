@@ -270,7 +270,7 @@
     "taggedWith": "Artigos com a etiqueta “{tag}”",
     "searchArticles": "Pesquisar artigos",
     "searchButton": "Pesquisar",
-    "resultsFor": "Resultados para «{query}»",
+    "resultsFor": "Resultados para “{query}”",
     "noResults": "Nenhum artigo corresponde."
   },
   "preview": {

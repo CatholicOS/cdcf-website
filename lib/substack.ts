@@ -186,7 +186,7 @@ function substackInit(signal: AbortSignal, revalidate = 3600): RequestInit {
   return {
     headers: { 'User-Agent': USER_AGENT },
     next: { revalidate },
-    // Pages wait for these; a stalled request must not hold it
+    // Pages wait for these; a stalled request must not hold them
     // (Node's fetch has no overall deadline). Covers the body read too.
     signal,
   }

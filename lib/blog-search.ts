@@ -25,12 +25,16 @@ export function htmlToText(html: string): string {
   )
 }
 
-/** The words of a text, without case, accents or punctuation. */
+/** Letters that Unicode does not take apart, as people type them. */
+const LIGATURES: Record<string, string> = { œ: 'oe', æ: 'ae', ß: 'ss' }
+
+/** The words of a text, without case, accents, ligatures or punctuation. */
 export function queryWords(query: string): string[] {
   return query
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
+    .replace(/[œæß]/g, (letter) => LIGATURES[letter])
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
 }

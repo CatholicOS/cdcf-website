@@ -58,6 +58,16 @@ describe('queryWords', () => {
     ])
   })
 
+  it.each([
+    ['Cœur', 'coeur'],
+    ['ŒUVRE', 'oeuvre'],
+    ['groß', 'gross'],
+    ['cæcum', 'caecum'],
+  ])('reads %s and %s alike', (a, b) => {
+    expect(queryWords(a)).toEqual([b])
+    expect(queryWords(b)).toEqual([b])
+  })
+
   it('finds no words in punctuation', () => {
     expect(queryWords('"?!"')).toEqual([])
   })
