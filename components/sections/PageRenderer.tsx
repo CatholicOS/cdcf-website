@@ -14,6 +14,7 @@ import ProjectGrid from './ProjectGrid'
 import BlogFeed from './BlogFeed'
 import NewsletterSignup from './NewsletterSignup'
 import BlogNav from '@/components/blog/BlogNav'
+import SearchBox from '@/components/blog/SearchBox'
 import {
   blogPageSize,
   groupByMonth,
@@ -301,6 +302,10 @@ async function renderBlog(
   return (
     <>
       {await UpcomingEventsStrip({ events, locale })}
+      {/* Pulled towards the cards, and kept above them so it can be clicked. */}
+      <div className="cdcf-section relative z-10 -mb-28 pb-0">
+        <SearchBox />
+      </div>
       <BlogFeed
         entries={current?.entries ?? []}
         substackLabels={{

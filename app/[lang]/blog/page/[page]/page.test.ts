@@ -36,6 +36,8 @@ vi.mock('@/src/i18n/navigation', () => ({
   permanentRedirect,
 }))
 
+import { elements } from '@/components/testing/elements'
+import SearchBox from '@/components/blog/SearchBox'
 import BlogListPage, { generateMetadata } from './page'
 
 const props = (page: string, lang = 'en') => ({
@@ -67,6 +69,11 @@ describe('/blog/page/[page]', () => {
     await expect(BlogListPage(props('2'))).resolves.toBeTruthy()
     getPage.mockResolvedValue(null)
     await expect(BlogListPage(props('2'))).resolves.toBeTruthy()
+  })
+
+  it('has a search box', async () => {
+    const all = elements(await BlogListPage(props('2')))
+    expect(all.filter((e) => e.type === SearchBox)).toHaveLength(1)
   })
 
   it('describes the page under its own address', async () => {

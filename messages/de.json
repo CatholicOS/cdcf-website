@@ -267,7 +267,11 @@
     "nextPage": "Weiter",
     "pageOf": "Seite {page} von {total}",
     "pagination": "Blogseiten",
-    "taggedWith": "Artikel mit dem Schlagwort „{tag}“"
+    "taggedWith": "Artikel mit dem Schlagwort „{tag}“",
+    "searchArticles": "Artikel durchsuchen",
+    "searchButton": "Suchen",
+    "resultsFor": "Ergebnisse für „{query}“",
+    "noResults": "Keine passenden Artikel."
   },
   "preview": {
     "banner": "Vorschaumodus – nicht veröffentlichter Entwurf wird angezeigt.",

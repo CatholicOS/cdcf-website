@@ -267,7 +267,11 @@
     "nextPage": "Próxima",
     "pageOf": "Página {page} de {total}",
     "pagination": "Páginas do blog",
-    "taggedWith": "Artigos com a etiqueta “{tag}”"
+    "taggedWith": "Artigos com a etiqueta “{tag}”",
+    "searchArticles": "Pesquisar artigos",
+    "searchButton": "Pesquisar",
+    "resultsFor": "Resultados para “{query}”",
+    "noResults": "Nenhum artigo corresponde."
   },
   "preview": {
     "banner": "Modo de pré-visualização — a mostrar conteúdo de rascunho não publicado.",

@@ -404,6 +404,14 @@ describe('PageRenderer Blog with Substack', () => {
     ).toBeTruthy()
   })
 
+  it('has a search box', async () => {
+    const view = renderDom(
+      await PageRenderer({ page: blog, blogEntries: mergeFeed([wpPost], []) })
+    )
+    unmount = view.unmount
+    expect(view.container.querySelectorAll('search form')).toHaveLength(1)
+  })
+
   it('offers no further page when every entry is shown', async () => {
     const view = renderDom(
       await PageRenderer({

@@ -267,7 +267,11 @@
     "nextPage": "Next",
     "pageOf": "Page {page} of {total}",
     "pagination": "Blog pages",
-    "taggedWith": "Articles tagged “{tag}”"
+    "taggedWith": "Articles tagged “{tag}”",
+    "searchArticles": "Search articles",
+    "searchButton": "Search",
+    "resultsFor": "Results for “{query}”",
+    "noResults": "No articles match."
   },
   "preview": {
     "banner": "Preview mode — showing unpublished draft content.",

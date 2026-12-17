@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   SUBSTACK_URL,
+  getSubstackContents,
   getSubstackPosts,
   parseSubstackArchive,
   parseSubstackFeed,
+  type SubstackPost,
 } from './substack'
 
 /** One RSS item, as Substack writes it. */
@@ -345,5 +347,79 @@ describe('getSubstackPosts', () => {
       vi.fn().mockResolvedValue(new Response('', { status: 503 }))
     )
     expect(await getSubstackPosts()).toEqual([])
+  })
+})
+
+describe('getSubstackContents', () => {
+  const posts = (...slugs: string[]) =>
+    slugs.map((slug) => ({
+      url: `${SUBSTACK_URL}/p/${slug}`,
+    })) as SubstackPost[]
+  const body = (body_html: unknown) =>
+    new Response(JSON.stringify({ body_html }), { status: 200 })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('reads each text from its own address and keeps it for a day', async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      body(`text of ${url.split('/').at(-1)}`)
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    expect([...(await getSubstackContents(posts('a', 'b')))]).toEqual([
+      [`${SUBSTACK_URL}/p/a`, 'text of a'],
+      [`${SUBSTACK_URL}/p/b`, 'text of b'],
+    ])
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${SUBSTACK_URL}/api/v1/posts/a`,
+      expect.objectContaining({
+        next: { revalidate: 86400 },
+        headers: { 'User-Agent': expect.any(String) },
+        signal: expect.any(AbortSignal),
+      })
+    )
+  })
+
+  it('leaves out only the texts it cannot read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/gone')) return new Response('', { status: 404 })
+        if (url.endsWith('/stalled')) throw new Error('timeout')
+        return body(url.endsWith('/empty') ? null : 'text')
+      })
+    )
+    const found = await getSubstackContents(
+      posts('gone', 'stalled', 'empty', 'good')
+    )
+    expect([...found.keys()]).toEqual([`${SUBSTACK_URL}/p/good`])
+  })
+
+  it('asks only for plain post names', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const odd = posts('../../api/v1/x', 'a?b=c', '')
+    expect((await getSubstackContents(odd)).size).toBe(0)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('asks for five at a time', async () => {
+    let open = 0
+    let most = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        most = Math.max(most, ++open)
+        await new Promise((resolve) => setTimeout(resolve, 1))
+        open--
+        return body('text')
+      })
+    )
+    const many = posts(...Array.from({ length: 12 }, (_, i) => `p${i}`))
+    expect((await getSubstackContents(many)).size).toBe(12)
+    expect(most).toBe(5)
   })
 })

@@ -494,6 +494,23 @@ export const GET_POSTS = `
   }
 `
 
+// The full texts, for search. 25 at a time: Next.js does not cache an answer
+// above 2 MB, and an article can run to tens of thousands of characters.
+export const GET_POST_CONTENTS = `
+  query GetPostContents($language: LanguageCodeFilterEnum, $after: String) {
+    posts(where: { language: $language }, first: 25, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        slug
+        content
+      }
+    }
+  }
+`
+
 // Empty tags too: one that only Substack articles carry can still be given
 // names in WordPress.
 export const GET_TAGS = `

@@ -23,21 +23,14 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/src/i18n/navigation', () => ({ Link: () => null }))
 
-import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import BlogFeed from '@/components/sections/BlogFeed'
+import { elements } from '@/components/testing/elements'
 import type { FeedEntry } from '@/lib/blog-list'
 import TagPage, { generateMetadata } from './page'
 
 const props = (tag: string, lang = 'it') => ({
   params: Promise.resolve({ lang, tag }),
 })
-
-/** Every element of a rendered tree, components not expanded. */
-function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
-  if (Array.isArray(node)) return node.flatMap(elements)
-  if (!isValidElement<Record<string, unknown>>(node)) return []
-  return [node, ...elements(node.props.children as ReactNode)]
-}
 
 beforeEach(() => {
   api.getPosts.mockResolvedValue([
