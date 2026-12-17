@@ -1,5 +1,7 @@
-import type { FeedEntry } from './blog-list'
+import { getBlogEntries, type FeedEntry } from './blog-list'
 import { decodeEntities } from './decode-entities'
+import { getSubstackContents } from './substack'
+import { getPostContents } from './wordpress/api'
 
 /** Elements whose content readers do not see. */
 const HIDDEN = /<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi
@@ -75,4 +77,37 @@ export function searchEntries(
     }
   }
   return [...inTitle, ...elsewhere]
+}
+
+/**
+ * The blog's articles in this language that match a query, WordPress and
+ * Substack together. A text that cannot be read only means that its article
+ * is found by the rest.
+ */
+export async function searchBlog(
+  locale: string,
+  query: string
+): Promise<FeedEntry[]> {
+  if (queryWords(query).length === 0) return []
+
+  const entries = await getBlogEntries(locale)
+  const [wordpress, substack] = await Promise.all([
+    getPostContents(locale),
+    getSubstackContents(
+      entries.flatMap((entry) =>
+        entry.kind === 'substack' ? [entry.post] : []
+      )
+    ),
+  ])
+  const texts = new Map(
+    entries.map((entry) => [
+      entry,
+      htmlToText(
+        (entry.kind === 'wp'
+          ? wordpress.get(entry.post.slug)
+          : substack.get(entry.post.url)) ?? ''
+      ),
+    ])
+  )
+  return searchEntries(entries, query, texts)
 }

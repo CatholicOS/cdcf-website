@@ -1,8 +1,30 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('./wordpress/api', () => ({
+  getPosts: vi.fn(),
+  getPostContents: vi.fn(),
+  getAuthors: vi.fn(async () => []),
+  getSubstackAuthors: vi.fn(async () => []),
+  getTagNames: vi.fn(async () => new Map()),
+}))
+vi.mock('./substack', () => ({
+  getSubstackPosts: vi.fn(),
+  getSubstackContents: vi.fn(),
+}))
 
 import type { FeedEntry } from './blog-list'
-import { htmlToText, queryWords, searchEntries } from './blog-search'
-import type { SubstackPost } from './substack'
+import {
+  htmlToText,
+  queryWords,
+  searchBlog,
+  searchEntries,
+} from './blog-search'
+import {
+  getSubstackContents,
+  getSubstackPosts,
+  type SubstackPost,
+} from './substack'
+import { getPostContents, getPosts } from './wordpress/api'
 import type { WPPost } from './wordpress/types'
 
 const wp = (
@@ -116,5 +138,57 @@ describe('searchEntries', () => {
 
   it.each(['', '  ', '?!'])('finds nothing for "%s"', (query) => {
     expect(find([wp('A')], query)).toEqual([])
+  })
+})
+
+describe('searchBlog', () => {
+  const post = { slug: 'wp', title: 'Commons', date: '2026-06-06' } as WPPost
+  const newsletter = {
+    url: 'https://substack/p/s',
+    title: 'Letter',
+    excerpt: '',
+    authors: [] as SubstackPost['authors'],
+    date: '2026-12-01',
+  } as SubstackPost
+  const titles = async (query: string) =>
+    (await searchBlog('it', query)).map((entry) => entry.post.title)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getPosts).mockResolvedValue([post])
+    vi.mocked(getSubstackPosts).mockResolvedValue([newsletter])
+    // "hidden" is not among getPosts(): it is marked "hide from blog".
+    vi.mocked(getPostContents).mockResolvedValue(
+      new Map([
+        ['wp', '<p>una parola</p>'],
+        ['hidden', '<p>segreto</p>'],
+      ])
+    )
+    vi.mocked(getSubstackContents).mockResolvedValue(
+      new Map([[newsletter.url, '<p>a word</p>']])
+    )
+  })
+
+  it('finds words that are only in a full text', async () => {
+    expect(await titles('parola')).toEqual(['Commons'])
+    expect(await titles('word')).toEqual(['Letter'])
+    expect(getPostContents).toHaveBeenCalledWith('it')
+  })
+
+  it('still finds titles when no text can be read', async () => {
+    vi.mocked(getPostContents).mockResolvedValue(new Map())
+    vi.mocked(getSubstackContents).mockResolvedValue(new Map())
+    expect(await titles('commons')).toEqual(['Commons'])
+  })
+
+  it('never returns an article hidden from the blog', async () => {
+    expect(await titles('segreto')).toEqual([])
+  })
+
+  it('asks neither site when the query has no words', async () => {
+    expect(await titles('?!')).toEqual([])
+    expect(getPosts).not.toHaveBeenCalled()
+    expect(getSubstackPosts).not.toHaveBeenCalled()
+    expect(getPostContents).not.toHaveBeenCalled()
   })
 })

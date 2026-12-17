@@ -4,8 +4,11 @@ import { decodeEntities } from './decode-entities'
 /** The Foundation's Substack publication (newsletter). */
 export const SUBSTACK_URL = 'https://catholicdigitalcommons.substack.com'
 
-/** How long the Blog page waits for Substack, headers and body together. */
+/** How long a page waits for Substack, headers and body together. */
 const SUBSTACK_TIMEOUT_MS = 8000
+
+/** Full texts asked for at the same time. */
+const CONTENT_REQUESTS = 5
 
 /** Posts per archive request: Substack rejects a `limit` above 25. */
 const ARCHIVE_PAGE_SIZE = 25
@@ -178,12 +181,12 @@ export function parseSubstackArchive(json: unknown): SubstackArchivePage {
   }
 }
 
-/** Fetch options shared by the feed and the archive. */
-function substackInit(signal: AbortSignal): RequestInit {
+/** Fetch options shared by every request; `revalidate` is in seconds. */
+function substackInit(signal: AbortSignal, revalidate = 3600): RequestInit {
   return {
     headers: { 'User-Agent': USER_AGENT },
-    next: { revalidate: 3600 },
-    // The Blog page waits for these; a stalled request must not hold it
+    next: { revalidate },
+    // Pages wait for these; a stalled request must not hold it
     // (Node's fetch has no overall deadline). Covers the body read too.
     signal,
   }
@@ -253,4 +256,48 @@ export async function getSubstackPosts(): Promise<SubstackPost[]> {
     readFeed(signal),
   ])
   return archive.length > 0 ? archive : feed
+}
+
+/** One post's full text as HTML, kept for a day; null when it has none. */
+async function readContent(
+  url: string,
+  signal: AbortSignal
+): Promise<string | null> {
+  const slug = url.slice(`${SUBSTACK_URL}/p/`.length)
+  try {
+    const response = await fetch(
+      `${SUBSTACK_URL}/api/v1/posts/${slug}`,
+      substackInit(signal, 86400)
+    )
+    if (!response.ok) {
+      console.error(`Substack post ${slug} returned ${response.status}`)
+      return null
+    }
+    return nonEmpty(fieldsOf(await response.json()).body_html)
+  } catch (error) {
+    console.error(`Failed to read the Substack post ${slug}:`, error)
+    return null
+  }
+}
+
+/**
+ * The full text of these posts, as HTML, by URL. One deadline covers them
+ * all; a post that could not be read in time is left out, and the next call
+ * asks for it again.
+ */
+export async function getSubstackContents(
+  posts: SubstackPost[]
+): Promise<Map<string, string>> {
+  const signal = AbortSignal.timeout(SUBSTACK_TIMEOUT_MS)
+  const contents = new Map<string, string>()
+  for (let i = 0; i < posts.length && !signal.aborted; i += CONTENT_REQUESTS) {
+    const group = posts.slice(i, i + CONTENT_REQUESTS)
+    const texts = await Promise.all(
+      group.map(({ url }) => readContent(url, signal))
+    )
+    texts.forEach((text, n) => {
+      if (text) contents.set(group[n].url, text)
+    })
+  }
+  return contents
 }

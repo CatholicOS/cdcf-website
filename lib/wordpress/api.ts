@@ -11,6 +11,7 @@ import {
   GET_PAGE_BY_SLUG,
   GET_POST_BY_ID,
   GET_POST_BY_SLUG,
+  GET_POST_CONTENTS,
   GET_POSTS,
   GET_POSTS_BY_AUTHOR,
   GET_TEAM_MEMBER_BY_ID,
@@ -247,6 +248,28 @@ export async function getPosts(
   } catch (error) {
     console.error('Failed to fetch posts:', error)
     return []
+  }
+}
+
+/**
+ * The full text of every article in this language, as HTML, by slug: hidden
+ * articles too, so look up only those from `getPosts`. Empty when the texts
+ * cannot be read.
+ */
+export async function getPostContents(
+  locale: string
+): Promise<Map<string, string>> {
+  try {
+    const posts = await wpQueryAllNodes(
+      GET_POST_CONTENTS,
+      { language: langCode(locale) },
+      (data: { posts: Connection<{ slug: string; content: string | null }> }) =>
+        data.posts
+    )
+    return new Map(posts.map(({ slug, content }) => [slug, content ?? '']))
+  } catch (error) {
+    console.error('Failed to fetch post contents:', error)
+    return new Map()
   }
 }
 
@@ -886,8 +909,8 @@ interface Connection<N> {
 const MAX_PAGES = 20
 
 /**
- * Fetch every node of a cursor-paginated connection (100 per page, the
- * WPGraphQL maximum), following `pageInfo` until there is no next page, no
+ * Fetch every node of a cursor-paginated connection (the query sets how
+ * many per page, 100 at most), following `pageInfo` until there is no next page, no
  * cursor, or MAX_PAGES pages have been read. `pick` returns the connection
  * from a page's data; the query must take an `$after` variable.
  */

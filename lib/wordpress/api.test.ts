@@ -20,6 +20,7 @@ import {
   getProjects,
   getProjectsForSitemap,
   getSponsors,
+  getPostContents,
   getTagNames,
   getPartners,
   getTranslationOrigin,
@@ -28,6 +29,7 @@ import {
 import {
   GET_POST_BY_ID,
   GET_POST_BY_SLUG,
+  GET_POST_CONTENTS,
   GET_POSTS,
   GET_POSTS_BY_AUTHOR,
   GET_TAGS,
@@ -344,6 +346,43 @@ describe('tag queries', () => {
 
   it('include tags without WordPress articles, which name Substack tags', () => {
     expect(GET_TAGS).toContain('hideEmpty: false')
+  })
+})
+
+describe('getPostContents', () => {
+  it('reads the text of every article in the language', async () => {
+    wpQueryMock
+      .mockResolvedValueOnce({
+        posts: {
+          pageInfo: { hasNextPage: true, endCursor: 'c1' },
+          nodes: [{ slug: 'uno', content: '<p>Uno</p>' }],
+        },
+      })
+      .mockResolvedValueOnce({
+        posts: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [{ slug: 'due', content: null }],
+        },
+      })
+
+    expect([...(await getPostContents('it'))]).toEqual([
+      ['uno', '<p>Uno</p>'],
+      ['due', ''],
+    ])
+    expect(wpQueryMock.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+      [GET_POST_CONTENTS, { language: 'IT', after: null }],
+      [GET_POST_CONTENTS, { language: 'IT', after: 'c1' }],
+    ])
+  })
+
+  it('asks for few enough texts to stay under the 2 MB cache limit', () => {
+    expect(GET_POST_CONTENTS).toContain('first: 25')
+  })
+
+  it('is empty when WordPress cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    wpQueryMock.mockRejectedValueOnce(new Error('down'))
+    expect((await getPostContents('it')).size).toBe(0)
   })
 })
 
