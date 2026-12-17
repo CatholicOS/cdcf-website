@@ -319,6 +319,44 @@ final class TranslateHandlerTest extends TestCase
         $this->assertSame(800, $response->get_data()['post_id']);
     }
 
+    /** @return array<string,mixed> What wp_insert_post() received. */
+    private function insertedFor(array $source): array
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost($source + [
+            'post_date'     => '2026-12-01 20:20:32',
+            'post_date_gmt' => '2026-12-01 19:20:32',
+        ]));
+        Functions\when('pll_get_post')->justReturn(0);
+        $inserted = [];
+        Functions\when('wp_insert_post')->alias(function (array $args) use (&$inserted): int {
+            $inserted = $args;
+            return 800;
+        });
+        $this->allowAllFunctionsToExist();
+        cdcf_rest_translate($this->makeRequest());
+
+        return $inserted;
+    }
+
+    public function test_a_translation_takes_the_date_of_a_published_article(): void
+    {
+        $inserted = $this->insertedFor([]);
+
+        $this->assertSame('2026-12-01 20:20:32', $inserted['post_date']);
+        $this->assertSame('2026-12-01 19:20:32', $inserted['post_date_gmt']);
+    }
+
+    public function test_a_translation_of_a_draft_has_no_date_yet(): void
+    {
+        $this->assertArrayNotHasKey('post_date', $this->insertedFor(['post_status' => 'draft']));
+    }
+
+    public function test_only_articles_pass_on_their_date(): void
+    {
+        $this->assertArrayNotHasKey('post_date', $this->insertedFor(['post_type' => 'project']));
+    }
+
     public function test_returns_500_when_wp_insert_post_returns_zero(): void
     {
         $this->stubCommonFunctions();
@@ -540,7 +578,7 @@ final class TranslateHandlerTest extends TestCase
                 // "Done"/"Failed" — written by cdcf_translation_status_set_enqueued().
                 [800, '_cdcf_translation_status', 'enqueued'],
             ],
-            $metaWrites
+            array_slice($metaWrites, 0, 3)
         );
         // Happy path → errors[] stays empty (#109).
         $this->assertSame([], $response->get_data()['errors']);

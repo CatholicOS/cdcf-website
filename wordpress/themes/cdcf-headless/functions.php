@@ -530,6 +530,8 @@ add_filter('acf/pre_update_value', 'cdcf_guard_author_team_member_update', 10, 4
 // and the public list of authors made from it.
 require_once __DIR__ . '/includes/admin/substack-handle.php';
 require_once __DIR__ . '/includes/substack-authors.php';
+require_once __DIR__ . '/includes/private-avatar.php';
+add_filter('pre_get_avatar_data', 'cdcf_withhold_avatar', 10, 2);
 add_filter('acf/prepare_field/key=field_substack_handle', 'cdcf_guard_substack_handle_field');
 add_filter('acf/pre_update_value', 'cdcf_guard_substack_handle_update', 10, 4);
 add_filter('acf/validate_value/key=field_substack_handle', 'cdcf_validate_substack_handle', 10, 4);
@@ -2113,6 +2115,16 @@ add_action('acf/init', function () {
                 'show_in_rest' => true,
             ],
             [
+                'key'           => 'field_substack_url',
+                'label'         => 'On Substack',
+                'name'          => 'substack_url',
+                'type'          => 'url',
+                'readonly'      => 1,
+                'instructions'  => 'Filled in when an article is imported from Substack. The original links there and is not listed on the blog; its translations are. To withdraw an article, set it to draft.',
+                'show_in_graphql' => true,
+                'show_in_rest' => true,
+            ],
+            [
                 'key'           => 'field_translated_from',
                 'label'         => 'Automatically translated from',
                 'name'          => 'translated_from',
@@ -2816,6 +2828,26 @@ require_once __DIR__ . '/includes/handlers/translate.php';
 require_once __DIR__ . '/includes/handlers/translate-all.php';
 require_once __DIR__ . '/includes/handlers/deploy-translation.php';
 require_once __DIR__ . '/includes/handlers/translation-status.php';
+
+// ─── Import from Substack ────────────────────────────────────────────
+//
+// POST /wp-json/cdcf/v1/import-substack (Application Password auth)
+// Stores new and changed Substack posts and queues their translations.
+// A scheduled GitHub Actions workflow calls it once a day.
+
+require_once __DIR__ . '/includes/substack/source.php';
+require_once __DIR__ . '/includes/substack/import.php';
+require_once __DIR__ . '/includes/handlers/import-substack.php';
+add_action('before_delete_post', 'cdcf_remember_deleted_substack_article');
+
+add_action('rest_api_init', function () {
+    register_rest_route('cdcf/v1', '/import-substack', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_import_substack',
+        'permission_callback' => 'cdcf_can_import_substack',
+    ]);
+});
+
 add_action('wp_ajax_cdcf_ai_translate_all', 'cdcf_ajax_ai_translate_all');
 
 add_action('rest_api_init', function () {

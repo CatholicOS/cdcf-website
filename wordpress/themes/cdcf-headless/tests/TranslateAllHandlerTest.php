@@ -337,6 +337,28 @@ final class TranslateAllHandlerTest extends TestCase
         $this->assertArrayNotHasKey('post_mime_type', $inserted);
     }
 
+    public function test_helper_gives_the_date_of_a_published_article(): void
+    {
+        Functions\when('pll_get_post')->justReturn(0);
+        Functions\when('pll_set_post_language')->justReturn(true);
+        $inserted = null;
+        Functions\when('wp_insert_post')->alias(function (array $args) use (&$inserted): int {
+            $inserted = $args;
+            return 800;
+        });
+        $this->allowAllFunctionsToExist();
+
+        cdcf_create_or_reuse_translation_draft($this->makeSource([
+            'post_type'     => 'post',
+            'post_status'   => 'publish',
+            'post_date'     => '2026-12-01 20:20:32',
+            'post_date_gmt' => '2026-12-01 19:20:32',
+        ]), 'it');
+
+        $this->assertSame('2026-12-01 20:20:32', $inserted['post_date']);
+        $this->assertSame('2026-12-01 19:20:32', $inserted['post_date_gmt']);
+    }
+
     public function test_helper_returns_wp_error_when_insert_fails(): void
     {
         Functions\when('pll_get_post')->justReturn(0);

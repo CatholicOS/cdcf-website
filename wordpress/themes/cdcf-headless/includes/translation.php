@@ -86,6 +86,88 @@ function cdcf_chunk_html_content(string $html, int $max_chars = CDCF_TRANSLATION
 }
 
 /**
+ * Set the code blocks of an article aside, so that the AI can neither change
+ * nor shorten them. Each `<pre>` with a `<code>` is replaced by one that holds
+ * its number. One without is text that keeps its line breaks, such as a poem,
+ * and is translated.
+ *
+ * @return array{0: string, 1: list<string>} The remaining HTML, and the blocks.
+ */
+function cdcf_hold_code_blocks(string $html): array {
+    $blocks = [];
+    $held   = preg_replace_callback(
+        '#<pre\b[^>]*>.*?</pre>#is',
+        static function (array $match) use (&$blocks): string {
+            if (preg_match('/<code\b/i', $match[0]) !== 1) {
+                return $match[0];
+            }
+            $blocks[] = $match[0];
+            return '<pre>CDCF_CODE_' . (count($blocks) - 1) . '</pre>';
+        },
+        $html
+    );
+    return $held === null ? [$html, []] : [$held, $blocks];
+}
+
+/**
+ * Put the code blocks back. Null when one has lost its place, or has more
+ * than one.
+ *
+ * @param list<string> $blocks
+ */
+function cdcf_restore_code_blocks(string $html, array $blocks): ?string {
+    foreach ($blocks as $i => $block) {
+        $place = "<pre>CDCF_CODE_{$i}</pre>";
+        if (substr_count($html, $place) !== 1) {
+            return null;
+        }
+        $html = str_replace($place, $block, $html);
+    }
+    return $html;
+}
+
+/**
+ * The first text that the AI was given and did not return, or null. Saving
+ * the rest would publish an article with a part missing.
+ *
+ * @param array<string,mixed> $asked
+ * @param array<string,mixed> $answer
+ */
+function cdcf_untranslated_key(array $asked, array $answer): ?string {
+    foreach ($asked as $key => $text) {
+        $given = $answer[$key] ?? '';
+        if (trim((string) $text) !== '' && (!is_string($given) || trim($given) === '')) {
+            return (string) $key;
+        }
+    }
+    return null;
+}
+
+/** Note that a translation came back incomplete; nothing of it is saved. */
+function cdcf_incomplete_translation(int $post_id, string $target_lang, string $key): WP_Error {
+    $message = "The translation came back without {$key}.";
+    error_log("cdcf_process_translation: {$message} Post {$post_id} ({$target_lang}).");
+    if (function_exists('cdcf_translation_status_set_failed')) {
+        cdcf_translation_status_set_failed($post_id, $message);
+    }
+    return new WP_Error('incomplete_translation', $message);
+}
+
+/**
+ * The dates for a new translation of a published article: its original's, so
+ * that it takes the same place in the blog. A draft has no date to pass on.
+ *
+ * @param WP_Post $source
+ * @return array<string,string>
+ */
+function cdcf_translation_dates($source): array {
+    if ($source->post_type !== 'post' || $source->post_status !== 'publish' || empty($source->post_date_gmt)) {
+        return [];
+    }
+    return ['post_date' => $source->post_date, 'post_date_gmt' => $source->post_date_gmt];
+}
+
+/**
  * @return true|WP_Error  true on success (or no-op), WP_Error on failure so
  *                        callers (Redis Queue job, REST handler) can retry.
  */
@@ -120,7 +202,10 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     // Collect translatable strings.
     $strings = [];
     if ($source->post_title)   $strings['post_title']   = $source->post_title;
-    if ($source->post_content) $strings['post_content'] = $source->post_content;
+    $code_blocks = [];
+    if ($source->post_content) {
+        [$strings['post_content'], $code_blocks] = cdcf_hold_code_blocks((string) $source->post_content);
+    }
     if ($source->post_excerpt) $strings['post_excerpt'] = $source->post_excerpt;
 
     if ($source->post_type === 'attachment') {
@@ -196,6 +281,11 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         return $result; // Surface to caller so retry logic engages.
     }
 
+    $missing = cdcf_untranslated_key($strings, $result);
+    if ($missing !== null) {
+        return cdcf_incomplete_translation((int) $post_id, $target_lang, $missing);
+    }
+
     // Translate each oversized field's chunks individually and reassemble.
     // Pass the tail of the previous translated chunk as context so the model
     // keeps terminology, register, and style consistent across chunk
@@ -224,26 +314,26 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
                 }
                 return $chunk_result;
             }
-            // OpenAI may return a JSON object missing the expected key (model
-            // hallucination, schema drift). Falling back to the untranslated
-            // chunk preserves output structure but mixes source-lang content
-            // into the translation — log so this is investigable rather than
-            // silently shipping bad translations.
-            if (!isset($chunk_result[$key])) {
-                error_log(sprintf(
-                    'cdcf_process_translation: chunk %d/%d for post %d %s (%s) returned no "%s" key; falling back to untranslated chunk. Response: %s',
-                    $i + 1,
-                    $total,
-                    $post_id,
-                    $key,
-                    $target_lang,
-                    $key,
-                    mb_substr((string) wp_json_encode($chunk_result), 0, 500)
-                ));
+            if (cdcf_untranslated_key([$key => $chunk], $chunk_result) !== null) {
+                $part = sprintf('part %d of %d of %s', $i + 1, $total, $key);
+                return cdcf_incomplete_translation((int) $post_id, $target_lang, $part);
             }
-            $translated_parts[] = $chunk_result[$key] ?? $chunk;
+            $translated_parts[] = $chunk_result[$key];
         }
         $result[$key] = implode('', $translated_parts);
+    }
+
+    if ($code_blocks) {
+        $content = cdcf_restore_code_blocks((string) ($result['post_content'] ?? ''), $code_blocks);
+        if ($content === null) {
+            $message = 'The translation lost a code block.';
+            error_log("cdcf_process_translation: {$message} Post {$post_id} ({$target_lang}).");
+            if (function_exists('cdcf_translation_status_set_failed')) {
+                cdcf_translation_status_set_failed((int) $post_id, $message);
+            }
+            return new WP_Error('code_block_lost', $message);
+        }
+        $result['post_content'] = $content;
     }
 
     // Write translations.
@@ -254,7 +344,8 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
 
     if (!empty($update)) {
         $update['ID'] = $post_id;
-        wp_update_post($update);
+        // WordPress removes one level of slashes, which would damage code.
+        wp_update_post(wp_slash($update));
     }
 
     if (isset($result['alt_text'])) {

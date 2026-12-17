@@ -108,6 +108,24 @@ final class TranslationStatusTest extends TestCase
         $this->assertLessThanOrEqual($after, $stamp);
     }
 
+    public function test_a_job_that_nobody_finished_is_lost_after_six_hours(): void
+    {
+        $this->assertTrue(cdcf_translation_is_lost(5)); // Never queued.
+
+        foreach (['cdcf_translation_status_set_enqueued', 'cdcf_translation_status_set_processing'] as $start) {
+            $start(5);
+            $this->assertFalse(cdcf_translation_is_lost(5));
+            $this->metaStore['5']['_cdcf_translation_since'] = time() - 6 * 3600 - 1;
+            $this->assertTrue(cdcf_translation_is_lost(5));
+        }
+
+        cdcf_translation_status_set_completed(5);
+        $this->assertFalse(cdcf_translation_is_lost(5));
+        $this->assertTrue(cdcf_translation_was_made(5));
+        cdcf_translation_status_set_enqueued(5);
+        $this->assertTrue(cdcf_translation_was_made(5));
+    }
+
     public function test_set_failed_writes_status_and_truncates_long_errors(): void
     {
         $longError = str_repeat('x', 800);

@@ -290,6 +290,7 @@ require_once __DIR__ . '/../includes/admin/limited-user-provisioning.php';
 require_once __DIR__ . '/../includes/admin/author-profile-guard.php';
 require_once __DIR__ . '/../includes/admin/substack-handle.php';
 require_once __DIR__ . '/../includes/substack-authors.php';
+require_once __DIR__ . '/../includes/private-avatar.php';
 // Pin the expected-audience allow-list BEFORE loading zitadel-bearer.php
 // so its `defined() || define(..., '')` default no-ops. Tests reference
 // the prod value via ZitadelBearerTest::TEST_EXPECTED_AUD when minting
@@ -306,6 +307,9 @@ require_once __DIR__ . '/../includes/admin/ai-translate.php';
 require_once __DIR__ . '/../includes/admin/submission-lifecycle.php';
 require_once __DIR__ . '/../includes/admin/term-propagation.php';
 require_once __DIR__ . '/../includes/events.php';
+require_once __DIR__ . '/../includes/substack/source.php';
+require_once __DIR__ . '/../includes/substack/import.php';
+require_once __DIR__ . '/../includes/handlers/import-substack.php';
 
 /**
  * Typed exceptions used by AjaxAiTranslateTest. wp_send_json_success /
