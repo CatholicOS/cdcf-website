@@ -162,6 +162,64 @@ function cdcf_get_or_create_translated_term(
         return null;
     }
 
+    return cdcf_with_term_lock(
+        (int) $source_term->term_id,
+        static fn(): ?int => cdcf_create_linked_term($source_term, $translated_name, $target_lang, $source_lang, $taxonomy)
+    );
+}
+
+/**
+ * Run $work while no other job can change this term's translation group.
+ *
+ * The queue can translate an article into several languages at once, each
+ * adding a term to the same group. Saving a group unlinks the terms it lacks,
+ * so without the lock all but one language would lose theirs. When the lock
+ * cannot be had, $work runs all the same.
+ */
+function cdcf_with_term_lock(int $term_id, callable $work): ?int {
+    global $wpdb;
+
+    $lock_name = 'cdcf_pll_term_' . $term_id;
+    $has_db    = isset($wpdb) && is_object($wpdb) && method_exists($wpdb, 'get_var');
+    $locked    = $has_db
+        && (int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock_name, 10)) === 1;
+
+    try {
+        // Forget what this request read before it had the lock.
+        $group = get_object_term_cache($term_id, 'term_translations');
+        if (is_array($group) && $group) {
+            clean_term_cache((int) reset($group)->term_id, 'term_translations');
+        }
+        clean_object_term_cache($term_id, 'term');
+        wp_cache_set_terms_last_changed();
+
+        return $work();
+    } finally {
+        if ($locked) {
+            $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+        }
+    }
+}
+
+/**
+ * Create the term $translated_name in $target_lang and link it to
+ * $source_term, unless another job has done so meanwhile. Runs under
+ * cdcf_with_term_lock().
+ *
+ * @return int|null The term's ID, or null: see cdcf_get_or_create_translated_term().
+ */
+function cdcf_create_linked_term(
+    $source_term,
+    string $translated_name,
+    string $target_lang,
+    string $source_lang,
+    string $taxonomy
+): ?int {
+    $existing = (int) pll_get_term((int) $source_term->term_id, $target_lang);
+    if ($existing && $existing !== (int) $source_term->term_id) {
+        return $existing;
+    }
+
     $suffix = $target_lang === 'en' ? '' : '-' . $target_lang;
     $result = wp_insert_term($translated_name, $taxonomy, [
         'slug' => sanitize_title($translated_name . $suffix),
