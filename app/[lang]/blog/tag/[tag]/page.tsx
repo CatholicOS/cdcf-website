@@ -32,8 +32,9 @@ export async function generateMetadata({
   params,
 }: TagPageProps): Promise<Metadata> {
   const { lang, tag: param } = await params
-  const { found } = await loadTag(lang, param)
-  if (!found) return {}
+  const { found, unavailable } = await loadTag(lang, param)
+  // A tag not found while WordPress cannot be read may not exist.
+  if (!found) return unavailable ? { robots: { index: false } } : {}
   const t = await getTranslations({ locale: lang, namespace: 'blog' })
   const prefix = lang === defaultLocale ? '' : `/${lang}`
   return {

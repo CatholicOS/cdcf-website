@@ -91,6 +91,14 @@ describe('/blog/tag/[tag]', () => {
     expect(all.find((e) => e.type === BlogFeed)).toBeUndefined()
   })
 
+  it('keeps a tag that may not exist out of search results', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    api.getPosts.mockResolvedValue(null)
+    await expect(generateMetadata(props('codice-aperto-it'))).resolves.toEqual({
+      robots: { index: false },
+    })
+  })
+
   it('shows the Substack articles with the notice', async () => {
     api.getPosts.mockResolvedValue(null)
     const all = elements(await TagPage(props('open-source')))

@@ -84,6 +84,14 @@ describe('/blog/page/[page]', () => {
     })
   })
 
+  it('keeps a page that may not exist out of search results', async () => {
+    getPosts.mockResolvedValue(null)
+    await expect(generateMetadata(props('3'))).resolves.toEqual({
+      title: 'Il Blog – pageOf',
+      robots: { index: false },
+    })
+  })
+
   it.each(['9'.repeat(309), '9007199254740993'])(
     'answers 404 for %s even while articles cannot be loaded',
     async (page) => {

@@ -25,7 +25,8 @@ const SITE_URL =
  * the plain number counts, so a page has one address ("02" is not page 2),
  * and only one small enough to be exact.
  * While WordPress cannot be read, a page past the end may still exist, so it
- * is shown empty, with a notice, rather than answered with a 404.
+ * is shown empty, with a notice, rather than answered with a 404, and kept
+ * out of search results (`unverified`).
  */
 const loadPage = cache(async (lang: string, page: string) => {
   if (!/^[1-9]\d*$/.test(page) || !Number.isSafeInteger(Number(page))) {
@@ -36,11 +37,17 @@ const loadPage = cache(async (lang: string, page: string) => {
     getBlogEntries(lang),
   ])
   const number = Number(page)
+  const listed = paginate(entries, number, blogPageSize(blogPage))
   const current =
-    paginate(entries, number, blogPageSize(blogPage)) ??
+    listed ??
     (unavailable ? { entries: [], page: number, totalPages: number } : null)
   return (
-    current && { ...current, unavailable, title: blogPage?.title || 'Blog' }
+    current && {
+      ...current,
+      unavailable,
+      unverified: !listed,
+      title: blogPage?.title || 'Blog',
+    }
   )
 })
 
@@ -52,9 +59,11 @@ export async function generateMetadata({
   if (!current) return {}
   const t = await getTranslations({ locale: lang, namespace: 'blog' })
   const label = t('pageOf', { page: current.page, total: current.totalPages })
+  const title = `${current.title} – ${label}`
+  if (current.unverified) return { title, robots: { index: false } }
   const prefix = lang === defaultLocale ? '' : `${lang}/`
   return {
-    title: `${current.title} – ${label}`,
+    title,
     alternates: {
       canonical: canonicalAbsoluteUrl(
         SITE_URL,
