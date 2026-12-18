@@ -205,7 +205,7 @@ function cdcf_enqueue_all_translations(int $source_id) {
     }
 
     // Enqueue each translation job. The queue plugin fires
-    // cdcf_translation_enqueued, whose listener records the target's source,
+    // cdcf_translation_enqueuing, whose listener records the target's source,
     // queued status and round; without the plugin nothing does, so record
     // them here.
     $queued = [];

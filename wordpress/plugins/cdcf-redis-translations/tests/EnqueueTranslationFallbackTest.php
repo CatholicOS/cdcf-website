@@ -225,6 +225,62 @@ final class EnqueueTranslationFallbackTest extends TestCase
         $this->assertSame('wp-cron', cdcf_enqueue_translation(42, 7, 'it'));
     }
 
+    public function test_the_job_is_announced_before_it_is_queued(): void
+    {
+        // The worker can take the job at once: recorded afterwards, the
+        // queued state would overwrite what the job had already written.
+        $order = [];
+        $queueManager = Mockery::mock();
+        $queueManager->shouldReceive('enqueue')->once()->andReturnUsing(
+            static function () use (&$order): string {
+                $order[] = 'queued';
+                return 'job-1';
+            }
+        );
+        $queue = Mockery::mock();
+        $queue->queue_manager = $queueManager;
+        Functions\when('redis_queue')->justReturn($queue);
+        Actions\expectDone('cdcf_translation_enqueuing')->once()->with(42, 7, 'it')->whenHappen(
+            static function () use (&$order): void {
+                $order[] = 'recorded';
+            }
+        );
+
+        $this->assertSame('redis', cdcf_enqueue_translation(42, 7, 'it'));
+        $this->assertSame(['recorded', 'queued'], $order);
+    }
+
+    public function test_a_job_no_queue_took_is_announced_as_failed(): void
+    {
+        Functions\when('wp_schedule_single_event')->justReturn(false);
+        Functions\when('wp_next_scheduled')->justReturn(false);
+        Functions\when('error_log')->justReturn(true);
+        Functions\when('function_exists')->alias(
+            fn(string $name): bool => $name !== 'redis_queue'
+        );
+        Actions\expectDone('cdcf_translation_enqueuing')->once();
+        Actions\expectDone('cdcf_translation_enqueue_failed')->once()->with(42, 7, 'it');
+
+        $this->assertSame('', cdcf_enqueue_translation(42, 7, 'it'));
+    }
+
+    public function test_a_throwing_enqueuing_listener_still_queues_the_job(): void
+    {
+        $queueManager = Mockery::mock();
+        $queueManager->shouldReceive('enqueue')->once()->andReturn('job-1');
+        $queue = Mockery::mock();
+        $queue->queue_manager = $queueManager;
+        Functions\when('redis_queue')->justReturn($queue);
+        Functions\when('error_log')->justReturn(true);
+        Actions\expectDone('cdcf_translation_enqueuing')->once()->whenHappen(
+            static function (): void {
+                throw new RuntimeException('listener broke');
+            }
+        );
+
+        $this->assertSame('redis', cdcf_enqueue_translation(42, 7, 'it'));
+    }
+
     public function test_a_throwing_listener_does_not_queue_the_job_again(): void
     {
         $queueManager = Mockery::mock();

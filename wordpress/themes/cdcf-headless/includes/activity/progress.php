@@ -50,9 +50,12 @@ function cdcf_translation_step_done(int $post_id): void {
 }
 
 /**
- * Listener for `cdcf_translation_enqueued` (fired by the queue plugin once
- * either queue has accepted the job), so that every way of queuing a
- * translation records its original and its queued state.
+ * Listener for `cdcf_translation_enqueuing` (fired by the queue plugin just
+ * before it queues the job), so that every way of queuing a translation
+ * records its original, its queued state and its round. Recorded before the
+ * job exists, so that nothing the job writes, however soon it runs, is
+ * overwritten by the queued state. `cdcf_translation_enqueue_failed` undoes
+ * it when no queue took the job.
  */
 function cdcf_activity_on_enqueued($post_id, $source_id, $lang, $queue = ''): void {
     $post_id   = (int) $post_id;
@@ -77,22 +80,52 @@ function cdcf_activity_on_enqueued($post_id, $source_id, $lang, $queue = ''): vo
 }
 
 /**
+ * Listener for `cdcf_translation_enqueue_failed`: no queue took the job
+ * recorded as queued. The target shows as failed, so that it can be
+ * retried, and its round no longer waits for it.
+ */
+function cdcf_activity_on_enqueue_failed($post_id, $source_id, $lang): void {
+    $post_id   = (int) $post_id;
+    $source_id = (int) $source_id;
+    $lang      = (string) $lang;
+    if ($post_id <= 0) {
+        return;
+    }
+    try {
+        if (function_exists('cdcf_translation_status_set_failed')) {
+            cdcf_translation_status_set_failed($post_id, 'The translation could not be queued.');
+        }
+        if ($source_id > 0 && $lang !== '' && function_exists('cdcf_translation_round_settle')) {
+            cdcf_translation_round_locked(
+                $source_id,
+                static fn (): bool => cdcf_translation_round_settle($source_id, $lang, 'failed')
+            );
+        }
+    } catch (\Throwable $e) {
+        error_log('[cdcf-activity] recording a translation that was not queued failed: ' . $e->getMessage());
+    }
+}
+
+/**
  * Queue a translation on WP-Cron, for when the queue plugin is not loaded,
- * and record what the plugin's `cdcf_translation_enqueued` listener would
+ * recording what the plugin's `cdcf_translation_enqueuing` listener would
  * (source, queued status, round). WP-Cron refuses an event (false) when it
  * cannot store it, or when the same one is already due within ten minutes,
- * which is queued all the same. False when the job is not queued; nothing
- * is recorded then.
+ * which is queued all the same. False when the job is not queued; the
+ * record is then undone as the plugin's `cdcf_translation_enqueue_failed`
+ * would.
  */
 function cdcf_translation_queue_on_cron(int $post_id, int $source_id, string $lang): bool {
+    // Recorded first: spawn_cron() can run the job at once.
+    cdcf_activity_on_enqueued($post_id, $source_id, $lang, 'wp-cron');
     $args = [$post_id, $source_id, $lang];
     if (wp_schedule_single_event(time(), 'cdcf_async_translate', $args) === false
         && wp_next_scheduled('cdcf_async_translate', $args) === false) {
         error_log(sprintf('[cdcf-activity] WP-Cron refused the translation of post %d into %s', $post_id, $lang));
+        cdcf_activity_on_enqueue_failed($post_id, $source_id, $lang);
         return false;
     }
     spawn_cron();
-    cdcf_activity_on_enqueued($post_id, $source_id, $lang, 'wp-cron');
     return true;
 }
 

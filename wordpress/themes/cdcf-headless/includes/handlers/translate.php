@@ -224,7 +224,7 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
     }
 
     // Enqueue: Redis Queue if available, WP-Cron fallback. The queue plugin
-    // fires cdcf_translation_enqueued on either of its queues, and that
+    // fires cdcf_translation_enqueuing before either of its queues, and that
     // listener records the status the meta-box UI polls; writing it again
     // here could wipe the progress of a worker that has already started.
     // Without the plugin nothing announces the job, so the WP-Cron helper

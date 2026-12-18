@@ -467,7 +467,9 @@ final class ActivityHandlerTest extends TestCase
         Functions\when('wp_schedule_single_event')->justReturn(false);
         Functions\when('wp_next_scheduled')->justReturn(false);
         Functions\expect('spawn_cron')->never();
-        Functions\expect('cdcf_activity_on_enqueued')->never();
+        // Recorded before scheduling, then undone.
+        Functions\expect('cdcf_activity_on_enqueued')->once();
+        Functions\expect('cdcf_activity_on_enqueue_failed')->once();
 
         $request = new WP_REST_Request();
         $request->set_param('post_id', 21);

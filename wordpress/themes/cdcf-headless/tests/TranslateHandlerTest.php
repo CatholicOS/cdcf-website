@@ -738,7 +738,9 @@ final class TranslateHandlerTest extends TestCase
         Functions\when('update_post_meta')->justReturn(true);
         Functions\when('wp_schedule_single_event')->justReturn(false);
         Functions\when('wp_next_scheduled')->justReturn(false);
-        Functions\expect('cdcf_activity_on_enqueued')->never();
+        // Recorded before scheduling, then undone.
+        Functions\expect('cdcf_activity_on_enqueued')->once();
+        Functions\expect('cdcf_activity_on_enqueue_failed')->once();
 
         $response = cdcf_rest_translate($this->makeRequest());
 

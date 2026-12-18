@@ -221,14 +221,60 @@ final class TranslationProgressTest extends TestCase
         $this->assertTrue(cdcf_translation_queue_on_cron(99, 100, 'it'));
     }
 
-    public function test_cron_queue_records_nothing_when_cron_refuses_the_event(): void
+    public function test_cron_queue_records_before_the_job_can_run(): void
+    {
+        // spawn_cron() can start the job at once: recorded afterwards, the
+        // queued state would overwrite what the job had already written.
+        $order = [];
+        Functions\when('cdcf_activity_on_enqueued')->alias(
+            static function () use (&$order): void {
+                $order[] = 'recorded';
+            }
+        );
+        Functions\when('wp_schedule_single_event')->alias(
+            static function () use (&$order): bool {
+                $order[] = 'scheduled';
+                return true;
+            }
+        );
+        Functions\when('spawn_cron')->alias(
+            static function () use (&$order): void {
+                $order[] = 'spawned';
+            }
+        );
+
+        cdcf_translation_queue_on_cron(99, 100, 'it');
+
+        $this->assertSame(['recorded', 'scheduled', 'spawned'], $order);
+    }
+
+    public function test_cron_queue_undoes_the_record_when_cron_refuses_the_event(): void
     {
         Functions\when('wp_schedule_single_event')->justReturn(false);
         Functions\when('wp_next_scheduled')->justReturn(false);
         Functions\expect('spawn_cron')->never();
-        Functions\expect('cdcf_activity_on_enqueued')->never();
+        Functions\expect('cdcf_activity_on_enqueued')->once()->with(99, 100, 'it', 'wp-cron');
+        Functions\expect('cdcf_activity_on_enqueue_failed')->once()->with(99, 100, 'it');
 
         $this->assertFalse(cdcf_translation_queue_on_cron(99, 100, 'it'));
+    }
+
+    public function test_a_failed_enqueue_marks_the_target_failed_and_settles_its_round(): void
+    {
+        $settled = null;
+        Functions\when('cdcf_translation_round_settle')->alias(
+            static function (int $original_id, string $lang, string $status) use (&$settled): bool {
+                $settled = [$original_id, $lang, $status];
+                return false;
+            }
+        );
+        $this->meta['99'][CDCF_TRANSLATION_STATUS_META_KEY] = 'enqueued';
+
+        cdcf_activity_on_enqueue_failed(99, 100, 'it');
+
+        $this->assertSame('failed', $this->meta['99'][CDCF_TRANSLATION_STATUS_META_KEY]);
+        $this->assertSame('The translation could not be queued.', $this->meta['99'][CDCF_TRANSLATION_ERROR_META_KEY]);
+        $this->assertSame([100, 'it', 'failed'], $settled);
     }
 
     public function test_cron_queue_accepts_the_same_event_already_waiting(): void

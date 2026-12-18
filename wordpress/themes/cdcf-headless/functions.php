@@ -803,7 +803,10 @@ require_once __DIR__ . '/includes/activity/notifications.php';
 require_once __DIR__ . '/includes/activity/publish.php';
 add_action('cdcf_translation_status_changed', 'cdcf_activity_on_status_changed', 10, 2);
 require_once __DIR__ . '/includes/activity/progress.php';
-add_action('cdcf_translation_enqueued', 'cdcf_activity_on_enqueued', 10, 4);
+// Recorded before the queue plugin queues the job, and undone when no queue
+// takes it (includes/activity/progress.php).
+add_action('cdcf_translation_enqueuing', 'cdcf_activity_on_enqueued', 10, 4);
+add_action('cdcf_translation_enqueue_failed', 'cdcf_activity_on_enqueue_failed', 10, 3);
 require_once __DIR__ . '/includes/activity/rounds.php';
 add_action('cdcf_translation_status_changed', 'cdcf_translation_round_on_status_changed', 20, 2);
 add_action('cdcf_translation_gave_up', 'cdcf_translation_round_on_gave_up', 10, 3);
