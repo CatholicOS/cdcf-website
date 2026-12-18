@@ -574,11 +574,14 @@ final class TranslateHandlerTest extends TestCase
             [
                 [800, '_wp_attached_file',      '2026/05/file.png'],
                 [800, '_wp_attachment_metadata', ['width' => 800, 'height' => 600]],
-                // Status meta the meta-box UI polls to flip "Queued" →
-                // "Done"/"Failed" — written by cdcf_translation_status_set_enqueued().
-                [800, '_cdcf_translation_status', 'enqueued'],
             ],
-            array_slice($metaWrites, 0, 3)
+            array_slice($metaWrites, 0, 2)
+        );
+        // The queued status is the cdcf_translation_enqueued listener's to
+        // write, not the handler's.
+        $this->assertSame(
+            [],
+            array_values(array_filter($metaWrites, static fn(array $w): bool => $w[1] === '_cdcf_translation_status'))
         );
         // Happy path → errors[] stays empty (#109).
         $this->assertSame([], $response->get_data()['errors']);
@@ -706,8 +709,20 @@ final class TranslateHandlerTest extends TestCase
         // remain undeclared so function_exists returns false and the
         // handler takes the wp-cron branch.
 
+        $statusWrites = [];
+        Functions\when('update_post_meta')->alias(
+            function (int $post_id, string $key, $value) use (&$statusWrites): bool {
+                if ($key === '_cdcf_translation_status') {
+                    $statusWrites[] = [$post_id, $value];
+                }
+                return true;
+            }
+        );
+
         $response = cdcf_rest_translate($this->makeRequest());
 
         $this->assertSame('wp-cron', $response->get_data()['queue']);
+        // Nothing announces a job queued here, so the handler records it.
+        $this->assertSame([[800, 'enqueued']], $statusWrites);
     }
 }

@@ -204,8 +204,9 @@ function cdcf_enqueue_all_translations(int $source_id) {
         }
     }
 
-    // Enqueue each translation job and mark the target post as queued so the
-    // meta-box UI can poll for completion.
+    // Enqueue each translation job. The queue plugin fires
+    // cdcf_translation_enqueued, whose listener marks the target queued for
+    // the meta-box UI; without the plugin nothing does, so mark it here.
     $queued = [];
     $queue_name = function_exists('cdcf_enqueue_translation') ? 'redis' : 'wp-cron';
     foreach ($post_ids as $target_lang => $pid) {
@@ -214,9 +215,9 @@ function cdcf_enqueue_all_translations(int $source_id) {
         } else {
             wp_schedule_single_event(time(), 'cdcf_async_translate', [$pid, $source_id, $target_lang]);
             spawn_cron();
-        }
-        if (function_exists('cdcf_translation_status_set_enqueued')) {
-            cdcf_translation_status_set_enqueued((int) $pid);
+            if (function_exists('cdcf_translation_status_set_enqueued')) {
+                cdcf_translation_status_set_enqueued((int) $pid);
+            }
         }
         $queued[] = $target_lang;
     }
