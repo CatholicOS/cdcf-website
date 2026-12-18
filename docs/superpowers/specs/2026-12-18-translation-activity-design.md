@@ -149,9 +149,11 @@ each. Created with dbDelta behind a schema version, like the review tables.
 
 ### Website (Next.js)
 
-- `lib/redis.ts` (server-only): one shared subscriber per server process to
-  `cdcf:activity`, configured by `REDIS_URL` (new environment variable,
-  documented in AGENTS.md and the env examples).
+- `lib/redis.ts` (server-only, `import 'server-only'`): one shared subscriber
+  per server process to `cdcf:activity`, fanned out in memory to the open
+  streams, configured by `REDIS_URL` (new environment variable, documented in
+  AGENTS.md and the env examples). Client library: node-redis. The variable
+  has no `NEXT_PUBLIC_` prefix, so it never reaches a browser.
 - `app/api/activity/stream/route.ts`: Server-Sent Events. On connect it reads
   the caller's scope and snapshot from `GET /activity` with their bearer
   token, sends the snapshot, then forwards each Redis event the caller may
@@ -187,6 +189,33 @@ each. Created with dbDelta behind a schema version, like the review tables.
 A step not moved for 10 minutes shows "no progress for N minutes"
 _(builder's call: threshold, against the AI call timeout)_. Finished articles
 stay 24 hours; failed ones until retried or completed.
+
+### Redis access
+
+- Redis keeps listening on the server only (localhost or a private socket),
+  never on a public address.
+- The website connects as its own Redis ACL user that may only subscribe to
+  the one channel and nothing else, for example
+  `user cdcf-web on >… resetchannels &cdcf:activity -@all +subscribe +ping`.
+  Leaked, it can read activity events and nothing more: no keys, no jobs, no
+  publishing.
+- WordPress publishes with the queue plugin's existing connection. The event
+  JSON never carries email addresses, job payloads or error text beyond the
+  short message already shown in wp-admin.
+- Setting up the ACL user and `REDIS_URL` on the server is a task for the
+  user; the plan includes the exact steps.
+
+### Stream details
+
+Prior art (a OneUptime post on Redis pub/sub with Next.js) gave the headers
+and the per-instance fan-out, but opened one Redis connection per browser and
+had no authorization. Here: the shared subscriber above; the stream route
+checks the session before anything; each event is one `data:` line of JSON
+(no raw newlines), with an `id:`; a `: ping` comment every 25 seconds; no
+`Connection` header (hop-by-hop, refused over HTTP/2); writes stop and the
+listener is removed when the browser disconnects (`request.signal`). Events
+missed while disconnected are not replayed: on reconnect the route sends a
+fresh snapshot instead.
 
 ## Constraints
 
