@@ -807,6 +807,14 @@ add_action('cdcf_translation_enqueued', 'cdcf_activity_on_enqueued', 10, 4);
 require_once __DIR__ . '/includes/activity/rounds.php';
 add_action('cdcf_translation_status_changed', 'cdcf_translation_round_on_status_changed', 20, 2);
 add_action('cdcf_translation_gave_up', 'cdcf_translation_round_on_gave_up', 10, 3);
+require_once __DIR__ . '/includes/handlers/activity.php';
+// The queue's other jobs on the activity channel (soderlind/redis-queue
+// 2.0.1 job lifecycle actions; see includes/handlers/activity.php).
+add_action('redis_queue_job_enqueued', 'cdcf_activity_on_job_enqueued', 10, 2);
+add_action('redis_queue_job_dequeued', 'cdcf_activity_on_job_dequeued', 10, 1);
+add_action('redis_queue_job_completed', 'cdcf_activity_on_job_completed', 10, 2);
+add_action('redis_queue_job_retried', 'cdcf_activity_on_job_retried', 10, 4);
+add_action('redis_queue_job_permanently_failed', 'cdcf_activity_on_job_permanently_failed', 10, 2);
 require_once __DIR__ . '/includes/handlers/notifications.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.
@@ -899,6 +907,22 @@ add_action('rest_api_init', function () {
         'args'                => [
             'ids' => ['required' => false, 'type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 200, 'default' => [], 'sanitize_callback' => 'cdcf_review_sanitize_id_list', 'validate_callback' => 'rest_validate_request_arg'],
             'all' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+        ],
+    ]);
+});
+
+add_action('rest_api_init', function () {
+    register_rest_route('cdcf/v1', '/activity', [
+        'methods'             => 'GET',
+        'callback'            => 'cdcf_rest_activity',
+        'permission_callback' => 'cdcf_rest_activity_permission',
+    ]);
+    register_rest_route('cdcf/v1', '/activity/retry', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_activity_retry',
+        'permission_callback' => 'cdcf_rest_activity_retry_permission',
+        'args'                => [
+            'post_id' => ['required' => true, 'type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
         ],
     ]);
 });
