@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import clsx from 'clsx'
 import type { Notification } from '@/lib/activity-api'
@@ -57,10 +58,13 @@ export function NoticeItem({
   const text = useNoticeText()
   const href = noticeHref(notice.data?.link)
   const created = parseWpGmt(notice.createdAt)
+  // Marked read here, for a page that does not re-render it as read.
+  const [readHere, setReadHere] = useState(false)
+  const read = notice.read || readHere
 
   const markRead = () => {
     onFollow?.()
-    if (notice.read) return
+    if (read) return
     fetch('/api/notifications/read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -68,7 +72,11 @@ export function NoticeItem({
       cache: 'no-store',
       keepalive: true,
     })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (!res.ok) return null
+        setReadHere(true)
+        return res.json()
+      })
       .then((body: unknown) => {
         if (isCount(body)) onRead?.(body.unread)
       })
@@ -83,16 +91,12 @@ export function NoticeItem({
         aria-hidden="true"
         className={clsx(
           'mt-1.5 h-2 w-2 shrink-0',
-          !notice.read && 'rounded-full bg-cdcf-navy'
+          !read && 'rounded-full bg-cdcf-navy'
         )}
       />
-      {!notice.read && <span className="sr-only">{t('unreadMarker')}</span>}
+      {!read && <span className="sr-only">{t('unreadMarker')}</span>}
       <span className="flex flex-col gap-0.5">
-        <span
-          className={
-            notice.read ? 'text-gray-600' : 'font-medium text-gray-900'
-          }
-        >
+        <span className={read ? 'text-gray-600' : 'font-medium text-gray-900'}>
           {text(notice)}
         </span>
         {!Number.isNaN(created.getTime()) && (

@@ -119,6 +119,40 @@ describe('NoticeItem', () => {
     }
   })
 
+  it('shows itself read once marked, without a parent to tell', async () => {
+    // The notices page renders link-less notices with no onRead.
+    const c = mount(
+      <NoticeItem
+        notice={failed({ data: { ...failed().data, link: '' } })}
+        now={now}
+      />
+    )
+    expect(c.querySelector('.sr-only')).not.toBeNull()
+    await act(async () => click(c.querySelector('button')))
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(c.querySelector('.sr-only')).toBeNull()
+    expect(c.querySelector('.rounded-full')).toBeNull()
+  })
+
+  it('stays unread when marking it fails', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 500 }))
+    const c = mount(
+      <NoticeItem
+        notice={failed({ data: { ...failed().data, link: '' } })}
+        now={now}
+      />
+    )
+    await act(async () => click(c.querySelector('button')))
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(c.querySelector('.sr-only')?.textContent).toBe('Unread')
+  })
+
   it('marks an unread notice for screen readers', () => {
     const c = mount(<NoticeItem notice={failed()} now={now} />)
     expect(c.querySelector('.sr-only')?.textContent).toBe('Unread')

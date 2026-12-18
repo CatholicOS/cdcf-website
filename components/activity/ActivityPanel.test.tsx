@@ -179,6 +179,62 @@ describe('ActivityPanel', () => {
     expect(fresh.textContent).not.toContain('no progress')
   })
 
+  it('does not count a language whose translation no longer exists as done', () => {
+    const s = fixture()
+    s.items[0].languages[0] = language({
+      lang: 'it',
+      postId: 0,
+      status: 'unknown' as ActivityLanguage['status'],
+    })
+    const c = mount(s)
+    const first = rowOf(c, 'Open source for the Church')
+    expect(first.textContent).toContain('2 of 5 languages done')
+    const chip = [...first.querySelectorAll('li')].find((li) =>
+      li.textContent?.includes('Italian')
+    )
+    expect(chip?.textContent).not.toContain('✓')
+  })
+
+  it('still counts a translation made before statuses existed as done', () => {
+    const s = fixture()
+    s.items[0].languages[0] = language({
+      lang: 'it',
+      postId: 11,
+      status: 'unknown' as ActivityLanguage['status'],
+    })
+    const c = mount(s)
+    expect(rowOf(c, 'Open source for the Church').textContent).toContain(
+      '3 of 5 languages done'
+    )
+  })
+
+  it('clears the retry error once the language moves on', async () => {
+    const s = fixture()
+    const r = renderDom(
+      <ActivityPanel
+        snapshot={s}
+        now={NOW}
+        retry={vi.fn(async () => {
+          throw new Error('nope')
+        })}
+      />
+    )
+    unmount = r.unmount
+    click(buttonByText(r.container, 'Retry'))
+    await act(async () => {})
+    expect(r.container.textContent).toContain('Could not queue it again')
+    // Queued again some other way (another administrator, the import).
+    const next = fixture()
+    next.items[1].languages[0] = {
+      ...next.items[1].languages[0],
+      status: 'processing',
+      step: 1,
+      steps: 9,
+    }
+    r.rerender(<ActivityPanel snapshot={next} now={NOW} retry={vi.fn()} />)
+    expect(r.container.textContent).not.toContain('Could not queue it again')
+  })
+
   it('says when nothing is in progress', () => {
     const c = mount(fixture({ items: [], jobs: [] }))
     expect(c.textContent).toContain('Nothing in progress')

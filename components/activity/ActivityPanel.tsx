@@ -12,9 +12,13 @@ import {
 } from '@/lib/activity'
 import { runningCount } from '@/lib/activity-client'
 
+/** A language whose translation no longer exists (WordPress sends id 0). */
+const isMissing = (l: ActivityLanguage) => l.postId <= 0
+
 /** Done for the count: completed, or made before statuses existed. */
 const isDone = (l: ActivityLanguage) =>
-  l.status === 'completed' || (l.status as string) === 'unknown'
+  l.status === 'completed' ||
+  ((l.status as string) === 'unknown' && !isMissing(l))
 
 function useFormatters() {
   const locale = useLocale()
@@ -163,6 +167,13 @@ function LanguageChip({
   const format = useFormatters()
   const [pending, setPending] = useState(false)
   const [retryFailed, setRetryFailed] = useState(false)
+  // Once the language moves on (queued again elsewhere, or by the stream),
+  // the error of an earlier Retry no longer applies.
+  const [shownStatus, setShownStatus] = useState(l.status)
+  if (shownStatus !== l.status) {
+    setShownStatus(l.status)
+    setRetryFailed(false)
+  }
   const name = format.language(l.lang)
 
   const onRetry = async () => {
@@ -233,7 +244,11 @@ function LanguageChip({
       state = <span className="text-gray-500">{t('queued')}</span>
       break
     default:
-      state = <span className="text-green-700">✓</span>
+      state = isMissing(l) ? (
+        <span className="text-gray-500">—</span>
+      ) : (
+        <span className="text-green-700">✓</span>
+      )
   }
 
   return (

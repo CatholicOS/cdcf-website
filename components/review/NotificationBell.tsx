@@ -69,6 +69,9 @@ export function NotificationBell({
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
   const request = useRef(0)
+  // The list request during which each source was marked all read: that
+  // request's answer may predate the marking.
+  const readAll = useRef({ review: 0, notices: 0 })
   const panelId = useId()
 
   const refreshCount = useCallback(async () => {
@@ -174,18 +177,28 @@ export function NotificationBell({
       notices ? reviewFetch<NotificationPage>('/api/notifications') : null,
     ])
     if (mine !== request.current) return
+    const reviewStale = readAll.current.review === mine
+    const noticesStale = readAll.current.notices === mine
     // Each list that loads is shown; the panel fails only when none does.
     const entries: NoticeEntry[] = []
     let loaded = false
     if (fromReview?.ok && isPage(fromReview.data)) {
       loaded = true
-      entries.push(...fromReview.data.items.map(reviewEntry))
-      setReviewUnread(fromReview.data.unread)
+      entries.push(
+        ...fromReview.data.items.map((i) =>
+          reviewEntry(reviewStale ? { ...i, read: true } : i)
+        )
+      )
+      if (!reviewStale) setReviewUnread(fromReview.data.unread)
     }
     if (fromNotices?.ok && isNoticePage(fromNotices.data)) {
       loaded = true
-      entries.push(...fromNotices.data.items.map(noticeEntry))
-      setNoticeUnread(fromNotices.data.unread)
+      entries.push(
+        ...fromNotices.data.items.map((n) =>
+          noticeEntry(noticesStale ? { ...n, read: true } : n)
+        )
+      )
+      if (!noticesStale) setNoticeUnread(fromNotices.data.unread)
     }
     if (loaded) setItems(sortEntries(entries).slice(0, BELL_ITEMS))
     else setFailed(true)
@@ -213,6 +226,7 @@ export function NotificationBell({
   }
 
   const markAll = async () => {
+    const during = request.current
     const [fromReview, fromNotices] = await Promise.all([
       review
         ? reviewFetch<InboxCount>(
@@ -229,8 +243,14 @@ export function NotificationBell({
     ])
     const reviewRead = !!fromReview?.ok && isCount(fromReview.data)
     const noticesRead = !!fromNotices?.ok && isCount(fromNotices.data)
-    if (reviewRead) setReviewUnread((fromReview.data as InboxCount).unread)
-    if (noticesRead) setNoticeUnread((fromNotices.data as InboxCount).unread)
+    if (reviewRead) {
+      readAll.current.review = during
+      setReviewUnread((fromReview.data as InboxCount).unread)
+    }
+    if (noticesRead) {
+      readAll.current.notices = during
+      setNoticeUnread((fromNotices.data as InboxCount).unread)
+    }
     setItems(
       (prev) =>
         prev?.map((e) =>

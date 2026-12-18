@@ -165,6 +165,29 @@ describe('NotificationBell', () => {
     expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
   })
 
+  it('keeps items read when the list answers after Mark all read', async () => {
+    fetchMock.mockResolvedValueOnce(json({ unread: 1 }))
+    const c = await mount()
+    let resolveList!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((r) => (resolveList = r))
+    )
+    await act(async () => click(bell(c)))
+    fetchMock.mockResolvedValueOnce(json({ unread: 0 }))
+    await act(async () => click(buttonByText(c, 'Mark all read')))
+    await flush()
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
+    // Read by WordPress before the marking: it still shows the item unread.
+    await act(async () => {
+      resolveList(
+        json({ items: [item()], page: 1, has_more: false, unread: 1 })
+      )
+    })
+    await flush()
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
+    expect(c.querySelectorAll('li .sr-only')).toHaveLength(0)
+  })
+
   it('says so when the list cannot load', async () => {
     fetchMock.mockResolvedValueOnce(json({ unread: 0 }))
     const c = await mount()
