@@ -1,0 +1,283 @@
+<?php
+
+declare(strict_types=1);
+
+use Brain\Monkey;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Tests for includes/activity/rounds.php: translation rounds on the
+ * original, and the bell notices written when a language fails for good or
+ * every language of a round has completed.
+ */
+final class TranslationRoundsTest extends TestCase
+{
+    private const ORIGINAL = 10;
+    private const TARGETS  = ['it' => 20, 'es' => 21, 'fr' => 22, 'pt' => 23, 'de' => 24];
+
+    private FakeWpdb $wpdb;
+    /** @var array<int, array<string, mixed>> */
+    private array $meta = [];
+    private string $postType = 'post';
+    private int $author = 9;
+    /** @var list<int> */
+    private array $admins = [1];
+    /** @var list<int> */
+    private array $editors = [3];
+    private object $conn;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Monkey\setUp();
+        $this->wpdb = new FakeWpdb();
+        $GLOBALS['wpdb'] = $this->wpdb;
+        $this->meta = [];
+        foreach (self::TARGETS as $id) {
+            $this->meta[$id]['_cdcf_translation_source'] = self::ORIGINAL;
+        }
+
+        Functions\when('wp_json_encode')->alias('json_encode');
+        Functions\when('wp_cache_delete')->justReturn(true);
+        Functions\when('get_post_meta')->alias(fn ($id, $key) => $this->meta[$id][$key] ?? '');
+        Functions\when('update_post_meta')->alias(function ($id, $key, $value) {
+            $this->meta[$id][$key] = $value;
+            return true;
+        });
+        Functions\when('get_post_type')->alias(fn () => $this->postType);
+        Functions\when('get_post_field')->alias(
+            fn ($field, $id) => $field === 'post_author' ? (string) $this->author : 'Liturgy and code'
+        );
+        Functions\when('get_permalink')->justReturn('https://cms.example/liturgy-and-code/');
+        Functions\when('pll_get_post_language')->alias(
+            fn ($id) => array_search((int) $id, self::TARGETS, true) ?: 'en'
+        );
+        Functions\when('get_users')->alias(function (array $args) {
+            return match ($args['capability'] ?? '') {
+                'manage_options'    => $this->admins,
+                'edit_others_posts' => array_merge($this->admins, $this->editors),
+                default             => [],
+            };
+        });
+
+        $this->conn = new class () {
+            /** @var list<array<string, mixed>> */
+            public array $events = [];
+
+            public function publish(string $channel, string $message): int
+            {
+                $this->events[] = json_decode($message, true);
+                return 1;
+            }
+        };
+        Monkey\Filters\expectApplied('cdcf_activity_redis')->andReturn($this->conn);
+    }
+
+    protected function tearDown(): void
+    {
+        unset($GLOBALS['wpdb']);
+        Monkey\tearDown();
+        parent::tearDown();
+    }
+
+    private function queue(string ...$langs): void
+    {
+        foreach ($langs as $lang) {
+            cdcf_translation_round_join(self::ORIGINAL, $lang);
+        }
+    }
+
+    private function complete(string $lang): void
+    {
+        cdcf_translation_round_on_status_changed(self::TARGETS[$lang], 'completed');
+    }
+
+    /** @return list<array{user_id:int, kind:string, post_id:int, data:array}> */
+    private function notices(): array
+    {
+        return array_map(static fn ($i) => [
+            'user_id' => (int) $i['data']['user_id'],
+            'kind'    => (string) $i['data']['kind'],
+            'post_id' => (int) $i['data']['post_id'],
+            'data'    => json_decode((string) $i['data']['data'], true),
+        ], $this->wpdb->inserts);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function noticeEvents(): array
+    {
+        return array_values(array_filter($this->conn->events, static fn ($e) => ($e['type'] ?? '') === 'notice'));
+    }
+
+    public function test_success_notice_once_all_languages_complete(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->assertSame([], $this->notices());
+
+        $this->complete('de');
+
+        $notices = $this->notices();
+        $this->assertSame([1, 3, 9], array_column($notices, 'user_id'));
+        $this->assertSame('translation_complete', $notices[0]['kind']);
+        $this->assertSame(self::ORIGINAL, $notices[0]['post_id']);
+        $this->assertSame('Liturgy and code', $notices[0]['data']['title']);
+        $this->assertSame(['it', 'es', 'fr', 'pt', 'de'], $notices[0]['data']['languages']);
+        $this->assertSame('https://cms.example/liturgy-and-code/', $notices[0]['data']['link']);
+        $this->assertSame('post', $notices[0]['data']['post_type']);
+
+        $events = $this->noticeEvents();
+        $this->assertCount(1, $events);
+        $this->assertSame('translation_complete', $events[0]['kind']);
+        $this->assertSame(self::ORIGINAL, $events[0]['post_id']);
+        $this->assertSame('post', $events[0]['post_type']);
+        $this->assertSame([1, 3, 9], $events[0]['recipient_ids']);
+
+        // The same completion announced again writes nothing more.
+        $this->complete('de');
+        $this->assertCount(3, $this->notices());
+        $this->assertStringContainsString("GET_LOCK('cdcf_round_10', 10)", implode("\n", $this->wpdb->queries));
+    }
+
+    public function test_failure_notice_on_giving_up_only(): void
+    {
+        $this->queue('it', 'de');
+        // An attempt that fails and will be retried only changes the status.
+        cdcf_translation_round_on_status_changed(self::TARGETS['de'], 'failed');
+        $this->assertSame([], $this->notices());
+
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'The AI did not answer');
+
+        $notices = $this->notices();
+        $this->assertSame([1, 9], array_column($notices, 'user_id'));
+        $this->assertSame('translation_failed', $notices[0]['kind']);
+        $this->assertSame(self::ORIGINAL, $notices[0]['post_id']);
+        $this->assertSame('de', $notices[0]['data']['lang']);
+        $this->assertSame('The AI did not answer', $notices[0]['data']['error']);
+        $this->assertSame('Liturgy and code', $notices[0]['data']['title']);
+        $this->assertSame('failed', $this->meta[self::ORIGINAL]['_cdcf_translation_round']['languages']['de']);
+        $this->assertSame([1, 9], $this->noticeEvents()[0]['recipient_ids']);
+
+        // A broken payload names no post: ignored.
+        cdcf_translation_round_on_gave_up(0, 'de', 'broken');
+        $this->assertCount(2, $this->notices());
+    }
+
+    public function test_round_with_a_failure_completes_after_a_retry(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt'] as $lang) {
+            $this->complete($lang);
+        }
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'timeout');
+        $this->wpdb->inserts = [];
+
+        // The administrator's Retry queues de again: it rejoins the open round.
+        $this->queue('de');
+        $this->complete('de');
+
+        $notices = $this->notices();
+        $this->assertSame(['translation_complete'], array_values(array_unique(array_column($notices, 'kind'))));
+        $this->assertSame([1, 3, 9], array_column($notices, 'user_id'));
+        $this->assertSame(['it', 'es', 'fr', 'pt', 'de'], $notices[0]['data']['languages']);
+    }
+
+    public function test_retry_after_a_finished_round_is_a_round_of_one(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+        $firstRound = $this->meta[self::ORIGINAL]['_cdcf_translation_round']['id'];
+        $this->wpdb->inserts = [];
+        $this->conn->events  = [];
+
+        $this->queue('de');
+        $round = $this->meta[self::ORIGINAL]['_cdcf_translation_round'];
+        $this->assertNotSame($firstRound, $round['id']);
+        $this->assertSame(['de' => 'queued'], $round['languages']);
+
+        $this->complete('de');
+
+        $this->assertSame([], $this->notices());
+        $this->assertSame([], $this->noticeEvents());
+    }
+
+    public function test_translating_everything_again_after_a_finished_round_notifies_again(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->wpdb->inserts = [];
+
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+
+        $this->assertCount(3, $this->notices());
+    }
+
+    public function test_admin_who_is_the_author_is_notified_once(): void
+    {
+        $this->author = 1;
+        $this->queue('de');
+        $this->complete('de');
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'timeout');
+
+        $byKind = [];
+        foreach ($this->notices() as $n) {
+            $byKind[$n['kind']][] = $n['user_id'];
+        }
+        $this->assertSame([1, 3], $byKind['translation_complete']);
+        $this->assertSame([1], $byKind['translation_failed']);
+        $this->assertSame([1, 3], $this->noticeEvents()[0]['recipient_ids']);
+        $this->assertSame([1], $this->noticeEvents()[1]['recipient_ids']);
+    }
+
+    public function test_editors_get_success_for_articles_and_pages_only(): void
+    {
+        $this->postType = 'project';
+        $this->assertSame([1], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_complete'));
+        $this->assertSame([1], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_failed'));
+
+        $this->postType = 'page';
+        $this->assertSame([1, 3], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_complete'));
+        $this->assertSame([1], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_failed'));
+
+        $this->postType = 'post';
+        $this->assertSame([1, 3, 9], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_complete'));
+        $this->assertSame([1, 9], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_failed'));
+    }
+
+    public function test_bio_owner_gets_no_notice(): void
+    {
+        $this->postType = 'team_member';
+        // A user linked to this bio must never be asked for.
+        Functions\when('get_user_meta')->justReturn([self::ORIGINAL]);
+
+        $this->assertSame([1], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_complete'));
+        $this->assertSame([1], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_failed'));
+
+        $this->queue('de');
+        $this->complete('de');
+        $this->assertSame([1], array_column($this->notices(), 'user_id'));
+    }
+
+    public function test_a_listener_that_fails_does_not_throw(): void
+    {
+        $this->queue('de');
+        Functions\when('get_users')->alias(static function () {
+            throw new RuntimeException('database gone');
+        });
+
+        cdcf_translation_round_on_status_changed(self::TARGETS['de'], 'completed');
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'timeout');
+
+        $this->assertSame([], $this->notices());
+    }
+}
