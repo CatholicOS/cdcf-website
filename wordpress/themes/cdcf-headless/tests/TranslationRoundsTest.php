@@ -273,6 +273,25 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame([1, 3, 9], array_column($this->notices(), 'user_id'));
     }
 
+    public function test_lone_retry_after_an_unannounced_round_can_announce(): void
+    {
+        // pt predates the status meta and is still a draft: de's round ends unannounced.
+        $this->translatedBefore('it', 'es', 'fr');
+        $this->postStatus[self::TARGETS['pt']] = 'draft';
+        $this->queue('de');
+        $this->complete('de');
+        $this->assertSame([], $this->notices());
+
+        // pt is published; a retry of de now completes every language.
+        $this->postStatus[self::TARGETS['pt']] = 'publish';
+        $this->queue('de');
+        $this->complete('de');
+
+        $this->assertSame([1, 3, 9], array_column($this->notices(), 'user_id'));
+        $this->assertCount(1, $this->noticeEvents());
+        $this->assertTrue($this->meta[self::ORIGINAL]['_cdcf_translation_round']['announced']);
+    }
+
     public function test_an_unpublished_translation_without_status_does_not_count(): void
     {
         $this->translatedBefore('it', 'es', 'fr');

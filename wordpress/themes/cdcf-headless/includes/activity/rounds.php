@@ -43,7 +43,7 @@ function cdcf_translation_round_locked(int $original_id, callable $fn) {
  * The original's round, read fresh: the queue worker is long-lived and its
  * object cache may hold what another process has since changed.
  *
- * @return array{id: string, started_at: int, languages: array<string, string>, repeats?: list<string>}|null
+ * @return array{id: string, started_at: int, languages: array<string, string>, repeats?: list<string>, announced?: bool}|null
  */
 function cdcf_translation_round_get(int $original_id): ?array {
     if (function_exists('wp_cache_delete')) {
@@ -82,9 +82,11 @@ function cdcf_translation_round_join(int $original_id, string $lang): void {
                 'id'         => bin2hex(random_bytes(8)),
                 'started_at' => time(),
                 'languages'  => [],
-                // What the finished round covered: a lone retry of one of
-                // these languages announces nothing new.
-                'repeats'    => $round === null ? [] : array_keys($round['languages']),
+                // What the finished round announced: a lone retry of one of
+                // these languages announces nothing new. A round that ended
+                // without its notice leaves nothing to repeat.
+                'repeats'    => $round !== null && !empty($round['announced'])
+                    ? array_keys($round['languages']) : [],
             ];
         }
         $round['languages'][$lang] = 'queued';
@@ -231,6 +233,8 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
                 return;
             }
             cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages]);
+            $round['announced'] = true;
+            update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
         });
     } catch (\Throwable $e) {
         error_log('[cdcf-activity] settling a completed translation failed: ' . $e->getMessage());
