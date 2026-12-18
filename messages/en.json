@@ -662,5 +662,27 @@
     "statusRescheduledNoDate": "Rescheduled",
     "showMorePast": "Show more past events",
     "seriesEvents": "Events in this series"
+  },
+  "Activity": {
+    "title": "Translations and jobs",
+    "labelRunning": "Translations and jobs, {count} running",
+    "labelFailed": "Translations and jobs, something failed",
+    "running": "{count} running",
+    "languagesDone": "{done} of {total} languages done",
+    "queued": "queued",
+    "failed": "failed",
+    "failedLanguages": "failed: {languages}",
+    "retrying": "failed, retrying",
+    "stalled": "no progress for {minutes} minutes",
+    "progress": "Step {step} of {steps}",
+    "retry": "Retry",
+    "retryFailed": "Could not queue it again",
+    "empty": "Nothing in progress",
+    "job": {
+      "completed": "finished",
+      "failed": "failed",
+      "queued": "queued",
+      "processing": "running"
+    }
   }
 }

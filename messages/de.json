@@ -662,5 +662,27 @@
     "statusRescheduledNoDate": "Neu angesetzt",
     "showMorePast": "Weitere vergangene Veranstaltungen anzeigen",
     "seriesEvents": "Veranstaltungen dieser Serie"
+  },
+  "Activity": {
+    "title": "Übersetzungen und Aufgaben",
+    "labelRunning": "Übersetzungen und Aufgaben, {count} laufen",
+    "labelFailed": "Übersetzungen und Aufgaben, etwas ist fehlgeschlagen",
+    "running": "{count} laufen",
+    "languagesDone": "{done} von {total} Sprachen fertig",
+    "queued": "in der Warteschlange",
+    "failed": "fehlgeschlagen",
+    "failedLanguages": "fehlgeschlagen: {languages}",
+    "retrying": "fehlgeschlagen, neuer Versuch",
+    "stalled": "seit {minutes} Minuten kein Fortschritt",
+    "progress": "Schritt {step} von {steps}",
+    "retry": "Erneut versuchen",
+    "retryFailed": "Konnte nicht erneut eingereiht werden",
+    "empty": "Nichts in Bearbeitung",
+    "job": {
+      "completed": "fertig",
+      "failed": "fehlgeschlagen",
+      "queued": "in der Warteschlange",
+      "processing": "läuft"
+    }
   }
 }

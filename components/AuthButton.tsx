@@ -7,6 +7,7 @@ import { ChevronDownIcon, UserIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
 import { Link } from '@/src/i18n/navigation'
 import { NotificationBell } from '@/components/review/NotificationBell'
+import { ActivityIndicator } from '@/components/activity/ActivityIndicator'
 import { removeThisDevice } from '@/lib/push-client'
 
 /**
@@ -15,8 +16,9 @@ import { removeThisDevice } from '@/lib/push-client'
  * Unauthenticated → "Sign in" button kicking off the Zitadel OIDC flow.
  * Authenticated   → user dropdown with email + sign-out, plus an "Edit
  * my bio" entry when the caller is linked to a team_member post (resolved
- * via the /api/my-bio/check route), plus, for council and Board members,
- * the notification bell.
+ * via the /api/my-bio/check route), plus the translation-activity
+ * indicator (it renders nothing for users with nothing to see) and, for
+ * council and Board members, the notification bell.
  */
 export default function AuthButton() {
   const { data: session, status } = useSession()
@@ -126,6 +128,7 @@ export default function AuthButton() {
 
   return (
     <div className="flex items-center gap-1">
+      <ActivityIndicator />
       {hasReviewAccess && (
         <NotificationBell
           userKey={session.user.email ?? session.user.name ?? undefined}

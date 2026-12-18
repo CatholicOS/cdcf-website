@@ -662,5 +662,27 @@
     "statusRescheduledNoDate": "Reprogramado",
     "showMorePast": "Mostrar más eventos pasados",
     "seriesEvents": "Eventos de esta serie"
+  },
+  "Activity": {
+    "title": "Traducciones y tareas",
+    "labelRunning": "Traducciones y tareas, {count} en curso",
+    "labelFailed": "Traducciones y tareas, algo ha fallado",
+    "running": "{count} en curso",
+    "languagesDone": "{done} de {total} idiomas listos",
+    "queued": "en cola",
+    "failed": "fallida",
+    "failedLanguages": "fallidas: {languages}",
+    "retrying": "fallida, reintentando",
+    "stalled": "sin avances desde hace {minutes} minutos",
+    "progress": "Paso {step} de {steps}",
+    "retry": "Reintentar",
+    "retryFailed": "No se pudo volver a poner en cola",
+    "empty": "Nada en curso",
+    "job": {
+      "completed": "terminada",
+      "failed": "fallida",
+      "queued": "en cola",
+      "processing": "en curso"
+    }
   }
 }

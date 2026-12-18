@@ -80,3 +80,43 @@ describe('AuthButton account button', () => {
     expect(trigger?.getAttribute('aria-label')).toBe('A')
   })
 })
+
+describe('AuthButton activity indicator', () => {
+  it('shows the indicator when the user has activity to see', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/activity'
+          ? new Response(
+              JSON.stringify({ role: 'owner', userId: 2, items: [], jobs: [] }),
+              { status: 200 }
+            )
+          : new Response('{}', { status: 200 })
+      )
+    )
+    const { container } = renderDom(<AuthButton />)
+    await act(async () => {})
+    expect(
+      container.querySelector('button[aria-label="Translations and jobs"]')
+    ).toBeTruthy()
+  })
+
+  it('shows nothing for role none', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/activity'
+          ? new Response(
+              JSON.stringify({ role: 'none', userId: 2, items: [], jobs: [] }),
+              { status: 200 }
+            )
+          : new Response('{}', { status: 200 })
+      )
+    )
+    const { container } = renderDom(<AuthButton />)
+    await act(async () => {})
+    expect(
+      container.querySelector('button[aria-label="Translations and jobs"]')
+    ).toBeNull()
+  })
+})

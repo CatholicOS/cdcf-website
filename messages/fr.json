@@ -662,5 +662,27 @@
     "statusRescheduledNoDate": "Reprogrammé",
     "showMorePast": "Afficher plus d'événements passés",
     "seriesEvents": "Événements de cette série"
+  },
+  "Activity": {
+    "title": "Traductions et tâches",
+    "labelRunning": "Traductions et tâches, {count} en cours",
+    "labelFailed": "Traductions et tâches, un échec",
+    "running": "{count} en cours",
+    "languagesDone": "{done} langues sur {total} terminées",
+    "queued": "en attente",
+    "failed": "échec",
+    "failedLanguages": "échec : {languages}",
+    "retrying": "échec, nouvelle tentative",
+    "stalled": "aucun progrès depuis {minutes} minutes",
+    "progress": "Étape {step} sur {steps}",
+    "retry": "Réessayer",
+    "retryFailed": "Impossible de la remettre en attente",
+    "empty": "Rien en cours",
+    "job": {
+      "completed": "terminée",
+      "failed": "échec",
+      "queued": "en attente",
+      "processing": "en cours"
+    }
   }
 }
