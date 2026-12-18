@@ -36,6 +36,8 @@ emailed or pushed.
 - Rounds whose languages have all completed stay in the panel for 24 hours.
   A round with any language not completed (queued, under way, retried or
   failed) stays until every language completes, however long ago it started.
+  A language whose translation was deleted or unlinked after it was queued is
+  left out, so it does not hold its round open.
   The same 24 hours bound the jobs listed for administrators.
 
 ## How live updates work
@@ -48,7 +50,9 @@ open page within about a second. If the stream is lost, or `REDIS_URL` is unset,
 the indicator fetches the state once a minute (60 s) and retries the stream.
 Events missed while disconnected are not replayed: a reconnect sends a fresh
 snapshot. Publishing is best-effort, so Redis being down never fails a job;
-after one failed publish, the rest of that request publishes nothing.
+after one failed publish, the rest of that request publishes nothing. To repair
+an event lost that way, an open page also reads the state again every 5 minutes
+while its tab is visible.
 
 ## Server setup
 
