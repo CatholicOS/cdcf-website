@@ -243,6 +243,40 @@ final class TranslationOriginTest extends TestCase
         $this->assertSame('Translation in progress', cdcf_validate_review_while_translating(true, 1));
     }
 
+    /** A REST write to post 20 with these fields under `$param`. */
+    private static function restWrite(array $fields, string $param = 'meta'): WP_REST_Request
+    {
+        $request = new WP_REST_Request();
+        $request->set_param('id', 20);
+        $request->set_param($param, $fields);
+        return $request;
+    }
+
+    public function test_a_rest_tick_while_translating_says_why_it_is_refused(): void
+    {
+        $this->stubJob('enqueued');
+        $post = new stdClass();
+
+        foreach (['meta', 'acf'] as $param) {
+            $error = cdcf_rest_refuse_review_while_translating($post, self::restWrite(['translation_reviewed' => true], $param));
+
+            $this->assertInstanceOf(WP_Error::class, $error);
+            $this->assertSame('translation_in_progress', $error->get_error_code());
+            $this->assertSame('Translation in progress.', $error->get_error_message());
+            $this->assertSame(['status' => 409], $error->get_error_data());
+        }
+    }
+
+    public function test_other_rest_writes_while_translating_go_through(): void
+    {
+        $this->stubJob('processing', 60, '1');
+        $post = new stdClass();
+
+        $this->assertSame($post, cdcf_rest_refuse_review_while_translating($post, self::restWrite(['translation_reviewed' => true])));
+        $this->assertSame($post, cdcf_rest_refuse_review_while_translating($post, self::restWrite(['translation_reviewed' => false])));
+        $this->assertSame($post, cdcf_rest_refuse_review_while_translating($post, self::restWrite(['translated_from' => 'en'])));
+    }
+
     public function test_unticking_and_keeping_a_tick_are_allowed(): void
     {
         $this->stubJob('processing', 60, '1');

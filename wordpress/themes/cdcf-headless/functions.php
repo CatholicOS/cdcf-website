@@ -2815,6 +2815,7 @@ require_once __DIR__ . '/includes/translation-origin.php';
 add_filter('acf/prepare_field/key=field_translation_reviewed', 'cdcf_lock_review_while_translating');
 add_filter('acf/validate_value/key=field_translation_reviewed', 'cdcf_validate_review_while_translating', 10, 2);
 add_filter('update_post_metadata', 'cdcf_refuse_review_while_translating', 10, 4);
+add_filter('rest_pre_insert_post', 'cdcf_rest_refuse_review_while_translating', 10, 2);
 require_once __DIR__ . '/includes/translation.php';
 add_action('cdcf_async_translate', 'cdcf_process_translation', 10, 3);
 

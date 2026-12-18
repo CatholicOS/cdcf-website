@@ -171,3 +171,27 @@ function cdcf_refuse_review_while_translating(mixed $check, mixed $post_id, mixe
     }
     return $check;
 }
+
+/**
+ * Filter for `rest_pre_insert_post`: a REST write that ticks
+ * `translation_reviewed` (in `meta` or `acf`) while a translation of the
+ * article is in progress is refused with the reason, before anything is saved.
+ * cdcf_refuse_review_while_translating() stays as the guard on storage.
+ *
+ * @param stdClass|WP_Error $prepared_post
+ * @return stdClass|WP_Error
+ */
+function cdcf_rest_refuse_review_while_translating($prepared_post, WP_REST_Request $request) {
+    if (is_wp_error($prepared_post)) {
+        return $prepared_post;
+    }
+    $post_id = (int) ($request->get_param('id') ?? 0);
+    foreach (['meta', 'acf'] as $param) {
+        $values = $request->get_param($param);
+        if (is_array($values) && array_key_exists('translation_reviewed', $values)
+            && $post_id > 0 && cdcf_review_would_be_overwritten($post_id, $values['translation_reviewed'])) {
+            return new WP_Error('translation_in_progress', 'Translation in progress.', ['status' => 409]);
+        }
+    }
+    return $prepared_post;
+}

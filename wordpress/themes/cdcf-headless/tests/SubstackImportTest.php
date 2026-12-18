@@ -54,10 +54,32 @@ final class SubstackImportTest extends TestCase
         $GLOBALS['wpdb'] = new class {
             public int $free = 1;
             public int $released = 0;
-            public function prepare(string $sql, mixed ...$args): string { return $sql; }
-            public function get_var(string $sql): int { return $this->free; }
-            public function query(string $sql): int { $this->released++; return 1; }
+            /** @var list<string> */
+            public array $calls = [];
+            /** @var ?\Closure Runs when a lock is asked for, as another request would. */
+            public ?\Closure $onLock = null;
+            public function prepare(string $sql, mixed ...$args): string
+            {
+                return vsprintf(str_replace(['%s', '%d'], "'%s'", $sql), $args);
+            }
+            public function get_var(string $sql): int
+            {
+                $this->calls[] = $sql;
+                if ($this->onLock && str_contains($sql, 'GET_LOCK')) {
+                    ($this->onLock)($sql);
+                }
+                return $this->free;
+            }
+            public function query(string $sql): int
+            {
+                $this->calls[] = $sql;
+                if (str_contains($sql, "'cdcf_substack_import'")) {
+                    $this->released++;
+                }
+                return 1;
+            }
         };
+        Functions\when('wp_cache_delete')->justReturn(true);
 
         Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
         Functions\when('wp_json_encode')->alias(static fn($v) => json_encode($v));
@@ -687,6 +709,44 @@ final class SubstackImportTest extends TestCase
 
         $this->assertContains('substack:42 (it)', $this->options['cdcf_substack_deleted']);
         $this->assertSame(['es', 'fr', 'pt', 'de'], $this->queued);
+    }
+
+    public function test_numbering_keeps_a_deletion_saved_meanwhile(): void
+    {
+        $this->options['cdcf_substack_deleted'] = [self::URL . ' (it)'];
+        $GLOBALS['wpdb']->onLock = function (string $sql): void {
+            if (str_contains($sql, "'cdcf_substack_deleted'")) {
+                $this->options['cdcf_substack_deleted'][] = 'https://example.substack.com/p/other';
+            }
+        };
+
+        cdcf_number_substack_deletions(self::URL, 42);
+
+        $this->assertEqualsCanonicalizing(
+            [self::URL . ' (it)', 'https://example.substack.com/p/other', 'substack:42 (it)'],
+            $this->options['cdcf_substack_deleted']
+        );
+        $this->assertContains("SELECT RELEASE_LOCK('cdcf_substack_deleted')", $GLOBALS['wpdb']->calls);
+    }
+
+    public function test_a_deletion_keeps_another_saved_meanwhile(): void
+    {
+        $this->importNumbered();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+        $GLOBALS['wpdb']->onLock = function (string $sql): void {
+            if (str_contains($sql, "'cdcf_substack_deleted'")) {
+                $this->options['cdcf_substack_deleted'][] = 'substack:7';
+            }
+        };
+
+        cdcf_remember_deleted_substack_article($it);
+
+        $this->assertEqualsCanonicalizing(
+            ['substack:7', 'substack:42 (it)', self::URL . ' (it)'],
+            $this->options['cdcf_substack_deleted']
+        );
+        $this->assertContains("SELECT RELEASE_LOCK('cdcf_substack_deleted')", $GLOBALS['wpdb']->calls);
     }
 
     public function test_an_article_that_could_not_be_published_is_tried_again(): void

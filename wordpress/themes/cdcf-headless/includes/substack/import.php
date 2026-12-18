@@ -138,11 +138,38 @@ function cdcf_remember_deleted_substack_article(int $post_id): void {
     $suffix  = (string) get_field('translated_from', $post_id) === ''
         ? ''
         : ' (' . pll_get_post_language($post_id) . ')';
-    $deleted = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
-    foreach (cdcf_substack_deletion_names($url, $number) as $name) {
-        $deleted[] = $name . $suffix;
+    $names = array_map(
+        static fn(string $name): string => $name . $suffix,
+        cdcf_substack_deletion_names($url, $number)
+    );
+    cdcf_change_substack_deletions(static fn(array $deleted): array => [...$deleted, ...$names]);
+}
+
+/**
+ * Change the list of deleted posts from its stored state, one writer at a
+ * time: an article deleted in wp-admin while the import gives deletions their
+ * numbers would otherwise be lost by whichever wrote last.
+ *
+ * @param callable(list<string>): list<string> $change
+ */
+function cdcf_change_substack_deletions(callable $change): void {
+    global $wpdb;
+
+    $lock = 'cdcf_substack_deleted';
+    // If the lock cannot be had, write anyway: a deletion must not be lost.
+    $locked = (int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, 10)) === 1;
+    try {
+        wp_cache_delete(CDCF_SUBSTACK_DELETED_OPTION, 'options');
+        $deleted = array_values((array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []));
+        $changed = array_values(array_unique($change($deleted)));
+        if ($changed !== $deleted) {
+            update_option(CDCF_SUBSTACK_DELETED_OPTION, $changed, false);
+        }
+    } finally {
+        if ($locked) {
+            $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+        }
     }
-    update_option(CDCF_SUBSTACK_DELETED_OPTION, array_values(array_unique($deleted)), false);
 }
 
 /**
@@ -163,16 +190,18 @@ function cdcf_number_substack_deletions(string $url, int $number): void {
     if ($number <= 0) {
         return;
     }
-    $deleted = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
-    $added   = [];
-    foreach ($deleted as $name) {
-        if ($name === $url || str_starts_with((string) $name, "{$url} (")) {
-            $added[] = "substack:{$number}" . substr((string) $name, strlen($url));
+    $numbered = static function (array $deleted) use ($url, $number): array {
+        foreach ($deleted as $name) {
+            if ($name === $url || str_starts_with((string) $name, "{$url} (")) {
+                $deleted[] = "substack:{$number}" . substr((string) $name, strlen($url));
+            }
         }
-    }
-    $merged = array_values(array_unique([...$deleted, ...$added]));
-    if ($merged !== array_values($deleted)) {
-        update_option(CDCF_SUBSTACK_DELETED_OPTION, $merged, false);
+        return $deleted;
+    };
+    // Most runs have nothing to add: look before taking the lock.
+    $known = array_values(array_unique((array) get_option(CDCF_SUBSTACK_DELETED_OPTION, [])));
+    if (array_values(array_unique($numbered($known))) !== $known) {
+        cdcf_change_substack_deletions($numbered);
     }
 }
 
