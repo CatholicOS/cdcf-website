@@ -53,16 +53,18 @@ Done once per environment by an operator with Redis access.
 
 1. Redis must listen on localhost (or a private socket) only, never on a public
    address.
-2. Create the ACL user, which can subscribe to the one channel and do nothing
+2. Create the ACL user (ACL users need Redis 6 or later), which can subscribe to the one channel and do nothing
    else (no keys, no jobs, no publishing). Use a long random password in place
-   of `PASSWORD`:
+   of `PASSWORD`, without characters that are special in URLs (hex is
+   fine) or percent-encoded in `REDIS_URL`:
 
    ```text
    ACL SETUSER cdcf-web on >PASSWORD resetchannels &cdcf:activity -@all +subscribe +ping
    ```
 
-3. Persist it with `ACL SAVE` (when Redis uses an ACL file) or by adding the
-   same rule as a `user` line in the config file.
+3. Persist it. `ACL SAVE` works only when Redis is configured with an
+   `aclfile`; otherwise add the same rule as a `user` line in `redis.conf` and
+   run `CONFIG REWRITE`.
 4. Set `REDIS_URL=redis://cdcf-web:PASSWORD@127.0.0.1:6379` in the deployed
    frontend's environment for production, and for staging if it should be live.
    It is read by the server only and must not have a `NEXT_PUBLIC_` prefix.
@@ -78,6 +80,8 @@ Done once per environment by an operator with Redis access.
    buffering the stream; `X-Accel-Buffering: no` is sent, so check the proxy
    configuration for the site.
 
-A user with no activity role gets `204` from the stream and the browser does not
-retry. Without `REDIS_URL` the stream route answers without Redis and the
-indicator uses its one-minute refresh.
+Without `REDIS_URL`, or while Redis is down, the stream route answers `503`
+and the indicator uses its one-minute refresh. This check comes before the role
+check, so even a user without an activity role gets `503` then. When Redis is
+available, a user with no activity role gets `204` and the browser does not
+retry.
