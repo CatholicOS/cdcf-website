@@ -533,4 +533,76 @@ describe('useActivity', () => {
     })
     expect(lang(current(), 12)).toMatchObject({ status: 'processing', step: 3 })
   })
+
+  it('does not apply a notice older than the snapshot, but still passes it to the bell', async () => {
+    mount()
+    const es = FakeEventSource.instances[0]
+    const s = snapshot({ generatedAt: 2000 })
+    // Retried after the failure the notice is about: the snapshot is newer.
+    s.items[0].languages[1].status = 'retrying'
+    act(() => es.emit('snapshot', s))
+    const seen = vi.fn()
+    window.addEventListener(NOTICE_EVENT, seen)
+    act(() =>
+      es.emit('message', {
+        type: 'notice',
+        at: 1500,
+        kind: 'translation_failed',
+        postId: 10,
+        postType: 'post',
+        lang: 'de',
+        recipientIds: [1],
+      })
+    )
+    window.removeEventListener(NOTICE_EVENT, seen)
+    expect(seen).toHaveBeenCalledTimes(1)
+    expect(lang(current(), 12)?.status).toBe('retrying')
+  })
+
+  it('ignores a stream snapshot older than the one shown', async () => {
+    mount()
+    const es = FakeEventSource.instances[0]
+    act(() => es.emit('snapshot', snapshot({ generatedAt: 2000, items: [] })))
+    act(() => es.emit('snapshot', snapshot({ generatedAt: 1500 })))
+    expect(current().generatedAt).toBe(2000)
+    expect(current().items).toEqual([])
+    expect(result.live).toBe(true)
+  })
+
+  it('queues a retried language when the stream only repeated its failure', async () => {
+    mount()
+    const es = FakeEventSource.instances[0]
+    const s = snapshot()
+    s.items[0].languages[1] = {
+      ...s.items[0].languages[1],
+      status: 'failed',
+      error: 'timed out',
+    }
+    act(() => es.emit('snapshot', s))
+    let answer: (r: Response) => void = () => {}
+    fetchMock.mockReturnValue(new Promise<Response>((r) => (answer = r)))
+    let pending: Promise<void> = Promise.resolve()
+    act(() => {
+      pending = result.retry(12)
+    })
+    // The same failure delivered again: nothing has moved.
+    act(() =>
+      es.emit(
+        'message',
+        translation({
+          status: 'failed',
+          step: 0,
+          steps: 0,
+          stepAt: 0,
+          attempt: 0,
+          error: 'timed out',
+        })
+      )
+    )
+    await act(async () => {
+      answer(json({ postId: 12, queued: 'de' }))
+      await pending
+    })
+    expect(lang(current(), 12)?.status).toBe('enqueued')
+  })
 })

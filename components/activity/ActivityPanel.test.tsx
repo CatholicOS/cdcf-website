@@ -235,6 +235,27 @@ describe('ActivityPanel', () => {
     expect(r.container.textContent).not.toContain('Could not queue it again')
   })
 
+  it('ignores a Retry rejection that arrives after the language recovered', async () => {
+    let fail = () => {}
+    const retry = vi.fn(
+      () =>
+        new Promise<void>((_, reject) => (fail = () => reject(new Error('x'))))
+    )
+    const r = renderDom(
+      <ActivityPanel snapshot={fixture()} now={NOW} retry={retry} />
+    )
+    unmount = r.unmount
+    click(buttonByText(r.container, 'Retry'))
+    const next = fixture()
+    next.items[1].languages[0] = {
+      ...next.items[1].languages[0],
+      status: 'processing',
+    }
+    r.rerender(<ActivityPanel snapshot={next} now={NOW} retry={retry} />)
+    await act(async () => fail())
+    expect(r.container.textContent).not.toContain('Could not queue it again')
+  })
+
   it('says when nothing is in progress', () => {
     const c = mount(fixture({ items: [], jobs: [] }))
     expect(c.textContent).toContain('Nothing in progress')

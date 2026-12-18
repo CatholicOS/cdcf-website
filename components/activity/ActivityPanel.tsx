@@ -268,7 +268,8 @@ function LanguageChip({
           {t('retry')}
         </button>
       )}
-      {retryFailed && (
+      {/* A rejection arriving after the language moved on is not shown. */}
+      {retryFailed && l.status === 'failed' && (
         <span role="alert" className="w-full text-red-700">
           {t('retryFailed')}
         </span>

@@ -211,17 +211,22 @@ export function useActivity(): ActivityState {
       fetching--
       const since = received.slice(from)
       if (fetching === 0) received = []
-      if (!next) return null
-      // Requests can overlap: one read before the snapshot shown is older.
-      const shown = current.current
-      if (shown && next.generatedAt > 0 && next.generatedAt < shown.generatedAt)
-        return null
+      if (!next || isOlder(next)) return null
       return since
         .filter((event) => event.at >= next.generatedAt)
         .reduce((s, event) => applyActivityEvent(s, event).snapshot, next)
     }
 
+    // Requests and the stream overlap: a snapshot read before the one shown
+    // is older, and is dropped.
+    const isOlder = (next: ActivitySnapshot) => {
+      const shown = current.current
+      return (
+        !!shown && next.generatedAt > 0 && next.generatedAt < shown.generatedAt
+      )
+    }
     const take = (next: ActivitySnapshot) => {
+      if (isOlder(next)) return
       replace(next)
       if (next.role === 'none') stop()
     }
@@ -273,6 +278,14 @@ export function useActivity(): ActivityState {
         }
         const base = current.current
         if (!base) return
+        // A notice can predate the snapshot (the stream passes on every
+        // buffered one, for the bell): the snapshot already reflects it.
+        if (
+          event.type === 'notice' &&
+          base.generatedAt > 0 &&
+          event.at < base.generatedAt
+        )
+          return
         const result = applyActivityEvent(base, event)
         if (result.snapshot !== base) replace(result.snapshot)
         if (result.refetch) refetchSoon()
@@ -300,9 +313,22 @@ export function useActivity(): ActivityState {
 
   const retry = useCallback(
     async (postId: number) => {
-      const before = (current.current?.items ?? []).flatMap((item) =>
-        item.languages.filter((l) => l.postId === postId)
-      )
+      const stateOf = (s: ActivitySnapshot | null) =>
+        JSON.stringify(
+          (s?.items ?? []).flatMap((item) =>
+            item.languages
+              .filter((l) => l.postId === postId)
+              .map((l) => [
+                l.status,
+                l.step,
+                l.steps,
+                l.stepAt,
+                l.attempt,
+                l.error,
+              ])
+          )
+        )
+      const before = stateOf(current.current)
       const res = await fetch('/api/activity/retry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -314,11 +340,9 @@ export function useActivity(): ActivityState {
       if (!res.ok) throw new Error(`retry_failed_${res.status}`)
       const base = current.current
       if (!base) return
-      // A language the stream updated while WordPress answered keeps that
-      // newer state.
-      const changed = (l: ActivityLanguage) =>
-        l.postId === postId && !before.includes(l)
-      if (base.items.some((item) => item.languages.some(changed))) return
+      // A language the stream moved on while WordPress answered keeps that
+      // newer state; the same state delivered again does not count.
+      if (stateOf(base) !== before) return
       replace({
         ...base,
         items: base.items.map((item) => ({
