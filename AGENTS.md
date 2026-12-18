@@ -80,7 +80,7 @@ Headless CMS: Next.js 15 (App Router) frontend fetches content from WordPress vi
 - **ACF field groups:** Shared (hero, cta) + per-template (homeFields, aboutFields, etc.) + per-CPT
 - **Page templates:** Home, About, Projects, Community, Blog, Contact, Events
 - **Events:** shared event fields (dates, status, registration URL, series, organizers, press) are read only from the English post; see [docs/events.md](docs/events.md)
-- **Translated articles:** the AI translation stores the original's language in the article's `translated_from` field (`includes/translation-origin.php`), and the article page shows a note linking to the original until an editor ticks `translation_reviewed`. Only an article's original can be translated (`cdcf_refuse_unless_original()`, checked when queuing and again by the worker; error `not_the_original`, `409`), so a translation never overwrites the author's text. Bios and other content are not restricted. The translation job also gives the article its original's tags in its own language, creating and linking the ones that are missing (`cdcf_copy_tags_to_translation()`); it only adds tags, and tags added to the original later reach a translation when it is next translated. The website reads it in its own query (`getTranslationOrigin`), so that a WordPress without the field only loses the note
+- **Translated articles:** the AI translation stores the original's language in the article's `translated_from` field (`includes/translation-origin.php`), and the article page shows a note linking to the original until an editor ticks `translation_reviewed`, which cannot be ticked while a translation of it is queued or under way. Only an article's original can be translated (`cdcf_refuse_unless_original()`, checked when queuing and again by the worker; error `not_the_original`, `409`), so a translation never overwrites the author's text. Bios and other content are not restricted. The translation job also gives the article its original's tags in its own language, creating and linking the ones that are missing (`cdcf_copy_tags_to_translation()`); it only adds tags, and tags added to the original later reach a translation when it is next translated. The website reads it in its own query (`getTranslationOrigin`), so that a WordPress without the field only loses the note
 - **CORS headers** for GraphQL, **preview URL rewriting** to Next.js draft mode, **AI translation** via OpenAI
 - **Custom REST endpoints** under `cdcf/v1` namespace (see REST API Endpoints below)
 
@@ -389,6 +389,9 @@ posts into WordPress so that they can be translated. Design:
 - A post is stored once, as an ordinary article with its Substack address in
   the `substack_url` field (GraphQL `postSettings.substackUrl`), which its
   translations also carry. The original is the one without `translated_from`.
+  It also keeps Substack's number for the post (`_cdcf_substack_id`) and is
+  found by it first, so a post whose address changes is followed: the new
+  address is written to the original and its translations.
 - Its author is the WordPress user with the byline's Substack handle. Without
   one the post waits, so that nothing appears under the wrong name.
 - Publishing makes the author's account public. An account made by website
@@ -404,7 +407,10 @@ posts into WordPress so that they can be translated. Design:
   queued again and listed under `retried` with the reason.
 - To withdraw an article or one translation, set it to draft. The import then
   leaves it alone. One that is deleted, by hand or by the trash after 30 days,
-  is remembered in the `cdcf_substack_deleted` option and not brought back.
+  is remembered in the `cdcf_substack_deleted` option (by number, or by
+  address when the number is not known) and not brought back.
+- An embedded tweet becomes a quotation of its text with its author and a
+  "View on X" link; an embedded Substack post, a link under its title.
 - At most 10 new posts are stored per run; the rest follow on the next.
 - `.github/workflows/import-substack.yml` calls the endpoint once a day, and can
   be started by hand. It warns about posts that wait and fails on errors.
@@ -414,7 +420,7 @@ posts into WordPress so that they can be translated. Design:
   articles, and their note links to the original on Substack.
 
 The translation job sets `<pre>` blocks with a `<code>` aside, so code never
-reaches the AI; other preformatted text, such as a poem, is translated. An
+reaches the AI (a job whose code cannot be set aside fails); other preformatted text, such as a poem, is translated. An
 answer with a text missing fails the job, and nothing of it is saved. A new
 translation of a published article takes its original's date.
 
