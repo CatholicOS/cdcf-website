@@ -419,7 +419,7 @@ final class ActivityHandlerTest extends TestCase
             ['type' => 'job', 'job_id' => 'j1', 'job_type' => 'cdcf_review_email', 'status' => 'queued'],
             ['type' => 'job', 'job_id' => 'j1', 'job_type' => 'cdcf_review_email', 'status' => 'processing'],
             ['type' => 'job', 'job_id' => 'j1', 'job_type' => 'cdcf_review_email', 'status' => 'completed'],
-            ['type' => 'job', 'job_id' => 'j1', 'job_type' => 'cdcf_review_email', 'status' => 'queued'],
+            ['type' => 'job', 'job_id' => 'j1', 'job_type' => 'cdcf_review_email', 'status' => 'retried'],
             ['type' => 'job', 'job_id' => 'j1', 'job_type' => 'cdcf_review_email', 'status' => 'failed'],
         ], $events);
         $this->assertStringNotContainsString('example.org', json_encode($this->conn->events));
@@ -427,6 +427,25 @@ final class ActivityHandlerTest extends TestCase
         foreach ($this->wpdb->queries as $sql) {
             $this->assertDoesNotMatchRegularExpression('/payload|result|\*/', $sql);
         }
+    }
+
+    public function test_a_retried_job_is_published_as_retried(): void
+    {
+        $job = new class () {
+            public function get_job_type(): string
+            {
+                return 'cdcf_review_email';
+            }
+        };
+
+        // redis-queue 2.0.1 retry_job(): the copy is enqueued under a new id,
+        // then the old id is reported retried.
+        cdcf_activity_on_job_enqueued('new', $job);
+        cdcf_activity_on_job_retried('old', $job, 1, 30);
+
+        $events = array_map(static fn ($e) => [$e['job_id'], $e['status']], $this->conn->events);
+        // The old id ends; only the new one stays active.
+        $this->assertSame([['new', 'queued'], ['old', 'retried']], $events);
     }
 
     public function test_job_listener_swallows_its_own_errors(): void

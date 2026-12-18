@@ -286,7 +286,8 @@ function cdcf_rest_activity_retry(WP_REST_Request $request) {
  *   redis_queue_job_completed($job_id, $result)          src/Core/Job_Processor.php handle_successful_job()
  *   redis_queue_job_retried($job_id, $job, $attempt, $delay)   src/Core/Job_Processor.php retry_job()
  *   redis_queue_job_permanently_failed($job_id, $result) src/Core/Job_Processor.php mark_job_failed()
- * Statuses are the table's own: queued, processing, completed, failed.
+ * Statuses are the table's own (queued, processing, completed, failed), plus
+ * `retried` for an id whose job continues under a new one.
  * Translations are left out: they publish their own, richer events.
  */
 
@@ -347,11 +348,16 @@ function cdcf_activity_on_job_completed($job_id, $result = null): void {
     });
 }
 
-/** The plugin queues a copy of the job and sets this one back to queued. */
+/**
+ * The plugin retries by queuing a copy under a new id (published by the
+ * enqueued listener), so the old id ends here: `retried` is terminal. Its
+ * record, set back to queued by the plugin, is deleted by
+ * cdcf-redis-translations (cdcf_delete_superseded_job_record()).
+ */
 function cdcf_activity_on_job_retried($job_id, $job = null, $attempt = 0, $delay = 0): void {
     unset($attempt, $delay);
     cdcf_activity_job_listener(static function () use ($job_id, $job): void {
-        cdcf_activity_publish_job((string) $job_id, cdcf_activity_job_object_type($job), 'queued');
+        cdcf_activity_publish_job((string) $job_id, cdcf_activity_job_object_type($job), 'retried');
     });
 }
 
