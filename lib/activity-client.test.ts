@@ -605,4 +605,32 @@ describe('useActivity', () => {
     })
     expect(lang(current(), 12)?.status).toBe('enqueued')
   })
+
+  it('does not apply translation or job events older than the snapshot shown', async () => {
+    mount()
+    const es = FakeEventSource.instances[0]
+    const s = snapshot({ generatedAt: 2000 })
+    s.items[0].languages[1].status = 'completed'
+    s.jobs[0].status = 'completed'
+    act(() => es.emit('snapshot', s))
+    act(() =>
+      es.emit('message', translation({ status: 'processing', at: 1900 }))
+    )
+    act(() =>
+      es.emit('message', {
+        type: 'job',
+        at: 1950,
+        jobId: 'j1',
+        jobType: 'cdcf_review_email',
+        status: 'processing',
+      })
+    )
+    expect(lang(current(), 12)?.status).toBe('completed')
+    expect(current().jobs[0].status).toBe('completed')
+    // A newer one is applied.
+    act(() =>
+      es.emit('message', translation({ status: 'processing', at: 2100 }))
+    )
+    expect(lang(current(), 12)?.status).toBe('processing')
+  })
 })

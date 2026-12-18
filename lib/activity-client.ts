@@ -278,14 +278,10 @@ export function useActivity(): ActivityState {
         }
         const base = current.current
         if (!base) return
-        // A notice can predate the snapshot (the stream passes on every
-        // buffered one, for the bell): the snapshot already reflects it.
-        if (
-          event.type === 'notice' &&
-          base.generatedAt > 0 &&
-          event.at < base.generatedAt
-        )
-          return
+        // An event older than the snapshot shown is already reflected in
+        // it (notices among them, which the stream passes on for the bell
+        // above); applied again it could undo newer state.
+        if (base.generatedAt > 0 && event.at < base.generatedAt) return
         const result = applyActivityEvent(base, event)
         if (result.snapshot !== base) replace(result.snapshot)
         if (result.refetch) refetchSoon()
