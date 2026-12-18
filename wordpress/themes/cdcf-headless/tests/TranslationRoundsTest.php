@@ -244,6 +244,24 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame([], $this->noticeEvents());
     }
 
+    public function test_lone_retries_of_different_languages_after_an_announced_round_send_nothing(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->wpdb->inserts = [];
+        $this->conn->events  = [];
+
+        $this->queue('de');
+        $this->complete('de');
+        $this->queue('it');
+        $this->complete('it');
+
+        $this->assertSame([], $this->notices());
+        $this->assertSame([], $this->noticeEvents());
+    }
+
     public function test_translating_everything_again_after_a_finished_round_notifies_again(): void
     {
         $this->queue('it', 'es', 'fr', 'pt', 'de');

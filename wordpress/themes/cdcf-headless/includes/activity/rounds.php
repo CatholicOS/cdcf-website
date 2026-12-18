@@ -82,11 +82,16 @@ function cdcf_translation_round_join(int $original_id, string $lang): void {
                 'id'         => bin2hex(random_bytes(8)),
                 'started_at' => time(),
                 'languages'  => [],
-                // What the finished round announced: a lone retry of one of
-                // these languages announces nothing new. A round that ended
-                // without its notice leaves nothing to repeat.
+                // What the announced rounds covered, carried from round to
+                // round: a lone retry of one of these languages announces
+                // nothing new. A round that ended without its notice leaves
+                // nothing to repeat.
                 'repeats'    => $round !== null && !empty($round['announced'])
-                    ? array_keys($round['languages']) : [],
+                    ? array_values(array_unique(array_merge(
+                        (array) ($round['repeats'] ?? []),
+                        array_keys($round['languages'])
+                    )))
+                    : [],
             ];
         }
         $round['languages'][$lang] = 'queued';
