@@ -19,6 +19,7 @@ function cdcf_enqueue_translation(int $post_id, int $source_id, string $target_l
             // enqueue() returns false, without throwing, when Redis is
             // unreachable or the job record cannot be stored.
             if (redis_queue()->queue_manager->enqueue($job) !== false) {
+                do_action('cdcf_translation_enqueued', $post_id, $source_id, $target_lang, 'redis');
                 return 'redis';
             }
             error_log('cdcf_enqueue_translation: Redis enqueue returned false, falling back to WP Cron');
@@ -29,5 +30,6 @@ function cdcf_enqueue_translation(int $post_id, int $source_id, string $target_l
 
     wp_schedule_single_event(time(), 'cdcf_async_translate', [$post_id, $source_id, $target_lang]);
     spawn_cron();
+    do_action('cdcf_translation_enqueued', $post_id, $source_id, $target_lang, 'wp-cron');
     return 'wp-cron';
 }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Brain\Monkey;
+use Brain\Monkey\Actions;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 
@@ -25,6 +26,7 @@ final class TranslationJobTest extends TestCase
     {
         parent::setUp();
         Monkey\setUp();
+        Functions\when('update_post_meta')->justReturn(true);
     }
 
     protected function tearDown(): void
@@ -202,5 +204,51 @@ final class TranslationJobTest extends TestCase
         $job->should_retry(new \RuntimeException('once'), 1);
 
         $this->assertSame(30, $job->get_retry_delay(1));
+    }
+
+    public function test_last_failed_attempt_gives_up(): void
+    {
+        Actions\expectDone('cdcf_translation_gave_up')->once()->with(200, 'it', 'OpenAI timed out');
+
+        $job = new CDCF_Translation_Job([
+            'post_id' => 200, 'source_id' => 100, 'target_lang' => 'it', '_cdcf_attempt' => 2,
+        ]);
+
+        $this->assertFalse($job->should_retry(new \RuntimeException('OpenAI timed out'), 1));
+    }
+
+    public function test_an_attempt_with_retries_left_does_not_give_up(): void
+    {
+        Actions\expectDone('cdcf_translation_gave_up')->never();
+
+        $job = new CDCF_Translation_Job(['post_id' => 200, 'source_id' => 100, 'target_lang' => 'it']);
+
+        $this->assertTrue($job->should_retry(new \RuntimeException('OpenAI timed out'), 1));
+    }
+
+    public function test_the_attempt_number_is_stored_before_translating(): void
+    {
+        $stored = [];
+        Functions\when('update_post_meta')->alias(
+            static function (int $post_id, string $key, $value) use (&$stored): bool {
+                $stored[] = [$post_id, $key, $value];
+                return true;
+            }
+        );
+        Functions\when('cdcf_process_translation')->alias(
+            static function () use (&$stored): bool {
+                $stored[] = 'translated';
+                return true;
+            }
+        );
+        Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
+        Functions\when('function_exists')->alias(static fn(string $name): bool => true);
+
+        $job = new CDCF_Translation_Job([
+            'post_id' => 200, 'source_id' => 100, 'target_lang' => 'it', '_cdcf_attempt' => 1,
+        ]);
+        $job->execute();
+
+        $this->assertSame([[200, '_cdcf_translation_attempt', 2], 'translated'], $stored);
     }
 }

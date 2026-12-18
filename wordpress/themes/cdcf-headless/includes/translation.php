@@ -313,6 +313,16 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         }
     }
 
+    // One step per AI call: the batch, when there is one, and each chunk.
+    $has_progress = function_exists('cdcf_translation_steps_begin') && function_exists('cdcf_translation_step_done');
+    if ($has_progress) {
+        $steps = empty($strings) ? 0 : 1;
+        foreach ($chunked_fields as $chunks) {
+            $steps += count($chunks);
+        }
+        cdcf_translation_steps_begin((int) $post_id, $steps);
+    }
+
     // Translate the (now smaller) batch in one call.
     $result = !empty($strings)
         ? cdcf_openai_translate($strings, $source_name, $target_name, $api_key)
@@ -328,6 +338,9 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     $missing = cdcf_untranslated_key($strings, $result);
     if ($missing !== null) {
         return cdcf_incomplete_translation((int) $post_id, $target_lang, $missing);
+    }
+    if ($has_progress && !empty($strings)) {
+        cdcf_translation_step_done((int) $post_id);
     }
 
     // Translate each oversized field's chunks individually and reassemble.
@@ -363,6 +376,9 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
                 return cdcf_incomplete_translation((int) $post_id, $target_lang, $part);
             }
             $translated_parts[] = $chunk_result[$key];
+            if ($has_progress) {
+                cdcf_translation_step_done((int) $post_id);
+            }
         }
         $result[$key] = implode('', $translated_parts);
     }

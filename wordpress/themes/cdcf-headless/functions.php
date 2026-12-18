@@ -802,6 +802,8 @@ require_once __DIR__ . '/includes/handlers/review.php';
 require_once __DIR__ . '/includes/activity/notifications.php';
 require_once __DIR__ . '/includes/activity/publish.php';
 add_action('cdcf_translation_status_changed', 'cdcf_activity_on_status_changed', 10, 2);
+require_once __DIR__ . '/includes/activity/progress.php';
+add_action('cdcf_translation_enqueued', 'cdcf_activity_on_enqueued', 10, 4);
 require_once __DIR__ . '/includes/handlers/notifications.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.
@@ -2849,7 +2851,8 @@ add_filter('acf/validate_value/key=field_translation_reviewed', 'cdcf_validate_r
 add_filter('update_post_metadata', 'cdcf_refuse_review_while_translating', 10, 4);
 add_filter('rest_pre_insert_post', 'cdcf_rest_refuse_review_while_translating', 10, 2);
 require_once __DIR__ . '/includes/translation.php';
-add_action('cdcf_async_translate', 'cdcf_process_translation', 10, 3);
+// Through a wrapper, because WP-Cron runs a job once: its failure is final.
+add_action('cdcf_async_translate', 'cdcf_async_translate_once', 10, 3);
 
 // ─── REST endpoint for AI translation ────────────────────────────────
 //

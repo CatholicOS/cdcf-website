@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Brain\Monkey;
+use Brain\Monkey\Actions;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 
@@ -172,5 +173,28 @@ final class EnqueueTranslationFallbackTest extends TestCase
         $this->assertSame(101, $capturedPayload['post_id']);
         $this->assertSame(99, $capturedPayload['source_id']);
         $this->assertSame('es', $capturedPayload['target_lang']);
+    }
+
+    public function test_enqueue_announces_the_queued_job_on_redis(): void
+    {
+        $queueManager = Mockery::mock();
+        $queueManager->shouldReceive('enqueue')->once()->andReturn('job-1');
+        $queue = Mockery::mock();
+        $queue->queue_manager = $queueManager;
+        Functions\when('redis_queue')->justReturn($queue);
+        Actions\expectDone('cdcf_translation_enqueued')->once()->with(42, 7, 'it', 'redis');
+
+        $this->assertSame('redis', cdcf_enqueue_translation(42, 7, 'it'));
+    }
+
+    public function test_enqueue_announces_the_queued_job_on_wp_cron(): void
+    {
+        Functions\when('wp_schedule_single_event')->justReturn(true);
+        Functions\when('function_exists')->alias(
+            fn(string $name): bool => $name !== 'redis_queue'
+        );
+        Actions\expectDone('cdcf_translation_enqueued')->once()->with(42, 7, 'it', 'wp-cron');
+
+        $this->assertSame('wp-cron', cdcf_enqueue_translation(42, 7, 'it'));
     }
 }

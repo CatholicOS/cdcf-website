@@ -42,6 +42,10 @@ function cdcf_translation_status_set_enqueued(int $post_id): void {
     update_post_meta($post_id, CDCF_TRANSLATION_SINCE_META_KEY, time());
     delete_post_meta($post_id, CDCF_TRANSLATION_COMPLETED_AT_META_KEY);
     delete_post_meta($post_id, CDCF_TRANSLATION_ERROR_META_KEY);
+    // A new run starts with no progress from the last one.
+    delete_post_meta($post_id, '_cdcf_translation_steps');
+    delete_post_meta($post_id, '_cdcf_translation_step');
+    delete_post_meta($post_id, '_cdcf_translation_step_at');
     do_action('cdcf_translation_status_changed', $post_id, 'enqueued');
 }
 
