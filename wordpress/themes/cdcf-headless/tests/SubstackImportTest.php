@@ -644,6 +644,20 @@ final class SubstackImportTest extends TestCase
         $this->assertSame(['es', 'fr', 'pt', 'de'], $this->queued);
     }
 
+    /** A translation job that read the address just before a rename writes the old one. */
+    public function test_a_translation_left_with_the_old_address_is_repaired(): void
+    {
+        $this->importNumbered();
+        $this->rename();
+        cdcf_import_substack();
+        $it = $this->groups[100]['it'];
+        $this->meta[$it]['substack_url'] = self::URL;
+
+        cdcf_import_substack();
+
+        $this->assertSame('https://catholicdigitalcommons.substack.com/p/new', $this->meta[$it]['substack_url']);
+    }
+
     public function test_a_deletion_is_remembered_by_number_and_by_address(): void
     {
         $this->importNumbered();

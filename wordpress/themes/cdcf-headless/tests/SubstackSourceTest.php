@@ -263,6 +263,14 @@ final class SubstackSourceTest extends TestCase
         );
     }
 
+    public function test_an_embed_without_attributes_keeps_its_first_link(): void
+    {
+        $this->assertSame(
+            '<p><a href="https://x.com/a/status/3">https://x.com/a/status/3</a></p>',
+            cdcf_clean_substack_html('<div class="tweet"><a href="https://x.com/a/status/3">Ann</a>Read the tweet</div>')
+        );
+    }
+
     public function test_footnotes_stay_linked(): void
     {
         $clean = cdcf_clean_substack_html(

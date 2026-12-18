@@ -229,27 +229,26 @@ final class TranslationOriginTest extends TestCase
         $this->stubJob($status, $age);
 
         $this->assertSame(self::REVIEW_FIELD, cdcf_lock_review_while_translating(self::REVIEW_FIELD));
-        $this->assertSame(1, cdcf_refuse_review_while_translating(1, 20, self::REVIEW_FIELD, 1));
-        $this->assertTrue(cdcf_validate_review_while_translating(true, 1, self::REVIEW_FIELD, 'acf[x]'));
+        $this->assertNull(cdcf_refuse_review_while_translating(null, 20, 'translation_reviewed', '1'));
+        $this->assertTrue(cdcf_validate_review_while_translating(true, 1));
     }
 
     public function test_a_tick_while_translating_is_refused_on_save(): void
     {
         $this->stubJob('enqueued');
 
-        $this->assertSame(0, cdcf_refuse_review_while_translating(1, 20, self::REVIEW_FIELD, 1));
-        $this->assertSame(
-            'Translation in progress',
-            cdcf_validate_review_while_translating(true, 1, self::REVIEW_FIELD, 'acf[x]')
-        );
+        // Refused wherever the tick comes from: ACF, the REST API's meta, code.
+        $this->assertFalse(cdcf_refuse_review_while_translating(null, 20, 'translation_reviewed', '1'));
+        $this->assertNull(cdcf_refuse_review_while_translating(null, 20, 'translated_from', 'en'));
+        $this->assertSame('Translation in progress', cdcf_validate_review_while_translating(true, 1));
     }
 
     public function test_unticking_and_keeping_a_tick_are_allowed(): void
     {
         $this->stubJob('processing', 60, '1');
 
-        $this->assertSame(0, cdcf_refuse_review_while_translating(0, 20, self::REVIEW_FIELD, 0));
-        $this->assertSame(1, cdcf_refuse_review_while_translating(1, 20, self::REVIEW_FIELD, 1));
-        $this->assertTrue(cdcf_validate_review_while_translating(true, 1, self::REVIEW_FIELD, 'acf[x]'));
+        $this->assertNull(cdcf_refuse_review_while_translating(null, 20, 'translation_reviewed', '0'));
+        $this->assertNull(cdcf_refuse_review_while_translating(null, 20, 'translation_reviewed', '1'));
+        $this->assertTrue(cdcf_validate_review_while_translating(true, 1));
     }
 }

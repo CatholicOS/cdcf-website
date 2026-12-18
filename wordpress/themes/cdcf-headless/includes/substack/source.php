@@ -227,7 +227,7 @@ function cdcf_clean_substack_html(string $html): string {
         }
     }
 
-    $embeds = "//div[@data-attrs][contains(concat(' ', @class, ' '), ' tweet ') or contains(@class, 'embedded-post')]";
+    $embeds = "//div[contains(concat(' ', @class, ' '), ' tweet ') or contains(@class, 'embedded-post')]";
     foreach (iterator_to_array($xpath->query($embeds)) as $embed) {
         if ($embed->parentNode) { // Not inside an embed already replaced.
             cdcf_replace_substack_embed($document, $embed);

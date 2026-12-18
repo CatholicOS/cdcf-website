@@ -151,10 +151,9 @@ function cdcf_lock_review_while_translating(array $field): array {
  * Filter for `acf/validate_value/key=field_translation_reviewed`: says why a
  * tick is refused, to an editor whose page was opened before the job.
  *
- * @param array<string,mixed> $field
  * @return bool|string
  */
-function cdcf_validate_review_while_translating(bool|string $valid, mixed $value, array $field, string $input): bool|string {
+function cdcf_validate_review_while_translating(bool|string $valid, mixed $value): bool|string {
     if ($valid === true && cdcf_review_would_be_overwritten(cdcf_review_field_post_id(), $value)) {
         return 'Translation in progress';
     }
@@ -162,14 +161,13 @@ function cdcf_validate_review_while_translating(bool|string $valid, mixed $value
 }
 
 /**
- * Filter for `acf/update_value/key=field_translation_reviewed`: a tick that
- * arrives anyway (the REST API, for one) is not saved. Unticking always is.
- *
- * @param array<string,mixed> $field
+ * Filter for `update_post_metadata`: a tick that arrives anyway, through ACF,
+ * the REST API's meta or code, is not saved. Unticking always is. Null lets
+ * the write go ahead; false refuses it.
  */
-function cdcf_refuse_review_while_translating(mixed $value, int|string $post_id, array $field, mixed $original): mixed {
-    if (is_numeric($post_id) && cdcf_review_would_be_overwritten((int) $post_id, $value)) {
-        return 0;
+function cdcf_refuse_review_while_translating(mixed $check, mixed $post_id, mixed $meta_key, mixed $meta_value): mixed {
+    if ($meta_key === 'translation_reviewed' && is_numeric($post_id) && cdcf_review_would_be_overwritten((int) $post_id, $meta_value)) {
+        return false;
     }
-    return $value;
+    return $check;
 }

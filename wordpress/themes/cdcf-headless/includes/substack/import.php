@@ -220,9 +220,9 @@ function cdcf_note_substack_identity(int $post_id, string $url, int $number): vo
     if ($number > 0 && (int) get_post_meta($post_id, CDCF_SUBSTACK_ID_META, true) !== $number) {
         update_post_meta($post_id, CDCF_SUBSTACK_ID_META, $number);
     }
-    if ((string) get_post_meta($post_id, 'substack_url', true) !== $url) {
-        cdcf_follow_substack_address($post_id, $url);
-    }
+    // Every run, so that a translation whose job wrote the old address while
+    // the post was renamed is put right.
+    cdcf_follow_substack_address($post_id, $url);
 }
 
 /**
@@ -231,7 +231,9 @@ function cdcf_note_substack_identity(int $post_id, string $url, int $number): vo
  * succeeds.
  */
 function cdcf_follow_substack_address(int $post_id, string $url): void {
-    update_post_meta($post_id, 'substack_url', $url);
+    if ((string) get_post_meta($post_id, 'substack_url', true) !== $url) {
+        update_post_meta($post_id, 'substack_url', $url);
+    }
     $siblings = function_exists('pll_get_post_translations') ? pll_get_post_translations($post_id) : [];
     foreach (array_values($siblings) as $id) {
         $current = (string) get_post_meta((int) $id, 'substack_url', true);
