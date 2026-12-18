@@ -1,0 +1,48 @@
+<?php
+/**
+ * REST handlers for the caller's general notifications.
+ *
+ *   GET  /cdcf/v1/notifications?unread=&page=   the caller's notifications (paged)
+ *   GET  /cdcf/v1/notifications/count           unread total
+ *   POST /cdcf/v1/notifications/read            mark ids (at most 200), or all, read
+ *
+ * Request fields are sanitized by the args blocks in functions.php.
+ */
+
+defined('ABSPATH') || exit;
+
+const CDCF_NOTIFICATIONS_READ_MAX = 200;
+
+function cdcf_rest_notifications_permission(): bool {
+    return is_user_logged_in();
+}
+
+function cdcf_rest_notifications_list(WP_REST_Request $request) {
+    $page = max(1, (int) $request['page']);
+    $out  = cdcf_notifications_list(get_current_user_id(), $page, (bool) $request['unread']);
+    return rest_ensure_response([
+        'items'    => $out['items'],
+        'page'     => $page,
+        'has_more' => $out['has_more'],
+        'unread'   => $out['unread'],
+    ]);
+}
+
+function cdcf_rest_notifications_count(WP_REST_Request $request) {
+    unset($request);
+    return rest_ensure_response(['unread' => cdcf_notifications_unread(get_current_user_id())]);
+}
+
+function cdcf_rest_notifications_read(WP_REST_Request $request) {
+    $uid = get_current_user_id();
+    $all = (bool) $request['all'];
+    $ids = (array) $request['ids'];
+    if (count($ids) > CDCF_NOTIFICATIONS_READ_MAX) {
+        return new WP_Error('invalid_input', 'At most ' . CDCF_NOTIFICATIONS_READ_MAX . ' ids at once.', ['status' => 400]);
+    }
+    if (!$all && !$ids) {
+        return new WP_Error('invalid_input', 'Pass ids or all.', ['status' => 400]);
+    }
+    cdcf_notifications_mark_read($uid, $ids, $all);
+    return rest_ensure_response(['unread' => cdcf_notifications_unread($uid)]);
+}

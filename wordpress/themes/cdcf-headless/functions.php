@@ -799,6 +799,8 @@ require_once __DIR__ . '/includes/review/member-emails.php';
 require_once __DIR__ . '/includes/review/decision.php';
 require_once __DIR__ . '/includes/review/attachments.php';
 require_once __DIR__ . '/includes/handlers/review.php';
+require_once __DIR__ . '/includes/activity/notifications.php';
+require_once __DIR__ . '/includes/handlers/notifications.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.
 if (is_readable(__DIR__ . '/vendor/autoload.php')) {
@@ -822,6 +824,7 @@ if (class_exists('Soderlind\\RedisQueue\\Jobs\\Abstract_Base_Job')) {
 }
 
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);
+add_action('init', 'cdcf_notifications_maybe_upgrade');
 add_action('admin_init', 'cdcf_review_maybe_upgrade');
 add_action('rest_api_init', 'cdcf_review_maybe_upgrade', 5);
 add_action('admin_init', 'cdcf_push_maybe_upgrade');
@@ -864,6 +867,33 @@ add_action('rest_api_init', function () {
             'args'                => $args[$route],
         ]);
     }
+});
+
+add_action('rest_api_init', function () {
+    $signed_in = 'cdcf_rest_notifications_permission';
+    register_rest_route('cdcf/v1', '/notifications', [
+        'methods'             => 'GET',
+        'callback'            => 'cdcf_rest_notifications_list',
+        'permission_callback' => $signed_in,
+        'args'                => [
+            'unread' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+            'page'   => ['required' => false, 'type' => 'integer', 'minimum' => 1, 'default' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/notifications/count', [
+        'methods'             => 'GET',
+        'callback'            => 'cdcf_rest_notifications_count',
+        'permission_callback' => $signed_in,
+    ]);
+    register_rest_route('cdcf/v1', '/notifications/read', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_notifications_read',
+        'permission_callback' => $signed_in,
+        'args'                => [
+            'ids' => ['required' => false, 'type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 200, 'default' => [], 'sanitize_callback' => 'cdcf_review_sanitize_id_list', 'validate_callback' => 'rest_validate_request_arg'],
+            'all' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+        ],
+    ]);
 });
 
 add_action('rest_api_init', function () {
