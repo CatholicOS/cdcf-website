@@ -94,7 +94,7 @@ function assertId(id: number): void {
   }
 }
 
-interface WpRequestInit {
+export interface WpRequestInit {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   json?: unknown
   body?: FormData
@@ -102,7 +102,7 @@ interface WpRequestInit {
   anonymous?: boolean
 }
 
-async function wpRequest<T>(
+export async function wpRequest<T>(
   session: Session | null,
   path: string,
   init: WpRequestInit = {}
