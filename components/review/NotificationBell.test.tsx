@@ -165,7 +165,7 @@ describe('NotificationBell', () => {
     expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
   })
 
-  it('keeps items read when the list answers after Mark all read', async () => {
+  it('reads the list again when Mark all read overlaps it', async () => {
     fetchMock.mockResolvedValueOnce(json({ unread: 1 }))
     const c = await mount()
     let resolveList!: (r: Response) => void
@@ -174,18 +174,52 @@ describe('NotificationBell', () => {
     )
     await act(async () => click(bell(c)))
     fetchMock.mockResolvedValueOnce(json({ unread: 0 }))
+    // The list read again after the marking: one item is new since.
+    fetchMock.mockResolvedValueOnce(
+      json({
+        items: [item({ event_id: 13 }), item({ read: true })],
+        page: 1,
+        has_more: false,
+        unread: 1,
+      })
+    )
     await act(async () => click(buttonByText(c, 'Mark all read')))
     await flush()
-    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
-    // Read by WordPress before the marking: it still shows the item unread.
+    const lists = fetchMock.mock.calls.filter(
+      ([url]) => url === '/api/review/inbox'
+    )
+    expect(lists).toHaveLength(2)
+    expect(c.querySelectorAll('li .sr-only')).toHaveLength(1)
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications, 1 unread')
+    // The first list, read before the marking, answers last: ignored.
     await act(async () => {
       resolveList(
-        json({ items: [item()], page: 1, has_more: false, unread: 1 })
+        json({ items: [item()], page: 1, has_more: false, unread: 5 })
       )
     })
     await flush()
-    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
-    expect(c.querySelectorAll('li .sr-only')).toHaveLength(0)
+    expect(c.querySelectorAll('li .sr-only')).toHaveLength(1)
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications, 1 unread')
+  })
+
+  it('keeps the newer count when an older count request answers last', async () => {
+    fetchMock.mockResolvedValueOnce(json({ unread: 1 }))
+    const c = await mount()
+    let resolveOld!: (r: Response) => void
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((r) => (resolveOld = r))
+    )
+    pathname = '/review/40'
+    await act(async () => rerender())
+    fetchMock.mockResolvedValueOnce(json({ unread: 4 }))
+    await act(async () => {
+      window.dispatchEvent(new Event(INBOX_CHANGED_EVENT))
+    })
+    await flush()
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications, 4 unread')
+    await act(async () => resolveOld(json({ unread: 2 })))
+    await flush()
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications, 4 unread')
   })
 
   it('says so when the list cannot load', async () => {
