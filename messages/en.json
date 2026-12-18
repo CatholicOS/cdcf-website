@@ -684,5 +684,18 @@
       "queued": "queued",
       "processing": "running"
     }
+  },
+  "Notices": {
+    "title": "Notifications",
+    "intro": "Translations of your content and, for council members, activity on the submissions under review.",
+    "failed": "\"{title}\" could not be translated into {language}",
+    "complete": "{count, plural, one {\"{title}\" is now translated into {count} language} other {\"{title}\" is now translated into all {count} languages}}",
+    "untitled": "(untitled)",
+    "unreadMarker": "Unread",
+    "empty": "No notifications.",
+    "markAllRead": "Mark all read",
+    "pagination": "Pages",
+    "newer": "Newer",
+    "older": "Older"
   }
 }

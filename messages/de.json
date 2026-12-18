@@ -684,5 +684,18 @@
       "queued": "in der Warteschlange",
       "processing": "läuft"
     }
+  },
+  "Notices": {
+    "title": "Benachrichtigungen",
+    "intro": "Die Übersetzungen Ihrer Inhalte und, für Mitglieder der Räte, die Aktivität zu den Einreichungen in Prüfung.",
+    "failed": "Übersetzung von „{title}“ ({language}) fehlgeschlagen",
+    "complete": "{count, plural, one {„{title}“ ist jetzt in {count} Sprache übersetzt} other {„{title}“ ist jetzt in alle {count} Sprachen übersetzt}}",
+    "untitled": "(ohne Titel)",
+    "unreadMarker": "Ungelesen",
+    "empty": "Keine Benachrichtigungen.",
+    "markAllRead": "Alle als gelesen markieren",
+    "pagination": "Seiten",
+    "newer": "Neuere",
+    "older": "Ältere"
   }
 }

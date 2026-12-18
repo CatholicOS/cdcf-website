@@ -90,7 +90,8 @@ export interface Notification {
   kind: string
   postId: number
   data: Record<string, unknown>
-  createdAt: number
+  /** WordPress GMT, `YYYY-MM-DD HH:MM:SS.uuuuuu`. */
+  createdAt: string
   read: boolean
 }
 
@@ -114,7 +115,7 @@ export async function fetchNotifications(
       kind: string
       post_id: number
       data: Record<string, unknown>
-      created_at: number
+      created_at: string
       read: boolean
     }[]
     unread: number

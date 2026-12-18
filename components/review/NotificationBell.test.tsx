@@ -26,6 +26,8 @@ vi.mock('@/src/i18n/navigation', () => ({
 
 import { BELL_POLL_MS, NotificationBell } from './NotificationBell'
 import { INBOX_CHANGED_EVENT } from '@/lib/review-inbox'
+import { NOTICE_EVENT } from '@/lib/activity-client'
+import type { Notification } from '@/lib/activity-api'
 import { buttonByText, click, renderDom } from '@/components/testing/renderDom'
 import type { InboxItem } from '@/lib/review-types'
 
@@ -343,5 +345,151 @@ describe('NotificationBell', () => {
     })
     await flush()
     expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
+  })
+})
+
+const notice = (over: Partial<Notification> = {}): Notification => ({
+  id: 31,
+  kind: 'translation_failed',
+  postId: 10,
+  data: {
+    title: 'Liturgy and code',
+    link: 'https://example.org/blog/liturgy-and-code',
+    post_type: 'post',
+    lang: 'de',
+    error: 'timeout',
+  },
+  createdAt: '2026-10-16 10:00:00.000000',
+  read: false,
+  ...over,
+})
+
+/** Answers by route; every call is recorded in fetchMock. */
+function routes(table: Record<string, unknown>) {
+  fetchMock.mockImplementation(async (url: string) => {
+    const path = url.split('?')[0]
+    return path in table ? json(table[path]) : json({ error: 'x' }, 500)
+  })
+}
+
+const urls = () => fetchMock.mock.calls.map(([u]) => String(u))
+
+async function mountWith(props: { review?: boolean; notices?: boolean }) {
+  const r = renderDom(<NotificationBell {...props} />)
+  unmount = r.unmount
+  await flush()
+  return r.container
+}
+
+describe('NotificationBell with general notices', () => {
+  it('counts only notices for a user who is not a review member', async () => {
+    routes({ '/api/notifications/count': { unread: 2 } })
+    const c = await mountWith({ review: false, notices: true })
+    expect(urls()).toEqual(['/api/notifications/count'])
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications, 2 unread')
+  })
+
+  it('sums review and notice counts for a member with notices', async () => {
+    routes({
+      '/api/review/inbox/count': { unread: 3 },
+      '/api/notifications/count': { unread: 2 },
+    })
+    const c = await mountWith({ review: true, notices: true })
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications, 5 unread')
+  })
+
+  it('leaves a member without notices on the review routes alone', async () => {
+    routes({ '/api/review/inbox/count': { unread: 1 } })
+    await mountWith({})
+    expect(urls()).toEqual(['/api/review/inbox/count'])
+  })
+
+  it('lists both kinds newest first and leads to the notices page', async () => {
+    routes({
+      '/api/review/inbox/count': { unread: 1 },
+      '/api/notifications/count': { unread: 1 },
+      '/api/review/inbox': {
+        items: [item()],
+        page: 1,
+        has_more: false,
+        unread: 1,
+      },
+      '/api/notifications': {
+        items: [notice()],
+        unread: 1,
+        hasMore: false,
+      },
+    })
+    const c = await mountWith({ review: true, notices: true })
+    await act(async () => click(bell(c)))
+    await flush()
+    const rows = [...c.querySelectorAll('li')].map((li) => li.textContent)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toContain(
+      '"Liturgy and code" could not be translated into German'
+    )
+    expect(rows[1]).toContain('Fr. A replied to your review · Liturgy Helper')
+    expect(c.querySelector('a[href="/notifications"]')).toBeTruthy()
+  })
+
+  it('marks a notice read when it is followed', async () => {
+    routes({
+      '/api/notifications/count': { unread: 1 },
+      '/api/notifications': { items: [notice()], unread: 1, hasMore: false },
+      '/api/notifications/read': { unread: 0 },
+    })
+    const c = await mountWith({ review: false, notices: true })
+    await act(async () => click(bell(c)))
+    await flush()
+    const a = c.querySelector(
+      'a[href="https://example.org/blog/liturgy-and-code"]'
+    )
+    a?.addEventListener('click', (e) => e.preventDefault())
+    await act(async () => click(a))
+    await flush()
+    const [url, init] = lastCall()
+    expect(url).toBe('/api/notifications/read')
+    expect(JSON.parse(init.body)).toEqual({ ids: [31] })
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
+  })
+
+  it('marks both kinds read', async () => {
+    routes({
+      '/api/review/inbox/count': { unread: 1 },
+      '/api/notifications/count': { unread: 1 },
+      '/api/review/inbox': {
+        items: [item()],
+        page: 1,
+        has_more: false,
+        unread: 1,
+      },
+      '/api/notifications': { items: [notice()], unread: 1, hasMore: false },
+      '/api/review/inbox/read': { unread: 0 },
+      '/api/notifications/read': { unread: 0 },
+    })
+    const c = await mountWith({ review: true, notices: true })
+    await act(async () => click(bell(c)))
+    await flush()
+    await act(async () => click(buttonByText(c, 'Mark all read')))
+    await flush()
+    const posts = fetchMock.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST'
+    )
+    expect(posts.map(([u]) => u).sort()).toEqual([
+      '/api/notifications/read',
+      '/api/review/inbox/read',
+    ])
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
+  })
+
+  it('refreshes the count when a notice arrives on the stream', async () => {
+    routes({ '/api/notifications/count': { unread: 0 } })
+    const c = await mountWith({ review: false, notices: true })
+    routes({ '/api/notifications/count': { unread: 1 } })
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(NOTICE_EVENT, { detail: {} }))
+    })
+    await flush()
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications, 1 unread')
   })
 })

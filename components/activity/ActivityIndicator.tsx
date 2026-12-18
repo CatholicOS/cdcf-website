@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { LanguageIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
-import type { ActivitySnapshot } from '@/lib/activity'
+import type { ActivityRole, ActivitySnapshot } from '@/lib/activity'
 import { runningCount, useActivity } from '@/lib/activity-client'
 import { ActivityPanel } from './ActivityPanel'
 
@@ -41,11 +41,20 @@ const nowSeconds = () => Math.floor(Date.now() / 1000)
  * Navbar indicator of the signed-in user's translations (and, for
  * administrators, queue jobs): grey when quiet, a pulsing dot while
  * something runs, a red dot after a failure until the panel is opened.
- * Renders nothing for users with nothing to see.
+ * Renders nothing for users with nothing to see. `onRole` hears the
+ * user's role once known, so that the header can decide on the bell
+ * without asking for it again.
  */
-export function ActivityIndicator() {
+export function ActivityIndicator({
+  onRole,
+}: {
+  onRole?: (role: ActivityRole | null) => void
+} = {}) {
   const t = useTranslations('Activity')
   const { role, snapshot, retry } = useActivity()
+  useEffect(() => {
+    onRole?.(role)
+  }, [role, onRole])
   const [open, setOpen] = useState(false)
   // Read lazily: nothing renders before the first snapshot, which arrives
   // after hydration, so the server's empty list never reaches the markup.

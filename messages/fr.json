@@ -684,5 +684,18 @@
       "queued": "en attente",
       "processing": "en cours"
     }
+  },
+  "Notices": {
+    "title": "Notifications",
+    "intro": "Les traductions de vos contenus et, pour les membres des conseils, l’activité sur les propositions en cours d’examen.",
+    "failed": "« {title} » n’a pas pu être traduit en {language}",
+    "complete": "{count, plural, one {« {title} » est maintenant traduit en {count} langue} other {« {title} » est maintenant traduit dans les {count} langues}}",
+    "untitled": "(sans titre)",
+    "unreadMarker": "Non lue",
+    "empty": "Aucune notification.",
+    "markAllRead": "Tout marquer comme lu",
+    "pagination": "Pages",
+    "newer": "Plus récentes",
+    "older": "Plus anciennes"
   }
 }

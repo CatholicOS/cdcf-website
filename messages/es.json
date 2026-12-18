@@ -684,5 +684,18 @@
       "queued": "en cola",
       "processing": "en curso"
     }
+  },
+  "Notices": {
+    "title": "Notificaciones",
+    "intro": "Las traducciones de tu contenido y, para los miembros de los consejos, la actividad de las propuestas en revisión.",
+    "failed": "No se pudo traducir «{title}» al {language}",
+    "complete": "{count, plural, one {«{title}» ya está traducido a {count} idioma} other {«{title}» ya está traducido a los {count} idiomas}}",
+    "untitled": "(sin título)",
+    "unreadMarker": "No leída",
+    "empty": "No hay notificaciones.",
+    "markAllRead": "Marcar todas como leídas",
+    "pagination": "Páginas",
+    "newer": "Más recientes",
+    "older": "Más antiguas"
   }
 }

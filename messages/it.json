@@ -684,5 +684,18 @@
       "queued": "in coda",
       "processing": "in corso"
     }
+  },
+  "Notices": {
+    "title": "Notifiche",
+    "intro": "Le traduzioni dei tuoi contenuti e, per i membri dei consigli, l’attività sulle proposte in revisione.",
+    "failed": "Non è stato possibile tradurre «{title}» in {language}",
+    "complete": "{count, plural, one {«{title}» è ora tradotto in {count} lingua} other {«{title}» è ora tradotto in tutte le {count} lingue}}",
+    "untitled": "(senza titolo)",
+    "unreadMarker": "Non letta",
+    "empty": "Nessuna notifica.",
+    "markAllRead": "Segna tutte come lette",
+    "pagination": "Pagine",
+    "newer": "Più recenti",
+    "older": "Meno recenti"
   }
 }
