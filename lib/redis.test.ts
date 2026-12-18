@@ -8,6 +8,7 @@ const fake = vi.hoisted(() => ({
   connect: vi.fn(),
   subscribe: vi.fn(),
   on: vi.fn(),
+  connectPending: false,
 }))
 
 vi.mock('redis', () => ({
@@ -20,7 +21,9 @@ vi.mock('redis', () => ({
       },
       connect: () => {
         fake.connect()
-        return Promise.resolve(client)
+        return fake.connectPending
+          ? new Promise(() => {})
+          : Promise.resolve(client)
       },
       subscribe: (channel: string, handler: Handler) => {
         fake.subscribe(channel)
@@ -59,6 +62,13 @@ function channelHandler(): Handler {
   return handler
 }
 
+/** Fire a client event as node-redis would. */
+function fire(name: string, ...args: unknown[]) {
+  for (const [event, handler] of fake.on.mock.calls) {
+    if (event === name) (handler as (...a: unknown[]) => void)(...args)
+  }
+}
+
 async function flush() {
   for (let i = 0; i < 5; i++) await Promise.resolve()
 }
@@ -69,6 +79,7 @@ beforeEach(() => {
   fake.connect.mockReset()
   fake.subscribe.mockReset()
   fake.on.mockReset()
+  fake.connectPending = false
   delete (globalThis as Record<string, unknown>).__cdcfActivitySubscriber
   vi.stubEnv('REDIS_URL', 'redis://cdcf-web:secret@127.0.0.1:6379')
 })
@@ -161,4 +172,73 @@ describe('subscribeActivity', () => {
     expect(fake.connect).not.toHaveBeenCalled()
     stop()
   })
+
+  it('leaves onClose alone when the listener unsubscribes', async () => {
+    const { subscribeActivity } = await load()
+    const onClose = vi.fn()
+    subscribeActivity(vi.fn(), onClose)()
+    await flush()
+    fire('error', new Error('gone'))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('whenActivityReady', () => {
+  it('is true once the channel is subscribed', async () => {
+    const { whenActivityReady } = await load()
+    await expect(whenActivityReady(2000)).resolves.toBe(true)
+    expect(fake.subscribe).toHaveBeenCalledWith('cdcf:activity')
+  })
+
+  it('is false when Redis does not answer in time', async () => {
+    vi.useFakeTimers()
+    try {
+      fake.connectPending = true
+      const { whenActivityReady } = await load()
+      const ready = whenActivityReady(2000)
+      await vi.advanceTimersByTimeAsync(2000)
+      await expect(ready).resolves.toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is false without REDIS_URL', async () => {
+    vi.stubEnv('REDIS_URL', '')
+    const { whenActivityReady } = await load()
+    await expect(whenActivityReady(2000)).resolves.toBe(false)
+    expect(fake.connect).not.toHaveBeenCalled()
+  })
+})
+
+describe('losing the connection', () => {
+  it.each(['error', 'end'])(
+    'closes every listener on %s, until Redis is ready again',
+    async (event) => {
+      vi.useFakeTimers()
+      try {
+        const { subscribeActivity, whenActivityReady } = await load()
+        const listener = vi.fn()
+        const onClose = vi.fn()
+        subscribeActivity(listener, onClose)
+        await expect(whenActivityReady(2000)).resolves.toBe(true)
+
+        fire(event, new Error('gone'))
+        expect(onClose).toHaveBeenCalledTimes(1)
+        channelHandler()(JSON.stringify(translation))
+        expect(listener).not.toHaveBeenCalled()
+
+        const ready = whenActivityReady(2000)
+        await vi.advanceTimersByTimeAsync(2000)
+        await expect(ready).resolves.toBe(false)
+
+        fire('ready')
+        await expect(whenActivityReady(2000)).resolves.toBe(true)
+        fire('error', new Error('again'))
+        expect(onClose).toHaveBeenCalledTimes(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
 })

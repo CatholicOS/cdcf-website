@@ -8,12 +8,23 @@ const fetchActivity = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/activity-api', () => ({ fetchActivity }))
 const redis = vi.hoisted(() => ({
   configured: true,
-  listeners: new Set<(e: ActivityEvent) => void>(),
+  ready: true,
+  listeners: new Map<(e: ActivityEvent) => void, () => void>(),
+  waitedMs: 0,
+  subscribed: 0,
 }))
 vi.mock('@/lib/redis', () => ({
   isActivityConfigured: () => redis.configured,
-  subscribeActivity: (listener: (e: ActivityEvent) => void) => {
-    redis.listeners.add(listener)
+  whenActivityReady: (timeoutMs: number) => {
+    redis.waitedMs = timeoutMs
+    return Promise.resolve(redis.ready)
+  },
+  subscribeActivity: (
+    listener: (e: ActivityEvent) => void,
+    onClose: () => void
+  ) => {
+    redis.subscribed++
+    redis.listeners.set(listener, onClose)
     return () => redis.listeners.delete(listener)
   },
 }))
@@ -48,7 +59,14 @@ function translation(ownerIds: number[]): ActivityEvent {
 }
 
 function emit(event: ActivityEvent) {
-  for (const l of [...redis.listeners]) l(event)
+  for (const l of [...redis.listeners.keys()]) l(event)
+}
+
+/** What the subscriber does when it loses Redis: close every listener. */
+function disconnect() {
+  const closes = [...redis.listeners.values()]
+  redis.listeners.clear()
+  for (const close of closes) close()
 }
 
 let controller: AbortController
@@ -84,6 +102,8 @@ beforeEach(() => {
   fetchActivity.mockReset()
   fetchActivity.mockResolvedValue(snapshot)
   redis.configured = true
+  redis.ready = true
+  redis.subscribed = 0
   redis.listeners.clear()
 })
 
@@ -111,10 +131,55 @@ describe('GET /api/activity/stream', () => {
     expect(redis.listeners.size).toBe(0)
   })
 
+  it('answers 503 when Redis is configured but not ready', async () => {
+    redis.ready = false
+    const res = await get()
+    expect(res.status).toBe(503)
+    expect(redis.waitedMs).toBe(2000)
+    expect(fetchActivity).not.toHaveBeenCalled()
+    expect(redis.listeners.size).toBe(0)
+  })
+
+  it('answers 503 when Redis is lost while the snapshot is fetched', async () => {
+    fetchActivity.mockImplementation(async () => {
+      disconnect()
+      return snapshot
+    })
+    const res = await get()
+    expect(res.status).toBe(503)
+    expect(redis.listeners.size).toBe(0)
+  })
+
+  it('an event emitted while the snapshot is pending is written after the snapshot frame', async () => {
+    fetchActivity.mockImplementation(async () => {
+      emit(translation([9]))
+      emit(translation([4]))
+      return snapshot
+    })
+    const res = await get()
+    const frames = await readFrames(res, 2)
+    expect(frames).toEqual([
+      `id: 1\nevent: snapshot\ndata: ${JSON.stringify(snapshot)}`,
+      `id: 2\ndata: ${JSON.stringify(translation([4]))}`,
+    ])
+    emit(translation([4]))
+    const [third] = await readFrames(res, 1)
+    expect(third).toBe(`id: 3\ndata: ${JSON.stringify(translation([4]))}`)
+  })
+
+  it('closes open streams when the subscriber disconnects', async () => {
+    const res = await get()
+    await readFrames(res, 1)
+    disconnect()
+    const { done } = await bodyOf(res).getReader().read()
+    expect(done).toBe(true)
+  })
+
   it('answers 204 to a caller who may see nothing', async () => {
     fetchActivity.mockResolvedValue({ ...snapshot, role: 'none' })
     const res = await get()
     expect(res.status).toBe(204)
+    expect(redis.subscribed).toBe(1)
     expect(redis.listeners.size).toBe(0)
   })
 
@@ -124,6 +189,7 @@ describe('GET /api/activity/stream', () => {
     )
     const res = await get()
     expect(res.status).toBe(403)
+    expect(redis.subscribed).toBe(1)
     expect(redis.listeners.size).toBe(0)
   })
 
