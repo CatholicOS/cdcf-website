@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   canSee,
+  parseActivityEvent,
   isStalled,
   sseFrame,
   type ActivityEvent,
@@ -44,10 +45,12 @@ const job: ActivityEvent = {
 const scope = (role: ActivityRole, userId = 7) => ({ role, userId })
 
 describe('canSee', () => {
-  it('admin sees everything', () => {
-    for (const e of [tr(), notice([]), job]) {
+  it('admin sees translations and jobs, notices only when addressed', () => {
+    for (const e of [tr(), job, notice([7])]) {
       expect(canSee(scope('admin'), e)).toBe(true)
     }
+    expect(canSee(scope('admin'), notice([]))).toBe(false)
+    expect(canSee(scope('admin'), notice([8]))).toBe(false)
   })
 
   it('editor sees article translations, own bios and addressed notices, never jobs', () => {
@@ -116,5 +119,92 @@ describe('isStalled', () => {
   it('is true only past 600 seconds', () => {
     expect(isStalled(100, 701)).toBe(true)
     expect(isStalled(100, 700)).toBe(false)
+  })
+})
+
+describe('parseActivityEvent', () => {
+  it('rejects non-events', () => {
+    expect(parseActivityEvent(null)).toBeNull()
+    expect(parseActivityEvent('x')).toBeNull()
+    expect(parseActivityEvent({ type: 'other' })).toBeNull()
+  })
+
+  it('maps a translation event', () => {
+    expect(
+      parseActivityEvent({
+        type: 'translation',
+        at: 5,
+        post_id: 2,
+        original_id: 1,
+        post_type: 'post',
+        lang: 'it',
+        status: 'failed',
+        step: 2,
+        steps: 4,
+        step_at: 4,
+        attempt: 2,
+        error: 'boom',
+        owner_ids: [7, '8'],
+      })
+    ).toEqual({
+      type: 'translation',
+      at: 5,
+      postId: 2,
+      originalId: 1,
+      postType: 'post',
+      lang: 'it',
+      status: 'failed',
+      step: 2,
+      steps: 4,
+      stepAt: 4,
+      attempt: 2,
+      error: 'boom',
+      ownerIds: [7, 8],
+    })
+  })
+
+  it('maps a notice event', () => {
+    expect(
+      parseActivityEvent({
+        type: 'notice',
+        at: 5,
+        kind: 'translation_failed',
+        post_id: 1,
+        post_type: 'post',
+        recipient_ids: [3],
+      })
+    ).toEqual({
+      type: 'notice',
+      at: 5,
+      kind: 'translation_failed',
+      postId: 1,
+      postType: 'post',
+      recipientIds: [3],
+    })
+  })
+
+  it('maps a job event', () => {
+    expect(
+      parseActivityEvent({
+        type: 'job',
+        at: 5,
+        job_id: 'j',
+        job_type: 'email',
+        status: 'retried',
+      })
+    ).toEqual({
+      type: 'job',
+      at: 5,
+      jobId: 'j',
+      jobType: 'email',
+      status: 'retried',
+    })
+  })
+
+  it('turns missing or non-array id lists into []', () => {
+    const t = parseActivityEvent({ type: 'translation', owner_ids: 'x' })
+    const n = parseActivityEvent({ type: 'notice' })
+    expect(t && t.type === 'translation' && t.ownerIds).toEqual([])
+    expect(n && n.type === 'notice' && n.recipientIds).toEqual([])
   })
 })

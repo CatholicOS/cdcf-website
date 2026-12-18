@@ -98,7 +98,9 @@ export function isStalled(stepAt: number, now: number): boolean {
 
 /** Whether the user behind `scope` may be told about `event`. */
 export function canSee(scope: ActivityScope, event: ActivityEvent): boolean {
-  if (scope.role === 'admin') return true
+  if (scope.role === 'admin') {
+    return event.type !== 'notice' || event.recipientIds.includes(scope.userId)
+  }
   if (scope.role === 'none') return false
   if (event.type === 'job') return false
   if (event.type === 'notice') return event.recipientIds.includes(scope.userId)
