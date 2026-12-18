@@ -1,0 +1,83 @@
+# Translation activity
+
+The navbar indicator next to the bell shows the AI translations (and, for
+administrators, the queue's other jobs) as they run. The bell also carries
+translation notices. Design:
+[the spec](superpowers/specs/2026-12-18-translation-activity-design.md).
+
+## Who sees what
+
+| Role                                 | Indicator and panel                                       | Failure notices       | Success notices              |
+| ------------------------------------ | --------------------------------------------------------- | --------------------- | ---------------------------- |
+| Administrator (`manage_options`)     | Every translation of every kind of content, and every job | every kind of content | every kind of content        |
+| Editor (`edit_others_posts`)         | Translations of every article, and of their own bio       | none                  | every article and every page |
+| Author                               | Translations of their own articles                        | their own articles    | their own articles           |
+| Bio owner (`author_team_member` set) | Translations of their own bio                             | none                  | none                         |
+
+A person who fits several rows gets each notice once. Only administrators get a
+Retry button. Other jobs (member emails, the blocklist update, ...) show state
+only, never their payload.
+
+## Notices
+
+Notices are stored in `{prefix}cdcf_notifications` and shown in the bell, which
+lists them together with review notices, and on `/notifications`. They are not
+emailed or pushed.
+
+- **Failure:** one per failed language, written only when the last automatic
+  attempt has failed, so a passing AI timeout notifies nobody. A Retry that fails
+  again writes a new one.
+- **Success:** one per item, when every language of a translation round has
+  completed. A round with a failure stays open until a Retry completes it.
+
+## Panel rules
+
+- A step that has not moved for 10 minutes shows "no progress for N minutes".
+- Finished rounds stay in the panel for 24 hours; failed ones until retried or
+  completed. The same 24 hours bound the jobs listed for administrators.
+
+## How live updates work
+
+WordPress publishes every status change, step and notice as JSON to the Redis
+channel `cdcf:activity`. The website server holds one subscriber per process
+(`lib/redis.ts`) and streams to each signed-in browser as Server-Sent Events at
+`/api/activity/stream`, after deciding what that user may see. Changes reach an
+open page within about a second. If the stream is lost, or `REDIS_URL` is unset,
+the indicator fetches the state once a minute (60 s) and retries the stream.
+Events missed while disconnected are not replayed: a reconnect sends a fresh
+snapshot. Publishing is best-effort, so Redis being down never fails a job.
+
+## Server setup
+
+Done once per environment by an operator with Redis access.
+
+1. Redis must listen on localhost (or a private socket) only, never on a public
+   address.
+2. Create the ACL user, which can subscribe to the one channel and do nothing
+   else (no keys, no jobs, no publishing). Use a long random password in place
+   of `PASSWORD`:
+
+   ```text
+   ACL SETUSER cdcf-web on >PASSWORD resetchannels &cdcf:activity -@all +subscribe +ping
+   ```
+
+3. Persist it with `ACL SAVE` (when Redis uses an ACL file) or by adding the
+   same rule as a `user` line in the config file.
+4. Set `REDIS_URL=redis://cdcf-web:PASSWORD@127.0.0.1:6379` in the deployed
+   frontend's environment for production, and for staging if it should be live.
+   It is read by the server only and must not have a `NEXT_PUBLIC_` prefix.
+5. Restart the app.
+6. Verify, signed in (using the session cookie of a user with an activity role):
+
+   ```bash
+   curl -N -H "Cookie: SESSION_COOKIE" https://SITE/api/activity/stream
+   ```
+
+   The snapshot and then a `: ping` comment every 25 seconds must arrive as they
+   happen. If nothing shows until the connection closes, nginx or Passenger is
+   buffering the stream; `X-Accel-Buffering: no` is sent, so check the proxy
+   configuration for the site.
+
+A user with no activity role gets `204` from the stream and the browser does not
+retry. Without `REDIS_URL` the stream route answers without Redis and the
+indicator uses its one-minute refresh.
