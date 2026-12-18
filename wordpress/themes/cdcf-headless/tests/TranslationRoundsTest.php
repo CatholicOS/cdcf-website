@@ -180,6 +180,8 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame('Liturgy and code', $notices[0]['data']['title']);
         $this->assertSame('failed', $this->meta[self::ORIGINAL]['_cdcf_translation_round']['languages']['de']);
         $this->assertSame([1, 9], $this->noticeEvents()[0]['recipient_ids']);
+        // The website settles only this language, not the others retrying.
+        $this->assertSame('de', $this->noticeEvents()[0]['lang']);
 
         // A broken payload names no post: ignored.
         cdcf_translation_round_on_gave_up(0, 'de', 'broken');

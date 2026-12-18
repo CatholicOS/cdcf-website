@@ -206,6 +206,9 @@ function cdcf_translation_notice(int $original_id, string $kind, array $data): v
         'kind'          => $kind,
         'post_id'       => $original_id,
         'post_type'     => $post_type,
+        // The language a failure is about, so that the website settles
+        // only that one; '' on a success.
+        'lang'          => (string) ($data['lang'] ?? ''),
         'recipient_ids' => $recipients,
     ]);
 }

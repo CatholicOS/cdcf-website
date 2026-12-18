@@ -32,6 +32,7 @@ const notice = (recipientIds: number[], postType = 'post'): ActivityEvent => ({
   kind: 'translation_complete',
   postId: 1,
   postType,
+  lang: '',
   recipientIds,
 })
 const job: ActivityEvent = {
@@ -172,6 +173,7 @@ describe('parseActivityEvent', () => {
         kind: 'translation_failed',
         post_id: 1,
         post_type: 'post',
+        lang: 'de',
         recipient_ids: [3],
       })
     ).toEqual({
@@ -180,8 +182,19 @@ describe('parseActivityEvent', () => {
       kind: 'translation_failed',
       postId: 1,
       postType: 'post',
+      lang: 'de',
       recipientIds: [3],
     })
+  })
+
+  it('maps a notice event without a language, and an integer time', () => {
+    const n = parseActivityEvent({
+      type: 'notice',
+      at: 1700000000,
+      kind: 'translation_complete',
+      post_id: 1,
+    })
+    expect(n && n.type === 'notice' && [n.lang, n.at]).toEqual(['', 1700000000])
   })
 
   it('maps a job event', () => {

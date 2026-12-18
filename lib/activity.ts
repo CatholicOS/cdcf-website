@@ -41,6 +41,8 @@ export interface NoticeEvent {
   kind: 'translation_failed' | 'translation_complete'
   postId: number
   postType: string
+  /** The language that failed, on a failure; '' when WordPress did not say. */
+  lang: string
   recipientIds: number[]
 }
 
@@ -154,6 +156,7 @@ export function parseActivityEvent(raw: unknown): ActivityEvent | null {
         kind: e.kind as NoticeEvent['kind'],
         postId: Number(e.post_id),
         postType: String(e.post_type ?? ''),
+        lang: String(e.lang ?? ''),
         recipientIds: ids(e.recipient_ids),
       }
     case 'job':

@@ -11,6 +11,11 @@ import type {
 
 /** Fallback cadence while the stream is down: snapshot and stream retry. */
 export const ACTIVITY_POLL_MS = 60_000
+/**
+ * While the stream is open the snapshot is read again this often (tab
+ * visible only): publishing is best effort, so an event can be lost.
+ */
+export const ACTIVITY_RESYNC_MS = 5 * 60_000
 /** Events for an item the snapshot lacks are batched into one refetch. */
 export const REFETCH_DEBOUNCE_MS = 1_000
 /** Fired on `window` for each notice event; `detail` is the NoticeEvent. */
@@ -81,13 +86,15 @@ export function applyActivityEvent(
     case 'notice': {
       if (event.kind !== 'translation_failed')
         return { snapshot, refetch: false }
+      // Without the language, WordPress knows which one gave up.
+      if (!event.lang) return { snapshot, refetch: true }
       const items = snapshot.items.map((item) =>
         item.originalId !== event.postId
           ? item
           : {
               ...item,
               languages: item.languages.map((l) =>
-                l.status === 'retrying'
+                l.lang === event.lang && l.status === 'retrying'
                   ? { ...l, status: 'failed' as const }
                   : l
               ),
@@ -191,6 +198,7 @@ export function useActivity(): ActivityState {
     let source: EventSource | null = null
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     let refetchTimer: ReturnType<typeof setTimeout> | null = null
+    let resyncTimer: ReturnType<typeof setInterval> | null = null
     // Events received while a snapshot is being fetched: those newer than
     // it are applied to it again once it arrives.
     let received: ActivityEvent[] = []
@@ -204,6 +212,10 @@ export function useActivity(): ActivityState {
       const since = received.slice(from)
       if (fetching === 0) received = []
       if (!next) return null
+      // Requests can overlap: one read before the snapshot shown is older.
+      const shown = current.current
+      if (shown && next.generatedAt > 0 && next.generatedAt < shown.generatedAt)
+        return null
       return since
         .filter((event) => event.at >= next.generatedAt)
         .reduce((s, event) => applyActivityEvent(s, event).snapshot, next)
@@ -219,6 +231,8 @@ export function useActivity(): ActivityState {
       source = null
       if (retryTimer) clearTimeout(retryTimer)
       if (refetchTimer) clearTimeout(refetchTimer)
+      if (resyncTimer) clearInterval(resyncTimer)
+      resyncTimer = null
     }
 
     const refetchSoon = () => {
@@ -272,12 +286,23 @@ export function useActivity(): ActivityState {
       }
     }
 
+    // Only while the stream is open: the fallback polls on its own.
+    resyncTimer = setInterval(() => {
+      if (!source || document.visibilityState !== 'visible') return
+      void refresh().then((next) => {
+        if (!stopped && next) take(next)
+      })
+    }, ACTIVITY_RESYNC_MS)
+
     connect()
     return stop
   }, [replace])
 
   const retry = useCallback(
     async (postId: number) => {
+      const before = (current.current?.items ?? []).flatMap((item) =>
+        item.languages.filter((l) => l.postId === postId)
+      )
       const res = await fetch('/api/activity/retry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -289,6 +314,11 @@ export function useActivity(): ActivityState {
       if (!res.ok) throw new Error(`retry_failed_${res.status}`)
       const base = current.current
       if (!base) return
+      // A language the stream updated while WordPress answered keeps that
+      // newer state.
+      const changed = (l: ActivityLanguage) =>
+        l.postId === postId && !before.includes(l)
+      if (base.items.some((item) => item.languages.some(changed))) return
       replace({
         ...base,
         items: base.items.map((item) => ({

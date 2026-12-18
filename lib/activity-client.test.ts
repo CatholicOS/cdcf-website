@@ -3,6 +3,7 @@ import { act, createElement, useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ACTIVITY_POLL_MS,
+  ACTIVITY_RESYNC_MS,
   applyActivityEvent,
   NOTICE_EVENT,
   runningCount,
@@ -138,10 +139,49 @@ describe('applyActivityEvent', () => {
       kind: 'translation_failed',
       postId: 10,
       postType: 'post',
+      lang: 'de',
       recipientIds: [1],
     }
     s = applyActivityEvent(s, notice).snapshot
     expect(lang(s, 12)?.status).toBe('failed')
+  })
+
+  it('a failure notice settles only its own language', () => {
+    const s = snapshot()
+    s.items[0].languages = s.items[0].languages.map((l) => ({
+      ...l,
+      status: 'retrying' as const,
+    }))
+    const notice: ActivityEvent = {
+      type: 'notice',
+      at: 1300,
+      kind: 'translation_failed',
+      postId: 10,
+      postType: 'post',
+      lang: 'de',
+      recipientIds: [1],
+    }
+    const result = applyActivityEvent(s, notice)
+    expect(lang(result.snapshot, 12)?.status).toBe('failed')
+    // Italian is still being retried.
+    expect(lang(result.snapshot, 11)?.status).toBe('retrying')
+    expect(result.refetch).toBe(false)
+  })
+
+  it('refetches on a failure notice that does not name its language', () => {
+    const s = snapshot()
+    s.items[0].languages[1].status = 'retrying'
+    const result = applyActivityEvent(s, {
+      type: 'notice',
+      at: 1300,
+      kind: 'translation_failed',
+      postId: 10,
+      postType: 'post',
+      lang: '',
+      recipientIds: [1],
+    })
+    expect(result.refetch).toBe(true)
+    expect(lang(result.snapshot, 12)?.status).toBe('retrying')
   })
 
   it('updates, adds and drops jobs', () => {
@@ -271,6 +311,7 @@ describe('useActivity', () => {
         kind: 'translation_complete',
         postId: 10,
         postType: 'post',
+        lang: '',
         recipientIds: [1],
       })
     )
@@ -328,6 +369,76 @@ describe('useActivity', () => {
     await flush()
     expect(lang(current(), 11)?.status).toBe('completed')
     expect(lang(current(), 12)).toMatchObject({ status: 'processing', step: 2 })
+  })
+
+  it('keeps the newer snapshot when an older request answers last', async () => {
+    vi.useFakeTimers()
+    mount()
+    const es = FakeEventSource.instances[0]
+    act(() => es.emit('snapshot', snapshot({ generatedAt: 1000 })))
+    const answers: ((r: Response) => void)[] = []
+    fetchMock.mockImplementation(
+      () => new Promise<Response>((r) => answers.push(r))
+    )
+    // A refetch for an unknown original, then the stream fails and the
+    // fallback asks again while the first is still pending.
+    act(() => es.emit('message', translation({ originalId: 99 })))
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    act(() => es.fail())
+    await flush()
+    expect(answers).toHaveLength(2)
+    await act(async () => {
+      answers[1](json(snapshot({ generatedAt: 2000, items: [] })))
+    })
+    await flush()
+    await act(async () => {
+      answers[0](json(snapshot({ generatedAt: 1500 })))
+    })
+    await flush()
+    expect(current().generatedAt).toBe(2000)
+    expect(current().items).toEqual([])
+  })
+
+  it('reads the snapshot again every few minutes while the stream is open', async () => {
+    vi.useFakeTimers()
+    mount()
+    const es = FakeEventSource.instances[0]
+    act(() => es.emit('snapshot', snapshot({ generatedAt: 1000 })))
+    // A completion lost on the way: the snapshot still says enqueued.
+    const done = snapshot({ generatedAt: 2000 })
+    done.items[0].languages[1].status = 'completed'
+    fetchMock.mockResolvedValue(json(done))
+    await act(async () => {
+      vi.advanceTimersByTime(ACTIVITY_RESYNC_MS - 1)
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+    await act(async () => {
+      vi.advanceTimersByTime(1)
+    })
+    await flush()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/activity')
+    expect(lang(current(), 12)?.status).toBe('completed')
+    unmount()
+    unmount = () => {}
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('does not resync while the tab is hidden', async () => {
+    vi.useFakeTimers()
+    mount()
+    const es = FakeEventSource.instances[0]
+    act(() => es.emit('snapshot', snapshot()))
+    const visibility = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockReturnValue('hidden')
+    await act(async () => {
+      vi.advanceTimersByTime(ACTIVITY_RESYNC_MS)
+    })
+    visibility.mockRestore()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('switches to polling when the stream fails (503) and retries it', async () => {
@@ -398,5 +509,28 @@ describe('useActivity', () => {
       await expect(result.retry(12)).rejects.toThrow('retry_failed_409')
     })
     expect(lang(current(), 12)?.status).toBe('failed')
+  })
+
+  it('keeps progress the stream reported while a retry was pending', async () => {
+    mount()
+    const es = FakeEventSource.instances[0]
+    const s = snapshot()
+    s.items[0].languages[1].status = 'failed'
+    act(() => es.emit('snapshot', s))
+    let answer: (r: Response) => void = () => {}
+    fetchMock.mockReturnValue(new Promise<Response>((r) => (answer = r)))
+    let pending: Promise<void> = Promise.resolve()
+    act(() => {
+      pending = result.retry(12)
+    })
+    // The worker picked it up before WordPress answered the retry.
+    act(() =>
+      es.emit('message', translation({ status: 'processing', step: 3 }))
+    )
+    await act(async () => {
+      answer(json({ postId: 12, queued: 'de' }))
+      await pending
+    })
+    expect(lang(current(), 12)).toMatchObject({ status: 'processing', step: 3 })
   })
 })
