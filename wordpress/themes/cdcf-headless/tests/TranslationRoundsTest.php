@@ -26,6 +26,8 @@ final class TranslationRoundsTest extends TestCase
     /** @var list<int> */
     private array $editors = [3];
     private object $conn;
+    /** @var array<string, int> The original's Polylang group. */
+    private array $group = [];
 
     protected function setUp(): void
     {
@@ -34,6 +36,7 @@ final class TranslationRoundsTest extends TestCase
         $this->wpdb = new FakeWpdb();
         $GLOBALS['wpdb'] = $this->wpdb;
         $this->meta = [];
+        $this->group = ['en' => self::ORIGINAL] + self::TARGETS;
         foreach (self::TARGETS as $id) {
             $this->meta[$id]['_cdcf_translation_source'] = self::ORIGINAL;
         }
@@ -53,6 +56,8 @@ final class TranslationRoundsTest extends TestCase
         Functions\when('pll_get_post_language')->alias(
             fn ($id) => array_search((int) $id, self::TARGETS, true) ?: 'en'
         );
+        Functions\when('pll_languages_list')->justReturn(['en', 'it', 'es', 'fr', 'pt', 'de']);
+        Functions\when('pll_get_post_translations')->alias(fn () => $this->group);
         Functions\when('get_users')->alias(function (array $args) {
             return match ($args['capability'] ?? '') {
                 'manage_options'    => $this->admins,
@@ -84,12 +89,23 @@ final class TranslationRoundsTest extends TestCase
     private function queue(string ...$langs): void
     {
         foreach ($langs as $lang) {
+            $this->meta[self::TARGETS[$lang]]['_cdcf_translation_status'] = 'enqueued';
             cdcf_translation_round_join(self::ORIGINAL, $lang);
+        }
+    }
+
+    /** Languages translated in an earlier, finished round. */
+    private function translatedBefore(string ...$langs): void
+    {
+        foreach ($langs as $lang) {
+            $this->meta[self::TARGETS[$lang]]['_cdcf_translation_status'] = 'completed';
         }
     }
 
     private function complete(string $lang): void
     {
+        // The status setter writes the meta before announcing the change.
+        $this->meta[self::TARGETS[$lang]]['_cdcf_translation_status'] = 'completed';
         cdcf_translation_round_on_status_changed(self::TARGETS[$lang], 'completed');
     }
 
@@ -222,9 +238,48 @@ final class TranslationRoundsTest extends TestCase
         $this->assertCount(3, $this->notices());
     }
 
+    public function test_no_success_notice_while_another_language_is_missing(): void
+    {
+        unset($this->group['pt']);
+        $this->translatedBefore('it', 'es', 'fr');
+        $this->queue('de');
+        $this->complete('de');
+
+        $this->assertSame([], $this->notices());
+        $this->assertSame([], $this->noticeEvents());
+    }
+
+    public function test_no_success_notice_while_another_language_is_not_completed(): void
+    {
+        $this->translatedBefore('it', 'es', 'fr');
+        $this->meta[self::TARGETS['pt']]['_cdcf_translation_status'] = 'failed';
+        $this->queue('de');
+        $this->complete('de');
+
+        $this->assertSame([], $this->notices());
+    }
+
+    public function test_early_completion_before_others_join_sends_one_notice(): void
+    {
+        $this->queue('it');
+        $this->complete('it');
+        $this->assertSame([], $this->notices());
+
+        $this->queue('es', 'fr', 'pt', 'de');
+        foreach (['es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+
+        $notices = $this->notices();
+        $this->assertSame([1, 3, 9], array_column($notices, 'user_id'));
+        $this->assertSame(['it', 'es', 'fr', 'pt', 'de'], $notices[0]['data']['languages']);
+        $this->assertCount(1, $this->noticeEvents());
+    }
+
     public function test_admin_who_is_the_author_is_notified_once(): void
     {
         $this->author = 1;
+        $this->translatedBefore('it', 'es', 'fr', 'pt');
         $this->queue('de');
         $this->complete('de');
         cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'timeout');
@@ -263,6 +318,7 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame([1], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_complete'));
         $this->assertSame([1], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_failed'));
 
+        $this->translatedBefore('it', 'es', 'fr', 'pt');
         $this->queue('de');
         $this->complete('de');
         $this->assertSame([1], array_column($this->notices(), 'user_id'));

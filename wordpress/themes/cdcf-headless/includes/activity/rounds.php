@@ -4,7 +4,8 @@
  *
  * A round is the set of languages of one original queued together (Translate
  * All, a Substack import, a bio save, …), kept on the original. Once every
- * language of the round has completed, one success notice is written; a
+ * language of the round has completed, and the item then has a completed
+ * translation in every other language, one success notice is written; a
  * language whose last automatic attempt failed writes a failure notice and
  * keeps the round open until a Retry completes it.
  * Design: docs/superpowers/specs/2026-12-18-translation-activity-design.md.
@@ -126,6 +127,36 @@ function cdcf_translation_notice_recipients(int $original_id, string $kind): arr
     return array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
 }
 
+/**
+ * The languages an item is translated into, when every Polylang language
+ * other than the original's has a translation whose status is completed;
+ * null while any is missing or not completed.
+ *
+ * @return list<string>|null
+ */
+function cdcf_translation_item_completed_languages(int $original_id): ?array {
+    if (!function_exists('pll_languages_list') || !function_exists('pll_get_post_translations')
+        || !function_exists('pll_get_post_language')) {
+        return null;
+    }
+    $own     = (string) pll_get_post_language($original_id, 'slug');
+    $group   = (array) pll_get_post_translations($original_id);
+    $targets = [];
+    foreach ((array) pll_languages_list(['fields' => 'slug']) as $lang) {
+        $lang = (string) $lang;
+        if ($lang === $own) {
+            continue;
+        }
+        $post_id = (int) ($group[$lang] ?? 0);
+        if ($post_id <= 0 || $post_id === $original_id
+            || get_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, true) !== 'completed') {
+            return null;
+        }
+        $targets[] = $lang;
+    }
+    return $targets === [] ? null : $targets;
+}
+
 /** The original a translation target was made from, or 0. */
 function cdcf_translation_round_original_id(int $target_id): int {
     $original_id = (int) get_post_meta($target_id, '_cdcf_translation_source', true);
@@ -178,10 +209,15 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
             if (!cdcf_translation_round_settle($original_id, $lang, 'completed')) {
                 return;
             }
-            $round     = cdcf_translation_round_get($original_id);
-            $languages = array_keys($round['languages'] ?? []);
-            if ($languages === [$lang] && in_array($lang, (array) ($round['repeats'] ?? []), true)) {
+            $round = cdcf_translation_round_get($original_id);
+            if (array_keys($round['languages'] ?? []) === [$lang]
+                && in_array($lang, (array) ($round['repeats'] ?? []), true)) {
                 return; // A lone retry of a language the last round finished.
+            }
+            // The notice says the item is translated into every language.
+            $languages = cdcf_translation_item_completed_languages($original_id);
+            if ($languages === null) {
+                return;
             }
             cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages]);
         });
