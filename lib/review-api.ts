@@ -100,6 +100,8 @@ export interface WpRequestInit {
   body?: FormData
   /** Public route: send no Authorization header and need no session. */
   anonymous?: boolean
+  /** Abandons the request when the caller goes away. */
+  signal?: AbortSignal
 }
 
 export async function wpRequest<T>(
@@ -122,6 +124,7 @@ export async function wpRequest<T>(
     headers,
     body,
     cache: 'no-store',
+    ...(init.signal ? { signal: init.signal } : {}),
   })
   const data = await readJson(response)
   if (!response.ok) {

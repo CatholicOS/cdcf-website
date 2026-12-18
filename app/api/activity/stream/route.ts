@@ -47,6 +47,10 @@ export async function GET(request: Request) {
   const buffered: ActivityEvent[] = []
   let deliver: ((event: ActivityEvent) => void) | null = null
   let lostEarly = false
+  // Past BUFFER_MAX the buffer can no longer be trusted (a completion may
+  // have been dropped): the stream is refused and the browser falls back
+  // to a fresh snapshot.
+  let overflowed = false
   let close: (() => void) | null = null
   const unsubscribe = subscribeActivity(
     (event) => {
@@ -54,8 +58,12 @@ export async function GET(request: Request) {
         deliver(event)
         return
       }
+      if (overflowed) return
       buffered.push(event)
-      if (buffered.length > BUFFER_MAX) buffered.shift()
+      if (buffered.length > BUFFER_MAX) {
+        overflowed = true
+        buffered.length = 0
+      }
     },
     () => {
       if (close) close()
@@ -63,23 +71,44 @@ export async function GET(request: Request) {
     }
   )
 
+  // Until the stream exists, leaving only releases the subscription; the
+  // stream's own stop() takes over once it starts.
+  let released = false
+  const release = () => {
+    if (released) return
+    released = true
+    unsubscribe()
+    request.signal.removeEventListener('abort', onAbort)
+  }
+  let stop = release
+  const onAbort = () => stop()
+  if (request.signal.aborted) release()
+  else request.signal.addEventListener('abort', onAbort)
+
   let snapshot: ActivitySnapshot
   try {
-    snapshot = await fetchActivity(session)
+    snapshot = await fetchActivity(session, request.signal)
   } catch (err) {
-    unsubscribe()
+    release()
+    if (request.signal.aborted) return new Response(null, { status: 499 })
     return reviewErrorResponse(err)
+  }
+  if (request.signal.aborted) {
+    release()
+    return new Response(null, { status: 499 })
   }
   // Nothing to show: 204 tells EventSource not to reconnect.
   if (snapshot.role === 'none') {
-    unsubscribe()
+    release()
     return new Response(null, { status: 204 })
   }
-  if (lostEarly) return unavailable()
+  if (lostEarly || overflowed) {
+    release()
+    return unavailable()
+  }
 
   const scope: ActivityScope = { role: snapshot.role, userId: snapshot.userId }
   const encoder = new TextEncoder()
-  let stop = () => {}
 
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -100,9 +129,8 @@ export async function GET(request: Request) {
       stop = () => {
         if (closed) return
         closed = true
-        unsubscribe()
+        release()
         clearInterval(timer)
-        request.signal.removeEventListener('abort', stop)
         try {
           controller.close()
         } catch {
@@ -114,13 +142,15 @@ export async function GET(request: Request) {
       write(sseFrame(++id, snapshot, 'snapshot'))
       // Buffered events published before WordPress began reading the
       // snapshot are already in it; applied after it they would undo it
-      // (a step overwriting a completed language).
+      // (a step overwriting a completed language). Notices are not in the
+      // snapshot, so every one is passed on: the bell refreshes on them.
       for (const event of buffered.splice(0)) {
-        if (event.at >= snapshot.generatedAt) send(event)
+        if (event.type === 'notice' || event.at >= snapshot.generatedAt) {
+          send(event)
+        }
       }
       deliver = send
       if (request.signal.aborted) stop()
-      else request.signal.addEventListener('abort', stop)
     },
     cancel() {
       stop()

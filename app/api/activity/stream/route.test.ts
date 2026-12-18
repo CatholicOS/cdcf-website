@@ -213,6 +213,55 @@ describe('GET /api/activity/stream', () => {
     expect(third).toBe(`id: 3\ndata: ${JSON.stringify(translation([4], 50))}`)
   })
 
+  it('answers 503 when more events arrive than it can buffer during the snapshot', async () => {
+    // A completion evicted from the buffer would leave the browser showing
+    // the language as running; its fallback fetches a fresh snapshot.
+    fetchActivity.mockImplementation(async () => {
+      for (let i = 0; i < 1_001; i++) emit(translation([4], 200 + i))
+      return snapshot
+    })
+    const res = await get()
+    expect(res.status).toBe(503)
+    expect(redis.listeners.size).toBe(0)
+  })
+
+  it('stops listening when the browser leaves while the snapshot is fetched', async () => {
+    let finish!: (s: ActivitySnapshot) => void
+    fetchActivity.mockImplementation(
+      () => new Promise<ActivitySnapshot>((resolve) => (finish = resolve))
+    )
+    const pending = get()
+    await vi.waitFor(() => expect(fetchActivity).toHaveBeenCalled())
+    expect(redis.listeners.size).toBe(1)
+    controller.abort()
+    // Released at once, not when WordPress answers.
+    expect(redis.listeners.size).toBe(0)
+    finish(snapshot)
+    const res = await pending
+    expect(res.body).toBeNull()
+    expect(redis.listeners.size).toBe(0)
+  })
+
+  it('passes on a notice published before the snapshot was read', async () => {
+    // Notices are not part of the snapshot: the bell refreshes on them.
+    const notice: ActivityEvent = {
+      type: 'notice',
+      at: 100.25,
+      kind: 'translation_failed',
+      postId: 10,
+      postType: 'post',
+      lang: 'it',
+      recipientIds: [4],
+    }
+    fetchActivity.mockImplementation(async () => {
+      emit(notice)
+      return { ...snapshot, generatedAt: 100.5 }
+    })
+    const res = await get()
+    const frames = await readFrames(res, 2)
+    expect(frames[1]).toBe(`id: 2\ndata: ${JSON.stringify(notice)}`)
+  })
+
   it('closes open streams when the subscriber disconnects', async () => {
     const res = await get()
     await readFrames(res, 1)
@@ -250,7 +299,7 @@ describe('GET /api/activity/stream', () => {
 
   it('starts with the snapshot, then writes only events the caller may see', async () => {
     const res = await get()
-    expect(fetchActivity).toHaveBeenCalledWith(session)
+    expect(fetchActivity).toHaveBeenCalledWith(session, expect.any(AbortSignal))
     const [first] = await readFrames(res, 1)
     expect(first).toBe(
       `id: 1\nevent: snapshot\ndata: ${JSON.stringify(snapshot)}`

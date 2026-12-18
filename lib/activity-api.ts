@@ -39,9 +39,14 @@ interface WireSnapshot {
 }
 
 export async function fetchActivity(
-  session: Session | null
+  session: Session | null,
+  signal?: AbortSignal
 ): Promise<ActivitySnapshot> {
-  const w = await wpRequest<WireSnapshot>(session, '/cdcf/v1/activity')
+  const w = await wpRequest<WireSnapshot>(
+    session,
+    '/cdcf/v1/activity',
+    signal ? { signal } : {}
+  )
   return {
     role: w.role,
     userId: w.user_id,

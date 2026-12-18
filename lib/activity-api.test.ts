@@ -118,6 +118,13 @@ describe('activity-api', () => {
     })
   })
 
+  it('passes the abort signal on to WordPress', async () => {
+    fetchMock.mockResolvedValue(ok({ role: 'none', user_id: 0, items: [] }))
+    const controller = new AbortController()
+    await fetchActivity(session, controller.signal)
+    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal)
+  })
+
   it('defaults missing jobs to an empty list', async () => {
     fetchMock.mockResolvedValue(ok({ role: 'none', user_id: 0, items: [] }))
     const snap = await fetchActivity(session)
