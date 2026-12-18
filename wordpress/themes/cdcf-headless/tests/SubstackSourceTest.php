@@ -210,6 +210,59 @@ final class SubstackSourceTest extends TestCase
         );
     }
 
+    /** @param array<string,mixed> $attrs */
+    private static function embed(string $class, array|string $attrs, string $inside = ''): string
+    {
+        $json = is_string($attrs) ? $attrs : json_encode($attrs);
+        return "<div class=\"{$class}\" data-attrs=\"" . htmlspecialchars($json, ENT_QUOTES) . "\">{$inside}</div>";
+    }
+
+    public function test_a_tweet_becomes_a_quotation_with_a_link(): void
+    {
+        $tweet = self::embed(
+            'tweet',
+            ['url' => 'https://x.com/a/status/1', 'full_text' => 'Hello & welcome', 'username' => 'a', 'name' => 'Ann'],
+            '<a class="tweet-link-top" href="https://x.com/a/status/1"><div class="tweet-header">Ann</div></a><div class="tweet-text">Hello &amp; welcome</div>'
+        );
+
+        $this->assertSame(
+            '<p>See:</p><blockquote><p>Hello &amp; welcome</p><p>— Ann (@a) · <a href="https://x.com/a/status/1">View on X</a></p></blockquote>',
+            cdcf_clean_substack_html('<p>See:</p>' . $tweet)
+        );
+    }
+
+    public function test_a_tweet_without_its_text_quotes_what_it_shows(): void
+    {
+        $tweet = self::embed('tweet', ['url' => 'https://x.com/a/status/1'], '<div class="tweet-text">Shown</div>');
+
+        $this->assertSame(
+            '<blockquote><p>Shown</p><p><a href="https://x.com/a/status/1">View on X</a></p></blockquote>',
+            cdcf_clean_substack_html($tweet)
+        );
+    }
+
+    public function test_an_embedded_post_becomes_a_link_with_its_title(): void
+    {
+        $post = self::embed(
+            'embedded-post-wrap',
+            ['url' => 'https://x.substack.com/p/y', 'title' => 'Why Y'],
+            '<div class="embedded-post"><div class="embedded-post-title">Why Y</div></div>'
+        );
+
+        $this->assertSame('<p><a href="https://x.substack.com/p/y">Why Y</a></p>', cdcf_clean_substack_html($post));
+    }
+
+    public function test_an_embed_without_readable_attributes_keeps_its_first_link(): void
+    {
+        $odd = self::embed('tweet', 'not json', '<a href="http://x.com/1">old</a><a href="https://x.com/a/status/2">Hello</a>');
+        $none = self::embed('embedded-post-wrap', ['url' => 'javascript:alert(1)'], '<p>Nothing</p>');
+
+        $this->assertSame(
+            '<p><a href="https://x.com/a/status/2">https://x.com/a/status/2</a></p>',
+            cdcf_clean_substack_html($odd . $none)
+        );
+    }
+
     public function test_footnotes_stay_linked(): void
     {
         $clean = cdcf_clean_substack_html(

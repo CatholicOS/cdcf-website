@@ -145,8 +145,63 @@ function cdcf_unwrap_element(DOMElement $element): void {
 }
 
 /**
+ * Replace an embedded tweet with a quotation of it and a link, and an
+ * embedded Substack post with a link under its title. Without readable
+ * details, the embed becomes its first link, or goes.
+ */
+function cdcf_replace_substack_embed(DOMDocument $document, DOMElement $embed): void {
+    $attrs = json_decode($embed->getAttribute('data-attrs'), true);
+    $attrs = is_array($attrs) ? $attrs : [];
+    $url   = is_string($attrs['url'] ?? null) && str_starts_with($attrs['url'], 'https://') ? $attrs['url'] : '';
+    $text  = static fn(string $key): string => is_string($attrs[$key] ?? null) ? trim($attrs[$key]) : '';
+    $link  = static function (string $href, string $label) use ($document): DOMElement {
+        $a = $document->createElement('a');
+        $a->setAttribute('href', $href);
+        $a->appendChild($document->createTextNode($label));
+        return $a;
+    };
+
+    if ($url === '') {
+        $replacement = null;
+        foreach ($embed->getElementsByTagName('a') as $a) {
+            $href = $a->getAttribute('href');
+            if (str_starts_with($href, 'https://')) {
+                $replacement = $document->createElement('p');
+                $replacement->appendChild($link($href, $href));
+                break;
+            }
+        }
+    } elseif (str_contains(' ' . $embed->getAttribute('class') . ' ', ' tweet ')) {
+        $words  = $text('full_text') !== '' ? $text('full_text') : trim((string) preg_replace('/\s+/u', ' ', $embed->textContent));
+        $handle = $text('username');
+        $author = trim($text('name') . ($handle !== '' ? " (@{$handle})" : ''));
+        $replacement = $document->createElement('blockquote');
+        if ($words !== '') {
+            $quote = $document->createElement('p');
+            $quote->appendChild($document->createTextNode($words));
+            $replacement->appendChild($quote);
+        }
+        $credit = $document->createElement('p');
+        if ($author !== '') {
+            $credit->appendChild($document->createTextNode("— {$author} · "));
+        }
+        $credit->appendChild($link($url, 'View on X'));
+        $replacement->appendChild($credit);
+    } else {
+        $replacement = $document->createElement('p');
+        $replacement->appendChild($link($url, $text('title') !== '' ? $text('title') : $url));
+    }
+
+    if ($replacement) {
+        $embed->parentNode->insertBefore($replacement, $embed);
+    }
+    $embed->parentNode->removeChild($embed);
+}
+
+/**
  * A post's text without Substack's forms, buttons, wrappers and attributes.
- * An embed (a video, for example) becomes a link to its address.
+ * An embed (a video, for example) becomes a link to its address; a tweet a
+ * quotation with a link, and another Substack post a link under its title.
  */
 function cdcf_clean_substack_html(string $html): string {
     $document = new DOMDocument();
@@ -169,6 +224,13 @@ function cdcf_clean_substack_html(string $html): string {
     foreach ($remove as $query) {
         foreach (iterator_to_array($xpath->query($query)) as $node) {
             $node->parentNode?->removeChild($node);
+        }
+    }
+
+    $embeds = "//div[@data-attrs][contains(concat(' ', @class, ' '), ' tweet ') or contains(@class, 'embedded-post')]";
+    foreach (iterator_to_array($xpath->query($embeds)) as $embed) {
+        if ($embed->parentNode) { // Not inside an embed already replaced.
+            cdcf_replace_substack_embed($document, $embed);
         }
     }
 
