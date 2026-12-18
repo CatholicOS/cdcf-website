@@ -75,6 +75,7 @@ final class SubstackSourceTest extends TestCase
         $this->assertSame(['one', 'two'], array_column($posts, 'slug'));
         $this->assertSame([
             'url'      => self::POST . 'one',
+            'id'       => 0,
             'slug'     => 'one',
             'title'    => 'Title one',
             'subtitle' => 'Subtitle',
@@ -87,6 +88,17 @@ final class SubstackSourceTest extends TestCase
         $this->assertStringContainsString('limit=25', $asked[0][0]);
         $this->assertStringContainsString('cursor=abc', $asked[1][0]);
         $this->assertStringContainsString('CatholicDigitalCommons-website', $asked[0][1]['user-agent']);
+    }
+
+    public function test_an_entry_carries_substacks_number_for_the_post(): void
+    {
+        $this->answer([200, ['posts' => [
+            self::archivePost('one', ['id' => 42]),
+            self::archivePost('two', ['id' => 'x']),
+            self::archivePost('three', ['id' => -3]),
+        ]]]);
+
+        $this->assertSame([42, 0, 0], array_column(cdcf_substack_archive(), 'id'));
     }
 
     public function test_leaves_out_posts_that_are_not_public_or_not_ours(): void

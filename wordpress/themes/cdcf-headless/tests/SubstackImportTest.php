@@ -559,6 +559,91 @@ final class SubstackImportTest extends TestCase
         $this->assertSame([self::URL . ' (it)'], $this->options['cdcf_substack_deleted']);
     }
 
+    /** The same post at another address, with the same text. */
+    private function rename(): void
+    {
+        $this->archive = [self::entry('new', ['id' => 42, 'title' => 'Same'])];
+        $this->bodies['new'] = '<p>Same text</p>';
+    }
+
+    private function importNumbered(): void
+    {
+        $this->archive = [self::entry('one', ['id' => 42, 'title' => 'Same'])];
+        $this->bodies['one'] = '<p>Same text</p>';
+        $this->importAndTranslate();
+    }
+
+    public function test_a_renamed_post_is_followed_not_imported_again(): void
+    {
+        $this->importNumbered();
+        $inserts = $this->inserts;
+        $this->rename();
+
+        cdcf_import_substack();
+
+        $new = 'https://catholicdigitalcommons.substack.com/p/new';
+        $this->assertSame($inserts, $this->inserts);
+        $this->assertSame([], $this->queued);
+        $this->assertSame($new, $this->meta[100]['substack_url']);
+        foreach ($this->groups[100] as $translation) {
+            $this->assertSame($new, $this->meta[$translation]['substack_url']);
+        }
+    }
+
+    public function test_an_article_imported_before_learns_its_number(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        $this->archive = [self::entry('one', ['id' => 42])];
+
+        cdcf_import_substack();
+
+        $this->assertSame(42, (int) $this->meta[100]['_cdcf_substack_id']);
+    }
+
+    public function test_an_entry_without_a_number_is_matched_by_address(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        $inserts = $this->inserts;
+        $this->archive = [self::entry('two', ['id' => 0]), self::entry('one', ['id' => 0])];
+
+        cdcf_import_substack();
+
+        $this->assertSame($inserts + 1, $this->inserts);
+        $this->assertSame(self::URL, $this->meta[100]['substack_url']);
+    }
+
+    public function test_a_deleted_article_stays_deleted_after_a_rename(): void
+    {
+        $this->importNumbered();
+        $this->posts[100]['post_type'] = 'post';
+        cdcf_remember_deleted_substack_article(100);
+        unset($this->posts[100], $this->meta[100]);
+        $inserts = $this->inserts;
+        $this->rename();
+
+        cdcf_import_substack();
+
+        $this->assertSame($inserts, $this->inserts);
+        $this->assertSame([], $this->queued);
+    }
+
+    public function test_a_deleted_translation_stays_deleted_after_a_rename(): void
+    {
+        $this->importNumbered();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+        cdcf_remember_deleted_substack_article($it);
+        unset($this->posts[$it], $this->meta[$it], $this->groups[100]['it']);
+        $this->rename();
+        $this->bodies['new'] = '<p>Corrected</p>';
+
+        cdcf_import_substack();
+
+        $this->assertSame(['es', 'fr', 'pt', 'de'], $this->queued);
+    }
+
     public function test_an_article_that_could_not_be_published_is_tried_again(): void
     {
         $this->archive = [self::entry()];

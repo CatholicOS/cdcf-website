@@ -69,6 +69,8 @@ function cdcf_substack_entry($entry): ?array {
 
     return [
         'url'      => $url,
+        // Substack's number for the post, which stays when its address changes; 0 when unknown.
+        'id'       => filter_var($entry['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0,
         'slug'     => $slug,
         'title'    => trim((string) ($entry['title'] ?? '')),
         'subtitle' => trim((string) ($entry['subtitle'] ?? '')),
