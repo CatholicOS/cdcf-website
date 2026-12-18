@@ -224,11 +224,15 @@ function cdcf_activity_jobs(int $now): array {
  * What the user may see now: their role, the translations, and for
  * administrators the queue's other jobs.
  *
- * @return array{role: string, user_id: int, items: list<array<string, mixed>>, jobs: list<array<string, mixed>>}
+ * `generated_at` is taken before anything is read, so an event published
+ * earlier (its `at`) is already reflected here and the website may drop it.
+ *
+ * @return array{role: string, user_id: int, generated_at: float, items: list<array<string, mixed>>, jobs: list<array<string, mixed>>}
  */
 function cdcf_activity_snapshot(int $user_id): array {
-    $role = cdcf_activity_role($user_id);
-    $out  = ['role' => $role, 'user_id' => $user_id, 'items' => [], 'jobs' => []];
+    $generated_at = microtime(true);
+    $role         = cdcf_activity_role($user_id);
+    $out          = ['role' => $role, 'user_id' => $user_id, 'generated_at' => $generated_at, 'items' => [], 'jobs' => []];
     if ($role === 'none') {
         return $out;
     }

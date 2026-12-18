@@ -18,6 +18,7 @@ import { renderDom } from '@/components/testing/renderDom'
 const snapshot = (over: Partial<ActivitySnapshot> = {}): ActivitySnapshot => ({
   role: 'admin',
   userId: 1,
+  generatedAt: 0,
   items: [
     {
       originalId: 10,
@@ -296,6 +297,37 @@ describe('useActivity', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0][0]).toBe('/api/activity')
     expect(result.snapshot?.items).toEqual([])
+  })
+
+  it('keeps events newer than a refetched snapshot, drops older ones', async () => {
+    vi.useFakeTimers()
+    mount()
+    const es = FakeEventSource.instances[0]
+    act(() => es.emit('snapshot', snapshot()))
+    let answer: (r: Response) => void = () => {}
+    fetchMock.mockReturnValue(new Promise<Response>((r) => (answer = r)))
+    act(() => es.emit('message', translation({ originalId: 99 })))
+    await act(async () => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // While WordPress answers: one event from before its snapshot was
+    // read, one from after.
+    act(() =>
+      es.emit(
+        'message',
+        translation({ postId: 11, lang: 'it', status: 'processing', at: 1400 })
+      )
+    )
+    act(() =>
+      es.emit('message', translation({ status: 'processing', at: 1600 }))
+    )
+    await act(async () => {
+      answer(json(snapshot({ generatedAt: 1500 })))
+    })
+    await flush()
+    expect(lang(current(), 11)?.status).toBe('completed')
+    expect(lang(current(), 12)).toMatchObject({ status: 'processing', step: 2 })
   })
 
   it('switches to polling when the stream fails (503) and retries it', async () => {

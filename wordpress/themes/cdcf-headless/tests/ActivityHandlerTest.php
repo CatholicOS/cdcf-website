@@ -209,10 +209,15 @@ final class ActivityHandlerTest extends TestCase
     {
         $this->scriptRounds();
 
+        $before   = microtime(true);
         $snapshot = cdcf_activity_snapshot(self::AUTHOR);
+        $after    = microtime(true);
 
         $this->assertSame('owner', $snapshot['role']);
         $this->assertSame(self::AUTHOR, $snapshot['user_id']);
+        $this->assertIsFloat($snapshot['generated_at']);
+        $this->assertGreaterThanOrEqual($before, $snapshot['generated_at']);
+        $this->assertLessThanOrEqual($after, $snapshot['generated_at']);
         $this->assertSame([10], $this->originalIds($snapshot));
         $this->assertSame([], $snapshot['jobs']);
         $json = json_encode($snapshot);
@@ -293,6 +298,8 @@ final class ActivityHandlerTest extends TestCase
     {
         $snapshot = cdcf_activity_snapshot(self::SUBSCRIBER);
 
+        $this->assertIsFloat($snapshot['generated_at']);
+        unset($snapshot['generated_at']);
         $this->assertSame(['role' => 'none', 'user_id' => self::SUBSCRIBER, 'items' => [], 'jobs' => []], $snapshot);
         $this->assertSame([], $this->wpdb->queries);
     }

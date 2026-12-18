@@ -87,6 +87,7 @@ describe('sseFrame', () => {
   it('keeps a title with newlines on one data line', () => {
     const snap: ActivitySnapshot = {
       role: 'admin',
+      generatedAt: 0,
       userId: 1,
       items: [
         {

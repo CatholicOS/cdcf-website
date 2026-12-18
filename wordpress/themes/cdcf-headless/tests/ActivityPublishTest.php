@@ -52,12 +52,17 @@ final class ActivityPublishTest extends TestCase
         $conn = $this->fakeConnection();
         Monkey\Filters\expectApplied('cdcf_activity_redis')->andReturn($conn);
 
+        $before = microtime(true);
         $this->assertTrue(cdcf_activity_publish(['type' => 'translation', 'post_id' => 20]));
+        $after = microtime(true);
 
         $this->assertSame('cdcf:activity', $conn->published[0][0]);
         $decoded = json_decode($conn->published[0][1], true);
         $this->assertSame(20, $decoded['post_id']);
-        $this->assertIsInt($decoded['at']);
+        // Sub-second, so that the website can order events against a snapshot.
+        $this->assertIsFloat($decoded['at']);
+        $this->assertGreaterThanOrEqual($before, $decoded['at']);
+        $this->assertLessThanOrEqual($after, $decoded['at']);
     }
 
     public function test_publish_survives_a_connection_that_throws(): void

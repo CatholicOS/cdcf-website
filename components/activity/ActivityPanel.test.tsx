@@ -29,6 +29,7 @@ const language = (over: Partial<ActivityLanguage>): ActivityLanguage => ({
 const fixture = (over: Partial<ActivitySnapshot> = {}): ActivitySnapshot => ({
   role: 'admin',
   userId: 1,
+  generatedAt: 0,
   items: [
     {
       originalId: 10,

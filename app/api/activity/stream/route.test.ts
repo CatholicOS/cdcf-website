@@ -36,14 +36,15 @@ const session = { user: { email: 'a@example.org' } }
 const snapshot: ActivitySnapshot = {
   role: 'owner',
   userId: 4,
+  generatedAt: 0,
   items: [],
   jobs: [],
 }
 
-function translation(ownerIds: number[]): ActivityEvent {
+function translation(ownerIds: number[], at = 1): ActivityEvent {
   return {
     type: 'translation',
-    at: 1,
+    at,
     postId: 12,
     originalId: 10,
     postType: 'post',
@@ -165,6 +166,51 @@ describe('GET /api/activity/stream', () => {
     emit(translation([4]))
     const [third] = await readFrames(res, 1)
     expect(third).toBe(`id: 3\ndata: ${JSON.stringify(translation([4]))}`)
+  })
+
+  it('drops buffered events older than the snapshot, keeps newer and live ones', async () => {
+    // The snapshot already shows German as completed; a step published
+    // before it was read must not turn it back into processing.
+    const done: ActivitySnapshot = {
+      ...snapshot,
+      generatedAt: 100.5,
+      items: [
+        {
+          originalId: 10,
+          postType: 'post',
+          title: 'T',
+          link: '/t',
+          roundStartedAt: 90,
+          languages: [
+            {
+              lang: 'it',
+              postId: 12,
+              status: 'completed',
+              step: 7,
+              steps: 7,
+              stepAt: 100,
+              attempt: 1,
+              error: '',
+            },
+          ],
+        },
+      ],
+    }
+    fetchActivity.mockImplementation(async () => {
+      emit(translation([4], 100.25))
+      emit(translation([4], 100.75))
+      return done
+    })
+    const res = await get()
+    const frames = await readFrames(res, 2)
+    expect(frames).toEqual([
+      `id: 1\nevent: snapshot\ndata: ${JSON.stringify(done)}`,
+      `id: 2\ndata: ${JSON.stringify(translation([4], 100.75))}`,
+    ])
+    // After the flush every event is live and written, whatever its time.
+    emit(translation([4], 50))
+    const [third] = await readFrames(res, 1)
+    expect(third).toBe(`id: 3\ndata: ${JSON.stringify(translation([4], 50))}`)
   })
 
   it('closes open streams when the subscriber disconnects', async () => {

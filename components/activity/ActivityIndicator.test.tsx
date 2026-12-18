@@ -28,6 +28,7 @@ const snap = (
 ): ActivitySnapshot => ({
   role: 'owner',
   userId: 2,
+  generatedAt: 0,
   items: [
     {
       originalId: 10,

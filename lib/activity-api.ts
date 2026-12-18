@@ -11,6 +11,7 @@ import type {
 interface WireSnapshot {
   role: ActivityRole
   user_id: number
+  generated_at?: number
   items: {
     original_id: number
     post_type: string
@@ -44,6 +45,7 @@ export async function fetchActivity(
   return {
     role: w.role,
     userId: w.user_id,
+    generatedAt: Number(w.generated_at) || 0,
     items: (w.items ?? []).map((i) => ({
       originalId: i.original_id,
       postType: i.post_type,

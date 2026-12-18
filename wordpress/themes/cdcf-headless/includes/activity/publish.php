@@ -39,7 +39,9 @@ function cdcf_activity_redis(): ?object {
 }
 
 /**
- * Publish one event, stamped with the time. False on any failure.
+ * Publish one event, stamped with the time in (fractional) seconds, so that
+ * the website can tell events older than a snapshot from newer ones. False
+ * on any failure.
  *
  * @param array<string, mixed> $event
  */
@@ -49,7 +51,7 @@ function cdcf_activity_publish(array $event): bool {
         if ($conn === null) {
             return false;
         }
-        $event['at'] = time();
+        $event['at'] = microtime(true);
         $json        = wp_json_encode($event);
         if (!is_string($json)) {
             return false;

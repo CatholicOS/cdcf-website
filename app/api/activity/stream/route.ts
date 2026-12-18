@@ -42,8 +42,8 @@ export async function GET(request: Request) {
   }
 
   // Subscribe before reading the snapshot, so that nothing published while
-  // WordPress answers is lost; an event the snapshot already reflects is
-  // harmless to apply again.
+  // WordPress answers is lost; the ones it already reflects are dropped
+  // when the buffer is flushed.
   const buffered: ActivityEvent[] = []
   let deliver: ((event: ActivityEvent) => void) | null = null
   let lostEarly = false
@@ -112,7 +112,12 @@ export async function GET(request: Request) {
       close = stop
 
       write(sseFrame(++id, snapshot, 'snapshot'))
-      for (const event of buffered.splice(0)) send(event)
+      // Buffered events published before WordPress began reading the
+      // snapshot are already in it; applied after it they would undo it
+      // (a step overwriting a completed language).
+      for (const event of buffered.splice(0)) {
+        if (event.at >= snapshot.generatedAt) send(event)
+      }
       deliver = send
       if (request.signal.aborted) stop()
       else request.signal.addEventListener('abort', stop)

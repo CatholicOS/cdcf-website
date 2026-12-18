@@ -85,6 +85,12 @@ export interface ActivityJob {
 export interface ActivitySnapshot {
   role: ActivityRole
   userId: number
+  /**
+   * When WordPress began reading it, in seconds with a fraction, on the
+   * same clock as events' `at`: an event with an earlier `at` is already
+   * reflected in it. 0 when WordPress did not say.
+   */
+  generatedAt: number
   items: ActivityItem[]
   jobs: ActivityJob[]
 }

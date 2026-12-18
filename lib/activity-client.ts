@@ -143,12 +143,17 @@ function parse(data: unknown): unknown {
   }
 }
 
+/** A snapshot without a usable `generatedAt` is older than every event. */
+function withGeneratedAt(s: ActivitySnapshot): ActivitySnapshot {
+  return { ...s, generatedAt: Number(s.generatedAt) || 0 }
+}
+
 async function fetchSnapshot(): Promise<ActivitySnapshot | null> {
   try {
     const res = await fetch('/api/activity', { cache: 'no-store' })
     if (!res.ok) return null
     const body: unknown = await res.json()
-    return isSnapshot(body) ? body : null
+    return isSnapshot(body) ? withGeneratedAt(body) : null
   } catch {
     return null
   }
@@ -186,6 +191,23 @@ export function useActivity(): ActivityState {
     let source: EventSource | null = null
     let retryTimer: ReturnType<typeof setTimeout> | null = null
     let refetchTimer: ReturnType<typeof setTimeout> | null = null
+    // Events received while a snapshot is being fetched: those newer than
+    // it are applied to it again once it arrives.
+    let received: ActivityEvent[] = []
+    let fetching = 0
+
+    const refresh = async (): Promise<ActivitySnapshot | null> => {
+      const from = received.length
+      fetching++
+      const next = await fetchSnapshot()
+      fetching--
+      const since = received.slice(from)
+      if (fetching === 0) received = []
+      if (!next) return null
+      return since
+        .filter((event) => event.at >= next.generatedAt)
+        .reduce((s, event) => applyActivityEvent(s, event).snapshot, next)
+    }
 
     const take = (next: ActivitySnapshot) => {
       replace(next)
@@ -203,13 +225,13 @@ export function useActivity(): ActivityState {
       if (refetchTimer) return
       refetchTimer = setTimeout(async () => {
         refetchTimer = null
-        const next = await fetchSnapshot()
+        const next = await refresh()
         if (!stopped && next) take(next)
       }, REFETCH_DEBOUNCE_MS)
     }
 
     const fallBack = async () => {
-      const next = await fetchSnapshot()
+      const next = await refresh()
       if (stopped) return
       if (next) take(next)
       if (stopped) return
@@ -225,12 +247,13 @@ export function useActivity(): ActivityState {
       es.addEventListener('snapshot', (e) => {
         const next = parse((e as MessageEvent).data)
         if (!isSnapshot(next)) return
-        take(next)
+        take(withGeneratedAt(next))
         if (!stopped) setLive(true)
       })
       es.onmessage = (e) => {
         const event = parse(e.data) as ActivityEvent | null
         if (!event || typeof event !== 'object') return
+        if (fetching > 0) received.push(event)
         if (event.type === 'notice') {
           window.dispatchEvent(new CustomEvent(NOTICE_EVENT, { detail: event }))
         }

@@ -44,6 +44,7 @@ describe('activity-api', () => {
       ok({
         role: 'admin',
         user_id: 3,
+        generated_at: 1797627513.25,
         items: [
           {
             original_id: 1,
@@ -83,6 +84,7 @@ describe('activity-api', () => {
     expect(snap).toEqual({
       role: 'admin',
       userId: 3,
+      generatedAt: 1797627513.25,
       items: [
         {
           originalId: 1,
@@ -118,7 +120,10 @@ describe('activity-api', () => {
 
   it('defaults missing jobs to an empty list', async () => {
     fetchMock.mockResolvedValue(ok({ role: 'none', user_id: 0, items: [] }))
-    expect((await fetchActivity(session)).jobs).toEqual([])
+    const snap = await fetchActivity(session)
+    expect(snap.jobs).toEqual([])
+    // An older WordPress without the field: every buffered event is newer.
+    expect(snap.generatedAt).toBe(0)
   })
 
   it('posts a retry', async () => {
