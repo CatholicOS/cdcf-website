@@ -199,8 +199,17 @@ final class TranslationOriginTest extends TestCase
 
         $field = cdcf_lock_review_while_translating(self::REVIEW_FIELD);
 
-        $this->assertSame(1, $field['disabled']);
-        $this->assertSame('Tick once reviewed. Translation in progress.', $field['instructions']);
+        // ACF ignores `disabled` on a true/false field: it is shown as a
+        // message instead, which submits nothing.
+        $this->assertSame('message', $field['type']);
+        $this->assertSame('Translation in progress.', $field['message']);
+    }
+
+    public function test_a_review_already_ticked_stays_editable_while_translating(): void
+    {
+        $this->stubJob('enqueued', 60, '1');
+
+        $this->assertSame(self::REVIEW_FIELD, cdcf_lock_review_while_translating(self::REVIEW_FIELD));
     }
 
     /** @return array<string,array{string,int}> */

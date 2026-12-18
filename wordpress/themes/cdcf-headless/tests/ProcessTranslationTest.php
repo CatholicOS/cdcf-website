@@ -229,6 +229,11 @@ final class ProcessTranslationTest extends TestCase
         $this->assertNull(cdcf_hold_code_blocks('<p>a</p><pre><code>x'));
     }
 
+    public function test_an_unclosed_pre_without_code_is_text(): void
+    {
+        $this->assertSame(['<p>a</p><pre>Our Father', []], cdcf_hold_code_blocks('<p>a</p><pre>Our Father'));
+    }
+
     public function test_a_job_whose_code_cannot_be_held_sends_nothing(): void
     {
         $asked = false;

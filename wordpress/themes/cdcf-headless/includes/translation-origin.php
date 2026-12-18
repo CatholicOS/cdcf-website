@@ -132,16 +132,17 @@ function cdcf_review_would_be_overwritten(int $post_id, mixed $value): bool {
 /**
  * Filter for `acf/prepare_field/key=field_translation_reviewed`: the box
  * cannot be ticked while a translation is in progress, which would replace
- * the text reviewed.
+ * the text reviewed. ACF ignores `disabled` on a true/false field, so the box
+ * is shown as a message instead, which submits nothing. A box already ticked
+ * stays as it is, so that saving the page does not untick it.
  *
  * @param array<string,mixed> $field
  * @return array<string,mixed>
  */
 function cdcf_lock_review_while_translating(array $field): array {
-    $post_id = cdcf_review_field_post_id();
-    if ($post_id > 0 && cdcf_translation_in_progress($post_id)) {
-        $field['disabled']     = 1;
-        $field['instructions'] = trim(($field['instructions'] ?? '') . ' Translation in progress.');
+    if (cdcf_review_would_be_overwritten(cdcf_review_field_post_id(), true)) {
+        $field['type']    = 'message';
+        $field['message'] = 'Translation in progress.';
     }
     return $field;
 }

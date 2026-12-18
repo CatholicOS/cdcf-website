@@ -644,6 +644,37 @@ final class SubstackImportTest extends TestCase
         $this->assertSame(['es', 'fr', 'pt', 'de'], $this->queued);
     }
 
+    public function test_a_deletion_is_remembered_by_number_and_by_address(): void
+    {
+        $this->importNumbered();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+
+        cdcf_remember_deleted_substack_article($it);
+
+        $this->assertSame(['substack:42 (it)', self::URL . ' (it)'], $this->options['cdcf_substack_deleted']);
+    }
+
+    public function test_a_deletion_remembered_by_address_learns_the_number(): void
+    {
+        $this->archive = [self::entry('one', ['title' => 'Same'])];
+        $this->bodies['one'] = '<p>Same text</p>';
+        $this->importAndTranslate();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+        cdcf_remember_deleted_substack_article($it);
+        unset($this->posts[$it], $this->meta[$it], $this->groups[100]['it']);
+        $this->archive = [self::entry('one', ['id' => 42, 'title' => 'Same'])];
+        cdcf_import_substack();
+        $this->rename();
+        $this->bodies['new'] = '<p>Corrected</p>';
+
+        cdcf_import_substack();
+
+        $this->assertContains('substack:42 (it)', $this->options['cdcf_substack_deleted']);
+        $this->assertSame(['es', 'fr', 'pt', 'de'], $this->queued);
+    }
+
     public function test_an_article_that_could_not_be_published_is_tried_again(): void
     {
         $this->archive = [self::entry()];

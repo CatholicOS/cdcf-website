@@ -24,8 +24,8 @@ const CDCF_SUBSTACK_FINGERPRINT_META = '_cdcf_substack_fingerprint';
 const CDCF_SUBSTACK_CHANGED_META = '_cdcf_substack_changed';
 
 /**
- * Deleted articles: the name of an original, "substack:123" or, when its
- * number is not known, its address; "name (it)" for a translation.
+ * Deleted articles, each under its number ("substack:123") when known and
+ * its address; "name (it)" for a translation.
  */
 const CDCF_SUBSTACK_DELETED_OPTION = 'cdcf_substack_deleted';
 
@@ -86,6 +86,8 @@ function cdcf_import_substack_posts(array $posts): array {
     $deleted = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
     foreach ($posts as $position => $post) {
         $number = (int) ($post['id'] ?? 0);
+        cdcf_number_substack_deletions($post['url'], $number);
+        $deleted = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
         if (array_intersect(cdcf_substack_deletion_names($post['url'], $number), $deleted)) {
             continue;
         }
@@ -133,26 +135,45 @@ function cdcf_remember_deleted_substack_article(int $post_id): void {
     if ($url === '') {
         return;
     }
-    $name        = cdcf_substack_deletion_name($url, $number);
-    $is_original = (string) get_field('translated_from', $post_id) === '';
-    $deleted     = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
-    $deleted[]   = $is_original ? $name : "{$name} (" . pll_get_post_language($post_id) . ')';
+    $suffix  = (string) get_field('translated_from', $post_id) === ''
+        ? ''
+        : ' (' . pll_get_post_language($post_id) . ')';
+    $deleted = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
+    foreach (cdcf_substack_deletion_names($url, $number) as $name) {
+        $deleted[] = $name . $suffix;
+    }
     update_option(CDCF_SUBSTACK_DELETED_OPTION, array_values(array_unique($deleted)), false);
 }
 
-/** The name under which a deleted post is remembered. */
-function cdcf_substack_deletion_name(string $url, int $number): string {
-    return $number > 0 ? "substack:{$number}" : $url;
-}
-
 /**
- * Every name under which a post may have been remembered as deleted: by its
- * number, and by its address, as before the number was stored.
+ * The names under which a deleted post is remembered: its number, when
+ * known, and its address, which is all that was kept before.
  *
  * @return list<string>
  */
 function cdcf_substack_deletion_names(string $url, int $number): array {
-    return array_values(array_unique([cdcf_substack_deletion_name($url, $number), $url]));
+    return $number > 0 ? ["substack:{$number}", $url] : [$url];
+}
+
+/**
+ * Give deletions remembered only by this post's address its number too, so
+ * that they hold once the address changes.
+ */
+function cdcf_number_substack_deletions(string $url, int $number): void {
+    if ($number <= 0) {
+        return;
+    }
+    $deleted = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
+    $added   = [];
+    foreach ($deleted as $name) {
+        if ($name === $url || str_starts_with((string) $name, "{$url} (")) {
+            $added[] = "substack:{$number}" . substr((string) $name, strlen($url));
+        }
+    }
+    $merged = array_values(array_unique([...$deleted, ...$added]));
+    if ($merged !== array_values($deleted)) {
+        update_option(CDCF_SUBSTACK_DELETED_OPTION, $merged, false);
+    }
 }
 
 /**

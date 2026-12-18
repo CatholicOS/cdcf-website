@@ -95,7 +95,7 @@ function cdcf_chunk_html_content(string $html, int $max_chars = CDCF_TRANSLATION
  * expression, which gives up on a long block and would let the code through.
  *
  * @return array{0: string, 1: list<string>}|null The remaining HTML and the
- *         blocks, or null when a `<pre>` is never closed.
+ *         blocks, or null when a `<pre>` holding code is never closed.
  */
 function cdcf_hold_code_blocks(string $html): ?array {
     $blocks = [];
@@ -104,7 +104,10 @@ function cdcf_hold_code_blocks(string $html): ?array {
     while (($open = cdcf_find_pre_tag($html, $from)) !== null) {
         $close = stripos($html, '</pre>', $open);
         if ($close === false) {
-            return null;
+            // Never closed: the rest is text, unless it holds code.
+            return stripos($html, '<code', $open) === false
+                ? [$held . substr($html, $from), $blocks]
+                : null;
         }
         $end   = $close + strlen('</pre>');
         $block = substr($html, $open, $end - $open);

@@ -80,7 +80,7 @@ Headless CMS: Next.js 15 (App Router) frontend fetches content from WordPress vi
 - **ACF field groups:** Shared (hero, cta) + per-template (homeFields, aboutFields, etc.) + per-CPT
 - **Page templates:** Home, About, Projects, Community, Blog, Contact, Events
 - **Events:** shared event fields (dates, status, registration URL, series, organizers, press) are read only from the English post; see [docs/events.md](docs/events.md)
-- **Translated articles:** the AI translation stores the original's language in the article's `translated_from` field (`includes/translation-origin.php`), and the article page shows a note linking to the original until an editor ticks `translation_reviewed`, which cannot be ticked while a translation of it is queued or under way. Only an article's original can be translated (`cdcf_refuse_unless_original()`, checked when queuing and again by the worker; error `not_the_original`, `409`), so a translation never overwrites the author's text. Bios and other content are not restricted. The translation job also gives the article its original's tags in its own language, creating and linking the ones that are missing (`cdcf_copy_tags_to_translation()`); it only adds tags, and tags added to the original later reach a translation when it is next translated. The website reads it in its own query (`getTranslationOrigin`), so that a WordPress without the field only loses the note
+- **Translated articles:** the AI translation stores the original's language in the article's `translated_from` field (`includes/translation-origin.php`), and the article page shows a note linking to the original until an editor ticks `translation_reviewed`, which cannot be ticked while a translation of it is queued or under way (the box is shown as "Translation in progress."). Only an article's original can be translated (`cdcf_refuse_unless_original()`, checked when queuing and again by the worker; error `not_the_original`, `409`), so a translation never overwrites the author's text. Bios and other content are not restricted. The translation job also gives the article its original's tags in its own language, creating and linking the ones that are missing (`cdcf_copy_tags_to_translation()`); it only adds tags, and tags added to the original later reach a translation when it is next translated. The website reads it in its own query (`getTranslationOrigin`), so that a WordPress without the field only loses the note
 - **CORS headers** for GraphQL, **preview URL rewriting** to Next.js draft mode, **AI translation** via OpenAI
 - **Custom REST endpoints** under `cdcf/v1` namespace (see REST API Endpoints below)
 
@@ -407,8 +407,8 @@ posts into WordPress so that they can be translated. Design:
   queued again and listed under `retried` with the reason.
 - To withdraw an article or one translation, set it to draft. The import then
   leaves it alone. One that is deleted, by hand or by the trash after 30 days,
-  is remembered in the `cdcf_substack_deleted` option (by number, or by
-  address when the number is not known) and not brought back.
+  is remembered in the `cdcf_substack_deleted` option (by number and by
+  address) and not brought back.
 - An embedded tweet becomes a quotation of its text with its author and a
   "View on X" link; an embedded Substack post, a link under its title.
 - At most 10 new posts are stored per run; the rest follow on the next.
