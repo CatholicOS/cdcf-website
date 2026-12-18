@@ -69,38 +69,36 @@ export function NotificationBell({
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
   const request = useRef(0)
-  // Whether the current list request is still waiting for its answer.
-  const listing = useRef(false)
-  // Unread counts arrive from several requests (count, list, mark read):
-  // one started earlier never overwrites one started later.
-  const countSeq = useRef(0)
-  const counted = useRef({ review: 0, notices: 0 })
-  const setCount = useCallback(
-    (source: 'review' | 'notices', seq: number, unread: number) => {
-      if (seq < counted.current[source]) return
-      counted.current[source] = seq
-      if (source === 'review') setReviewUnread(unread)
-      else setNoticeUnread(unread)
-    },
-    []
-  )
+  const isOpen = useRef(false)
+  // Counts come from the count routes and the lists, never from a read
+  // response: after a read the count is asked for again. Only the latest
+  // request's counts are kept, so an earlier one answering late is ignored.
+  const countRequest = useRef(0)
   const panelId = useId()
 
   const refreshCount = useCallback(async () => {
-    const seq = ++countSeq.current
+    const mine = ++countRequest.current
     await Promise.all([
       review &&
         reviewFetch<InboxCount>('/api/review/inbox/count').then((result) => {
-          if (result.ok && isCount(result.data))
-            setCount('review', seq, result.data.unread)
+          if (
+            mine === countRequest.current &&
+            result.ok &&
+            isCount(result.data)
+          )
+            setReviewUnread(result.data.unread)
         }),
       notices &&
         reviewFetch<InboxCount>('/api/notifications/count').then((result) => {
-          if (result.ok && isCount(result.data))
-            setCount('notices', seq, result.data.unread)
+          if (
+            mine === countRequest.current &&
+            result.ok &&
+            isCount(result.data)
+          )
+            setNoticeUnread(result.data.unread)
         }),
     ])
-  }, [review, notices, setCount])
+  }, [review, notices])
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null
@@ -149,7 +147,7 @@ export function NotificationBell({
   /** Close the panel; a list request still in flight is then ignored. */
   const close = useCallback((returnFocus = false) => {
     request.current++
-    listing.current = false
+    isOpen.current = false
     setOpen(false)
     if (returnFocus) button.current?.focus()
   }, [])
@@ -184,27 +182,26 @@ export function NotificationBell({
   /** Read both lists; an answer to an earlier request is ignored. */
   const load = async () => {
     const mine = ++request.current
-    const seq = ++countSeq.current
-    listing.current = true
+    const counting = ++countRequest.current
     setFailed(false)
     const [fromReview, fromNotices] = await Promise.all([
       review ? reviewFetch<InboxPage>('/api/review/inbox') : null,
       notices ? reviewFetch<NotificationPage>('/api/notifications') : null,
     ])
     if (mine !== request.current) return
-    listing.current = false
+    const counts = counting === countRequest.current
     // Each list that loads is shown; the panel fails only when none does.
     const entries: NoticeEntry[] = []
     let loaded = false
     if (fromReview?.ok && isPage(fromReview.data)) {
       loaded = true
       entries.push(...fromReview.data.items.map(reviewEntry))
-      setCount('review', seq, fromReview.data.unread)
+      if (counts) setReviewUnread(fromReview.data.unread)
     }
     if (fromNotices?.ok && isNoticePage(fromNotices.data)) {
       loaded = true
       entries.push(...fromNotices.data.items.map(noticeEntry))
-      setCount('notices', seq, fromNotices.data.unread)
+      if (counts) setNoticeUnread(fromNotices.data.unread)
     }
     if (loaded) setItems(sortEntries(entries).slice(0, BELL_ITEMS))
     else setFailed(true)
@@ -212,6 +209,7 @@ export function NotificationBell({
 
   const toggle = async () => {
     if (open) return close()
+    isOpen.current = true
     setOpen(true)
     await load()
   }
@@ -229,20 +227,15 @@ export function NotificationBell({
       )
     }
     if (!item.read) {
-      const seq = ++countSeq.current
-      const result = await reviewFetch<InboxCount>(
+      await reviewFetch<InboxCount>(
         '/api/review/inbox/read',
         jsonInit('POST', { event_ids: [item.event_id] })
       )
-      if (result.ok && isCount(result.data))
-        setCount('review', seq, result.data.unread)
+      void refreshCount()
     }
   }
 
   const markAll = async () => {
-    const during = request.current
-    const overlapped = listing.current
-    const seq = ++countSeq.current
     const [fromReview, fromNotices] = await Promise.all([
       review
         ? reviewFetch<InboxCount>(
@@ -257,38 +250,16 @@ export function NotificationBell({
           )
         : null,
     ])
-    const reviewRead = !!fromReview?.ok && isCount(fromReview.data)
-    const noticesRead = !!fromNotices?.ok && isCount(fromNotices.data)
-    if (reviewRead)
-      setCount('review', seq, (fromReview.data as InboxCount).unread)
-    if (noticesRead)
-      setCount('notices', seq, (fromNotices.data as InboxCount).unread)
-    // A list read while the marking was under way may predate it, or miss
-    // what arrived since: read it again rather than guess.
-    if (
-      (reviewRead || noticesRead) &&
-      request.current === during &&
-      (overlapped || listing.current)
-    ) {
-      void load()
-      return
-    }
-    setItems(
-      (prev) =>
-        prev?.map((e) =>
-          e.source === 'review'
-            ? reviewRead
-              ? { ...e, item: { ...e.item, read: true } }
-              : e
-            : noticesRead
-              ? { ...e, notice: { ...e.notice, read: true } }
-              : e
-        ) ?? prev
-    )
+    if (!fromReview?.ok && !fromNotices?.ok) return
+    // Whatever list is open now, opened before or during the marking, is
+    // read again: WordPress says which rows are read, never a guess here.
+    if (isOpen.current) void load()
+    else void refreshCount()
   }
 
-  const noticeRead = (id: number, count: number) => {
-    setCount('notices', ++countSeq.current, count)
+  /** The notice followed or clicked is read; the count is asked again. */
+  const noticeRead = (id: number) => {
+    void refreshCount()
     setItems(
       (prev) =>
         prev?.map((e) =>
@@ -360,7 +331,7 @@ export function NotificationBell({
                       notice={entry.notice}
                       now={now}
                       onFollow={() => close()}
-                      onRead={(count) => noticeRead(entry.notice.id, count)}
+                      onRead={() => noticeRead(entry.notice.id)}
                       className="px-4 py-2 text-sm hover:bg-gray-50"
                     />
                   </li>
