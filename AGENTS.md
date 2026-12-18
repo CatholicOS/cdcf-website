@@ -446,7 +446,8 @@ setup: [docs/translation-activity.md](docs/translation-activity.md).
   on the original (`includes/activity/rounds.php`).
 - Every status change, step and notice is published to the Redis channel
   `cdcf:activity` (`includes/activity/publish.php`), best-effort: a Redis outage
-  never fails a job. The event never carries email addresses or job payloads.
+  never fails a job, and after one failed publish the request publishes no
+  more, so a lost connection is not retried on every event. The event never carries email addresses or job payloads.
 - The website subscribes once per process (`lib/redis.ts`, `REDIS_URL`) and
   streams to browsers as Server-Sent Events at `/api/activity/stream`. The
   indicator falls back to `/api/activity` once a minute when the stream is lost.

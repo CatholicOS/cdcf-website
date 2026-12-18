@@ -39,6 +39,22 @@ function cdcf_activity_redis(): ?object {
 }
 
 /**
+ * Whether publishing is suspended for the rest of this request; pass a value
+ * to set it. A failed publish suspends it: soderlind/redis-queue 2.0.1
+ * connects once per request (Redis_Queue_Manager::connect(), 2.5 s timeout)
+ * and get_redis_connection() returns that client whatever its state, so a
+ * connection lost mid-request can make every further command wait for a
+ * reconnect. Events are informative and the next snapshot covers the gap.
+ */
+function cdcf_activity_publish_suspended(?bool $set = null): bool {
+    static $suspended = false;
+    if ($set !== null) {
+        $suspended = $set;
+    }
+    return $suspended;
+}
+
+/**
  * Publish one event, stamped with the time in (fractional) seconds, so that
  * the website can tell events older than a snapshot from newer ones. False
  * on any failure.
@@ -46,6 +62,9 @@ function cdcf_activity_redis(): ?object {
  * @param array<string, mixed> $event
  */
 function cdcf_activity_publish(array $event): bool {
+    if (cdcf_activity_publish_suspended()) {
+        return false;
+    }
     try {
         $conn = cdcf_activity_redis();
         if ($conn === null) {
@@ -60,7 +79,8 @@ function cdcf_activity_publish(array $event): bool {
         return true;
     } catch (\Throwable $e) {
         // A fixed message: exception text could carry connection details.
-        error_log('[cdcf-activity] publish failed');
+        error_log('[cdcf-activity] publish failed; no more events in this request');
+        cdcf_activity_publish_suspended(true);
         return false;
     }
 }

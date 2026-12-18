@@ -18,10 +18,15 @@ final class ActivityPublishTest extends TestCase
         Functions\when('wp_json_encode')->alias('json_encode');
         Functions\when('update_post_meta')->justReturn(true);
         Functions\when('delete_post_meta')->justReturn(true);
+        // A failed publish suspends the rest of the request's; each test is
+        // a request of its own.
+        cdcf_activity_publish_suspended(false);
     }
 
     protected function tearDown(): void
     {
+        // Leave no suspension behind for the test classes that follow.
+        cdcf_activity_publish_suspended(false);
         Monkey\tearDown();
         parent::tearDown();
     }
@@ -32,12 +37,15 @@ final class ActivityPublishTest extends TestCase
             /** @var list<array{0:string,1:string}> */
             public array $published = [];
 
+            public int $attempts = 0;
+
             public function __construct(private bool $throws)
             {
             }
 
             public function publish(string $channel, string $message): int
             {
+                $this->attempts++;
                 if ($this->throws) {
                     throw new RuntimeException('connection lost');
                 }
@@ -71,6 +79,21 @@ final class ActivityPublishTest extends TestCase
         Monkey\Filters\expectApplied('cdcf_activity_redis')->andReturn($conn);
 
         $this->assertFalse(cdcf_activity_publish(['type' => 'translation']));
+    }
+
+    public function test_a_failed_publish_suspends_the_rest_of_the_request(): void
+    {
+        // A connection that drops can make each command wait for a reconnect
+        // timeout: after one failure, the request publishes nothing more.
+        $conn = $this->fakeConnection(true);
+        Monkey\Filters\expectApplied('cdcf_activity_redis')->andReturn($conn);
+
+        $this->assertFalse(cdcf_activity_publish(['type' => 'translation']));
+        $this->assertFalse(cdcf_activity_publish(['type' => 'translation']));
+        $this->assertFalse(cdcf_activity_publish(['type' => 'job']));
+
+        $this->assertSame(1, $conn->attempts);
+        $this->assertTrue(cdcf_activity_publish_suspended());
     }
 
     public function test_publish_without_redis_returns_false(): void
