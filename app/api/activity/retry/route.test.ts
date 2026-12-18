@@ -24,14 +24,14 @@ beforeEach(() => {
   auth.mockReset()
   auth.mockResolvedValue(session)
   retryTranslation.mockReset()
-  retryTranslation.mockResolvedValue({ postId: 12, queued: true })
+  retryTranslation.mockResolvedValue({ postId: 12, queued: 'it' })
 })
 
 describe('POST /api/activity/retry', () => {
   it('queues the language again', async () => {
     const res = await post({ post_id: 12 })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ postId: 12, queued: true })
+    expect(await res.json()).toEqual({ postId: 12, queued: 'it' })
     expect(retryTranslation).toHaveBeenCalledWith(session, 12)
   })
 

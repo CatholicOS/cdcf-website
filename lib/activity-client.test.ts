@@ -376,7 +376,7 @@ describe('useActivity', () => {
     const s = snapshot()
     s.items[0].languages[1].status = 'failed'
     act(() => es.emit('snapshot', s))
-    fetchMock.mockResolvedValue(json({ postId: 12, queued: true }))
+    fetchMock.mockResolvedValue(json({ postId: 12, queued: 'it' }))
     await act(async () => {
       await result.retry(12)
     })
@@ -385,5 +385,18 @@ describe('useActivity', () => {
     expect(init.method).toBe('POST')
     expect(JSON.parse(String(init.body))).toEqual({ post_id: 12 })
     expect(lang(current(), 12)?.status).toBe('enqueued')
+  })
+
+  it('surfaces a refused retry by its status and leaves the language failed', async () => {
+    mount()
+    const es = FakeEventSource.instances[0]
+    const s = snapshot()
+    s.items[0].languages[1].status = 'failed'
+    act(() => es.emit('snapshot', s))
+    fetchMock.mockResolvedValue(json({ error: 'not_a_translation' }, 409))
+    await act(async () => {
+      await expect(result.retry(12)).rejects.toThrow('retry_failed_409')
+    })
+    expect(lang(current(), 12)?.status).toBe('failed')
   })
 })

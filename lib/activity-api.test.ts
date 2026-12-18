@@ -126,12 +126,14 @@ describe('activity-api', () => {
     expect(snap.generatedAt).toBe(0)
   })
 
-  it('posts a retry', async () => {
-    fetchMock.mockResolvedValue(ok({ post_id: 5, queued: true }))
-    await expect(retryTranslation(session, 5)).resolves.toEqual({
-      postId: 5,
-      queued: true,
-    })
+  it('posts a retry and returns the language queued', async () => {
+    // WordPress answers with the language it queued again.
+    fetchMock.mockResolvedValue(ok({ post_id: 5, queued: 'es' }))
+    const queued: { postId: number; queued: string } = await retryTranslation(
+      session,
+      5
+    )
+    expect(queued).toEqual({ postId: 5, queued: 'es' })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://wp.example.org/wp-json/cdcf/v1/activity/retry')
     expect(init.method).toBe('POST')

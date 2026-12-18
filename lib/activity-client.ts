@@ -284,11 +284,9 @@ export function useActivity(): ActivityState {
         body: JSON.stringify({ post_id: postId }),
         cache: 'no-store',
       })
+      // WordPress answers 2xx only once the language is queued again, and
+      // refuses with an error status otherwise.
       if (!res.ok) throw new Error(`retry_failed_${res.status}`)
-      const body = (await res.json().catch(() => null)) as {
-        queued?: boolean
-      } | null
-      if (body?.queued === false) throw new Error('retry_not_queued')
       const base = current.current
       if (!base) return
       replace({
