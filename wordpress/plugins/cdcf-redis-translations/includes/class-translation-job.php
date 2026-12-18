@@ -25,12 +25,17 @@ class CDCF_Translation_Job extends Abstract_Base_Job {
         if (!$retry) {
             // The last automatic attempt has failed: only now is the
             // failure final, so a passing AI timeout notifies nobody.
-            do_action(
-                'cdcf_translation_gave_up',
-                (int) $this->get_payload_value('post_id'),
-                (string) $this->get_payload_value('target_lang'),
-                $exception instanceof \Throwable ? $exception->getMessage() : ''
-            );
+            // A listener's error must not reach the queue's failure handling.
+            try {
+                do_action(
+                    'cdcf_translation_gave_up',
+                    (int) $this->get_payload_value('post_id'),
+                    (string) $this->get_payload_value('target_lang'),
+                    $exception instanceof \Throwable ? $exception->getMessage() : ''
+                );
+            } catch (\Throwable $e) {
+                error_log('CDCF_Translation_Job: a cdcf_translation_gave_up listener failed – ' . $e->getMessage());
+            }
         }
         return $retry;
     }

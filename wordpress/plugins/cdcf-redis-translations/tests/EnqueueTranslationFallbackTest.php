@@ -197,4 +197,22 @@ final class EnqueueTranslationFallbackTest extends TestCase
 
         $this->assertSame('wp-cron', cdcf_enqueue_translation(42, 7, 'it'));
     }
+
+    public function test_a_throwing_listener_does_not_queue_the_job_again(): void
+    {
+        $queueManager = Mockery::mock();
+        $queueManager->shouldReceive('enqueue')->once()->andReturn('job-1');
+        $queue = Mockery::mock();
+        $queue->queue_manager = $queueManager;
+        Functions\when('redis_queue')->justReturn($queue);
+        Functions\when('error_log')->justReturn(true);
+        Functions\expect('wp_schedule_single_event')->never();
+        Actions\expectDone('cdcf_translation_enqueued')->once()->whenHappen(
+            static function (): void {
+                throw new RuntimeException('listener broke');
+            }
+        );
+
+        $this->assertSame('redis', cdcf_enqueue_translation(42, 7, 'it'));
+    }
 }

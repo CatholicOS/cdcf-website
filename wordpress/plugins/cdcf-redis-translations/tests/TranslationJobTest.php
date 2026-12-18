@@ -251,4 +251,20 @@ final class TranslationJobTest extends TestCase
 
         $this->assertSame([[200, '_cdcf_translation_attempt', 2], 'translated'], $stored);
     }
+
+    public function test_a_throwing_gave_up_listener_does_not_break_the_retry_answer(): void
+    {
+        Functions\when('error_log')->justReturn(true);
+        Actions\expectDone('cdcf_translation_gave_up')->once()->whenHappen(
+            static function (): void {
+                throw new \RuntimeException('listener broke');
+            }
+        );
+
+        $job = new CDCF_Translation_Job([
+            'post_id' => 200, 'source_id' => 100, 'target_lang' => 'it', '_cdcf_attempt' => 2,
+        ]);
+
+        $this->assertFalse($job->should_retry(new \RuntimeException('OpenAI timed out'), 1));
+    }
 }

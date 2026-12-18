@@ -60,14 +60,19 @@ function cdcf_activity_on_enqueued($post_id, $source_id, $lang, $queue = ''): vo
     if ($post_id <= 0) {
         return;
     }
-    if ($source_id > 0) {
-        update_post_meta($post_id, '_cdcf_translation_source', $source_id);
-    }
-    if (function_exists('cdcf_translation_status_set_enqueued')) {
-        cdcf_translation_status_set_enqueued($post_id);
-    }
-    if ($source_id > 0 && function_exists('cdcf_translation_round_join')) {
-        cdcf_translation_round_join($source_id, (string) $lang);
+    // The job is queued already: nothing here may fail the caller.
+    try {
+        if ($source_id > 0) {
+            update_post_meta($post_id, '_cdcf_translation_source', $source_id);
+        }
+        if (function_exists('cdcf_translation_status_set_enqueued')) {
+            cdcf_translation_status_set_enqueued($post_id);
+        }
+        if ($source_id > 0 && function_exists('cdcf_translation_round_join')) {
+            cdcf_translation_round_join($source_id, (string) $lang);
+        }
+    } catch (\Throwable $e) {
+        error_log('[cdcf-activity] recording a queued translation failed: ' . $e->getMessage());
     }
 }
 

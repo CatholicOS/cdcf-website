@@ -197,4 +197,17 @@ final class TranslationProgressTest extends TestCase
         $this->assertArrayNotHasKey('_cdcf_translation_steps', $this->meta['99']);
         $this->assertSame([100, 'it'], $joined);
     }
+
+    public function test_a_failing_enqueue_listener_does_not_throw(): void
+    {
+        Functions\when('cdcf_translation_round_join')->alias(
+            static function (): void {
+                throw new RuntimeException('round broke');
+            }
+        );
+
+        cdcf_activity_on_enqueued(99, 100, 'it', 'redis');
+
+        $this->assertSame(100, $this->meta['99']['_cdcf_translation_source']);
+    }
 }
