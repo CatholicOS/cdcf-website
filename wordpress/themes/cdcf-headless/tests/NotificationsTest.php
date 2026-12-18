@@ -68,7 +68,9 @@ final class NotificationsTest extends TestCase
         $out = cdcf_notifications_list(3, 1, false);
 
         $this->assertStringContainsString('user_id = 3', $this->wpdb->queries[0]);
-        $this->assertStringContainsString('ORDER BY id DESC LIMIT 21 OFFSET 0', $this->wpdb->queries[0]);
+        // By time, as the bell merges it with the review inbox; the id breaks
+        // ties (rows written together share their time).
+        $this->assertStringContainsString('ORDER BY created_at DESC, id DESC LIMIT 21 OFFSET 0', $this->wpdb->queries[0]);
         $this->assertSame([9, 8], array_column($out['items'], 'id'));
         $this->assertFalse($out['items'][0]['read']);
         $this->assertTrue($out['items'][1]['read']);
@@ -136,6 +138,33 @@ final class NotificationsTest extends TestCase
         $out = cdcf_rest_notifications_read($this->request(['ids' => [1, 2], 'all' => false]));
 
         $this->assertSame(['unread' => 4], $out);
+    }
+
+    public function test_mark_read_reports_a_failed_query(): void
+    {
+        $this->wpdb->results[] = false;
+
+        $this->assertFalse(cdcf_notifications_mark_read(3, [41], false));
+    }
+
+    public function test_read_route_answers_an_error_when_the_update_fails(): void
+    {
+        $this->wpdb->results[] = false;
+
+        $out = cdcf_rest_notifications_read($this->request(['ids' => [1], 'all' => false]));
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame(500, $out->get_error_data()['status']);
+    }
+
+    public function test_read_route_succeeds_when_nothing_was_left_to_mark(): void
+    {
+        $this->wpdb->results[] = 0;
+        $this->wpdb->results[] = '0';
+
+        $out = cdcf_rest_notifications_read($this->request(['all' => true, 'ids' => []]));
+
+        $this->assertSame(['unread' => 0], $out);
     }
 
     public function test_routes_refuse_anonymous_callers(): void

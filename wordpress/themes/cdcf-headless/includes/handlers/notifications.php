@@ -43,6 +43,8 @@ function cdcf_rest_notifications_read(WP_REST_Request $request) {
     if (!$all && !$ids) {
         return new WP_Error('invalid_input', 'Pass ids or all.', ['status' => 400]);
     }
-    cdcf_notifications_mark_read($uid, $ids, $all);
+    if (cdcf_notifications_mark_read($uid, $ids, $all) === false) {
+        return new WP_Error('mark_read_failed', 'The notifications could not be marked read.', ['status' => 500]);
+    }
     return rest_ensure_response(['unread' => cdcf_notifications_unread($uid)]);
 }

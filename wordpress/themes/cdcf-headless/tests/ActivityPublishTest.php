@@ -68,7 +68,9 @@ final class ActivityPublishTest extends TestCase
         $decoded = json_decode($conn->published[0][1], true);
         $this->assertSame(20, $decoded['post_id']);
         // Sub-second, so that the website can order events against a snapshot.
-        $this->assertIsFloat($decoded['at']);
+        // JSON writes a whole second (1700000000.0) as an integer, which the
+        // website reads alike: only the value is checked.
+        $this->assertIsNumeric($decoded['at']);
         $this->assertGreaterThanOrEqual($before, $decoded['at']);
         $this->assertLessThanOrEqual($after, $decoded['at']);
     }

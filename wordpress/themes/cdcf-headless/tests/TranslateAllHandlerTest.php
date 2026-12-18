@@ -504,14 +504,27 @@ final class TranslateAllHandlerTest extends TestCase
             return $nextId++;
         });
         // Without the queue plugin nothing announces the job, so the handler
-        // writes the queued status.
+        // records what the plugin's listener would: source, queued status
+        // and round.
         Functions\when('function_exists')->alias(
             static fn(string $name): bool => $name !== 'cdcf_enqueue_translation'
+        );
+        $recorded = [];
+        Functions\when('cdcf_activity_on_enqueued')->alias(
+            function (int $pid, int $source, string $lang, string $queue) use (&$recorded): void {
+                $recorded[] = [$pid, $source, $lang, $queue];
+            }
         );
 
         cdcf_enqueue_all_translations(1409);
 
-        $this->assertSame([9100, 9101, 9102, 9103, 9104], $this->statusSet);
+        $this->assertSame([
+            [9100, 1409, 'it', 'wp-cron'],
+            [9101, 1409, 'es', 'wp-cron'],
+            [9102, 1409, 'fr', 'wp-cron'],
+            [9103, 1409, 'pt', 'wp-cron'],
+            [9104, 1409, 'de', 'wp-cron'],
+        ], $recorded);
     }
 
     public function test_queue_plugin_path_leaves_the_queued_status_to_its_listener(): void
@@ -528,6 +541,8 @@ final class TranslateAllHandlerTest extends TestCase
         // cdcf_enqueue_translation() fires cdcf_translation_enqueued, whose
         // listener writes the status; a second write after it could wipe the
         // progress of a worker that has already started.
+
+        Functions\expect('cdcf_activity_on_enqueued')->never();
 
         cdcf_enqueue_all_translations(1409);
 

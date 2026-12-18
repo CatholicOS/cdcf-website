@@ -93,7 +93,9 @@ function cdcf_notifications_list(int $user_id, int $page, bool $unread_only): ar
         $wpdb->prepare(
             "SELECT id, kind, post_id, data, created_at, read_at FROM {$table} WHERE user_id = %d"
             . ($unread_only ? ' AND read_at IS NULL' : '')
-            . ' ORDER BY id DESC LIMIT %d OFFSET %d',
+            // By time, the order the bell merges review notices in; rows
+            // written together share it, and the id keeps them stable.
+            . ' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d',
             $user_id,
             $limit + 1,
             (max(1, $page) - 1) * $limit
@@ -133,9 +135,10 @@ function cdcf_notifications_unread(int $user_id): int {
  * touches another user's rows.
  *
  * @param list<int> $ids
- * @return int Rows changed.
+ * @return int|false Rows changed (0 when none was unread), false when the
+ *                   update failed.
  */
-function cdcf_notifications_mark_read(int $user_id, array $ids, bool $all): int {
+function cdcf_notifications_mark_read(int $user_id, array $ids, bool $all) {
     global $wpdb;
     $table = cdcf_notifications_table();
     $sql   = $wpdb->prepare(
@@ -150,5 +153,6 @@ function cdcf_notifications_mark_read(int $user_id, array $ids, bool $all): int 
         }
         $sql .= ' AND id IN (' . implode(',', $ids) . ')';
     }
-    return (int) $wpdb->query($sql);
+    $changed = $wpdb->query($sql);
+    return $changed === false ? false : (int) $changed;
 }

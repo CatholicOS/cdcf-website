@@ -709,20 +709,13 @@ final class TranslateHandlerTest extends TestCase
         // remain undeclared so function_exists returns false and the
         // handler takes the wp-cron branch.
 
-        $statusWrites = [];
-        Functions\when('update_post_meta')->alias(
-            function (int $post_id, string $key, $value) use (&$statusWrites): bool {
-                if ($key === '_cdcf_translation_status') {
-                    $statusWrites[] = [$post_id, $value];
-                }
-                return true;
-            }
-        );
+        Functions\when('update_post_meta')->justReturn(true);
+        // Nothing announces a job queued here, so the handler records what
+        // the queue plugin's listener would: source, queued status, round.
+        Functions\expect('cdcf_activity_on_enqueued')->once()->with(800, 100, 'it', 'wp-cron');
 
         $response = cdcf_rest_translate($this->makeRequest());
 
         $this->assertSame('wp-cron', $response->get_data()['queue']);
-        // Nothing announces a job queued here, so the handler records it.
-        $this->assertSame([[800, 'enqueued']], $statusWrites);
     }
 }

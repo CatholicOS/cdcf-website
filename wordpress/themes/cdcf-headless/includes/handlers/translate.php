@@ -233,9 +233,10 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
         wp_schedule_single_event(time(), 'cdcf_async_translate', [$post_id, $source_id, $target_lang]);
         spawn_cron();
         $queue = 'wp-cron';
-        // Nothing announces this job: record its queued status here.
-        if (function_exists('cdcf_translation_status_set_enqueued')) {
-            cdcf_translation_status_set_enqueued((int) $post_id);
+        // Nothing announces this job: record what the plugin's listener
+        // would (source, queued status, round) here.
+        if (function_exists('cdcf_activity_on_enqueued')) {
+            cdcf_activity_on_enqueued((int) $post_id, (int) $source_id, (string) $target_lang, 'wp-cron');
         }
     }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -294,6 +296,31 @@ final class ActivityHandlerTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/payload|result|\*/', $sql);
     }
 
+    public function test_job_times_of_finished_jobs_are_read_in_site_time(): void
+    {
+        // redis-queue 2.0.1 writes created_at and the queued/processing
+        // updated_at with date() (UTC), but a completed or failed job's
+        // updated_at with current_time('mysql') (site time).
+        Functions\when('wp_timezone')->justReturn(new DateTimeZone('Europe/Rome'));
+        $this->scriptRounds();
+        $this->wpdb->results[] = [
+            ['job_id' => 'j1', 'job_type' => 'cdcf_review_email', 'status' => 'completed',
+                'created_at' => '2026-12-18 10:00:00', 'updated_at' => '2026-12-18 11:00:05'],
+            ['job_id' => 'j2', 'job_type' => 'cdcf_review_email', 'status' => 'failed',
+                'created_at' => '2026-12-18 10:00:00', 'updated_at' => '2026-12-18 11:00:06'],
+            ['job_id' => 'j3', 'job_type' => 'cdcf_review_email', 'status' => 'processing',
+                'created_at' => '2026-12-18 10:00:00', 'updated_at' => '2026-12-18 10:00:07'],
+        ];
+
+        $jobs = cdcf_activity_snapshot(self::ADMIN)['jobs'];
+
+        $utc = static fn (string $t): int => (new DateTimeImmutable($t, new DateTimeZone('UTC')))->getTimestamp();
+        $this->assertSame($utc('2026-12-18 10:00:00'), $jobs[0]['created_at']);
+        $this->assertSame($utc('2026-12-18 10:00:05'), $jobs[0]['updated_at']);
+        $this->assertSame($utc('2026-12-18 10:00:06'), $jobs[1]['updated_at']);
+        $this->assertSame($utc('2026-12-18 10:00:07'), $jobs[2]['updated_at']);
+    }
+
     public function test_subscriber_snapshot_is_empty(): void
     {
         $snapshot = cdcf_activity_snapshot(self::SUBSCRIBER);
@@ -349,6 +376,35 @@ final class ActivityHandlerTest extends TestCase
         $this->assertSame('enqueued', $retried['languages'][0]['status']);
     }
 
+    public function test_a_language_whose_translation_is_gone_is_left_out(): void
+    {
+        $twoDays = $this->now - 48 * 3600;
+        // Spanish was deleted while queued: an old round that is otherwise
+        // complete is no longer listed, and a recent one no longer shows it.
+        $this->posts[17] = ['type' => 'post', 'author' => self::OTHER, 'title' => 'Spanish deleted',
+            'group' => ['en' => 17, 'it' => 90],
+            'round' => ['id' => 'h', 'started_at' => $twoDays, 'languages' => ['it' => 'completed', 'es' => 'queued']]];
+        $this->meta[90] = ['_cdcf_translation_status' => 'completed', '_cdcf_translation_source' => 17];
+        $this->posts[18] = ['type' => 'post', 'author' => self::OTHER, 'title' => 'Recent',
+            'group' => ['en' => 18, 'it' => 91],
+            'round' => ['id' => 'i', 'started_at' => $this->now - 30, 'languages' => ['it' => 'queued', 'es' => 'queued']]];
+        $this->meta[91] = ['_cdcf_translation_status' => 'processing', '_cdcf_translation_source' => 18];
+        // Every language gone: nothing to show.
+        $this->posts[19] = ['type' => 'post', 'author' => self::OTHER, 'title' => 'All gone',
+            'group' => ['en' => 19],
+            'round' => ['id' => 'j', 'started_at' => $this->now - 30, 'languages' => ['it' => 'queued']]];
+        $this->scriptRounds();
+        $this->wpdb->results[] = [];
+
+        $snapshot = cdcf_activity_snapshot(self::ADMIN);
+
+        $ids = $this->originalIds($snapshot);
+        $this->assertNotContains(17, $ids);
+        $this->assertNotContains(19, $ids);
+        $recent = array_values(array_filter($snapshot['items'], static fn ($i) => $i['original_id'] === 18))[0];
+        $this->assertSame(['it'], array_column($recent['languages'], 'lang'));
+    }
+
     public function test_snapshot_route_answers_for_the_caller(): void
     {
         Functions\when('get_current_user_id')->justReturn(self::SUBSCRIBER);
@@ -369,6 +425,67 @@ final class ActivityHandlerTest extends TestCase
         // The source is an original: no `translated_from` on it or its group.
         Functions\when('get_field')->justReturn('');
         Functions\expect('cdcf_enqueue_translation')->once()->with(21, 10, 'es')->andReturn('redis');
+
+        $request = new WP_REST_Request();
+        $request->set_param('post_id', 21);
+        $response = cdcf_rest_activity_retry($request);
+
+        $this->assertSame(['post_id' => 21, 'queued' => 'es'], $response->get_data());
+    }
+
+    /**
+     * Without the queue plugin: separate process, so that no earlier test
+     * has declared cdcf_enqueue_translation().
+     */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_retry_without_the_queue_plugin_records_what_the_plugin_would(): void
+    {
+        Functions\when('get_post')->alias(fn ($id) => $this->typeOf((int) $id) === '' ? null : (object) ['ID' => (int) $id]);
+        Functions\when('get_field')->justReturn('');
+        Functions\expect('wp_schedule_single_event')->once()
+            ->with(Mockery::type('int'), 'cdcf_async_translate', [21, 10, 'es'])->andReturn(true);
+        Functions\expect('spawn_cron')->once();
+        // Source, queued status and round, as the plugin's listener records them.
+        Functions\expect('cdcf_activity_on_enqueued')->once()->with(21, 10, 'es', 'wp-cron');
+
+        $request = new WP_REST_Request();
+        $request->set_param('post_id', 21);
+        $response = cdcf_rest_activity_retry($request);
+
+        $this->assertSame(['post_id' => 21, 'queued' => 'es'], $response->get_data());
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_retry_without_the_queue_plugin_fails_when_cron_refuses_the_event(): void
+    {
+        Functions\when('get_post')->alias(fn ($id) => $this->typeOf((int) $id) === '' ? null : (object) ['ID' => (int) $id]);
+        Functions\when('get_field')->justReturn('');
+        Functions\when('wp_schedule_single_event')->justReturn(false);
+        Functions\when('wp_next_scheduled')->justReturn(false);
+        Functions\expect('spawn_cron')->never();
+        Functions\expect('cdcf_activity_on_enqueued')->never();
+
+        $request = new WP_REST_Request();
+        $request->set_param('post_id', 21);
+        $result = cdcf_rest_activity_retry($request);
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame(503, $result->get_error_data()['status']);
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_retry_without_the_queue_plugin_accepts_the_same_event_already_waiting(): void
+    {
+        Functions\when('get_post')->alias(fn ($id) => $this->typeOf((int) $id) === '' ? null : (object) ['ID' => (int) $id]);
+        Functions\when('get_field')->justReturn('');
+        // WP-Cron refuses a duplicate of an event due within ten minutes.
+        Functions\when('wp_schedule_single_event')->justReturn(false);
+        Functions\when('wp_next_scheduled')->justReturn(time());
+        Functions\when('spawn_cron')->justReturn(null);
+        Functions\expect('cdcf_activity_on_enqueued')->once();
 
         $request = new WP_REST_Request();
         $request->set_param('post_id', 21);

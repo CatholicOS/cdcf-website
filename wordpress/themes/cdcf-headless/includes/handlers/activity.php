@@ -147,10 +147,21 @@ function cdcf_activity_items(int $user_id, string $role, int $now): array {
         if (!cdcf_activity_can_see($user_id, $role, $original_id, $post_type)) {
             continue;
         }
-        $group     = function_exists('pll_get_post_translations') ? (array) pll_get_post_translations($original_id) : [];
+        $group = function_exists('pll_get_post_translations') ? (array) pll_get_post_translations($original_id) : [];
+        // A language whose translation was deleted or unlinked since it was
+        // queued will never complete: it is left out, so that the round can
+        // still end and drop out of the list.
+        $present = array_filter(
+            $round['languages'],
+            static fn ($lang): bool => (int) ($group[$lang] ?? 0) > 0,
+            ARRAY_FILTER_USE_KEY
+        );
+        if ($present === [] || (!$recent && cdcf_translation_round_is_finished(['languages' => $present]))) {
+            continue;
+        }
         $languages = [];
-        foreach ($round['languages'] as $lang => $round_status) {
-            $languages[] = cdcf_activity_language((string) $lang, (int) ($group[$lang] ?? 0), (string) $round_status);
+        foreach ($present as $lang => $round_status) {
+            $languages[] = cdcf_activity_language((string) $lang, (int) $group[$lang], (string) $round_status);
         }
         $items[] = [
             'original_id'      => $original_id,
@@ -165,13 +176,21 @@ function cdcf_activity_items(int $user_id, string $role, int $now): array {
     return $items;
 }
 
-/** A job-table time (written in UTC or in site time, unmarked) as Unix seconds. */
-function cdcf_activity_job_time($value): int {
+/**
+ * A job-table time as Unix seconds. The table's times are unmarked: written
+ * in UTC (date()), unless `$site_time`, for the times redis-queue 2.0.1
+ * writes with current_time('mysql') in the site's timezone.
+ */
+function cdcf_activity_job_time($value, bool $site_time = false): int {
     if (!is_string($value) || $value === '') {
         return 0;
     }
-    $time = strtotime($value . ' UTC');
-    return $time === false ? 0 : $time;
+    $zone = $site_time && function_exists('wp_timezone') ? wp_timezone() : new DateTimeZone('UTC');
+    try {
+        return (new DateTimeImmutable($value, $zone))->getTimestamp();
+    } catch (\Exception $e) {
+        return 0;
+    }
 }
 
 /**
@@ -210,12 +229,18 @@ function cdcf_activity_jobs(int $now): array {
     }
     $jobs = [];
     foreach ((array) $rows as $row) {
+        $status = (string) ($row['status'] ?? '');
         $jobs[] = [
             'job_id'     => (string) ($row['job_id'] ?? ''),
             'job_type'   => (string) ($row['job_type'] ?? ''),
-            'status'     => (string) ($row['status'] ?? ''),
+            'status'     => $status,
             'created_at' => cdcf_activity_job_time($row['created_at'] ?? ''),
-            'updated_at' => cdcf_activity_job_time($row['updated_at'] ?? ''),
+            // Job_Processor's completion and final failure stamp site time;
+            // the queue manager's queued and processing stamp UTC.
+            'updated_at' => cdcf_activity_job_time(
+                $row['updated_at'] ?? '',
+                in_array($status, ['completed', 'failed'], true)
+            ),
         ];
     }
     return $jobs;
@@ -276,9 +301,16 @@ function cdcf_rest_activity_retry(WP_REST_Request $request) {
     if (function_exists('cdcf_enqueue_translation')) {
         cdcf_enqueue_translation($post_id, $source_id, $lang);
     } else {
-        wp_schedule_single_event(time(), 'cdcf_async_translate', [$post_id, $source_id, $lang]);
+        $args = [$post_id, $source_id, $lang];
+        // WP-Cron refuses an event (false) when it cannot store it, or when
+        // the same one is already due within ten minutes, which is queued.
+        if (wp_schedule_single_event(time(), 'cdcf_async_translate', $args) === false
+            && wp_next_scheduled('cdcf_async_translate', $args) === false) {
+            return new WP_Error('not_queued', 'The translation could not be queued.', ['status' => 503]);
+        }
         spawn_cron();
-        cdcf_translation_status_set_enqueued($post_id);
+        // What the queue plugin's cdcf_translation_enqueued would record.
+        cdcf_activity_on_enqueued($post_id, $source_id, $lang, 'wp-cron');
     }
     return new WP_REST_Response(['post_id' => $post_id, 'queued' => $lang], 200);
 }
