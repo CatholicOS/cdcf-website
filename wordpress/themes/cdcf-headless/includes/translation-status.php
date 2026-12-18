@@ -42,6 +42,7 @@ function cdcf_translation_status_set_enqueued(int $post_id): void {
     update_post_meta($post_id, CDCF_TRANSLATION_SINCE_META_KEY, time());
     delete_post_meta($post_id, CDCF_TRANSLATION_COMPLETED_AT_META_KEY);
     delete_post_meta($post_id, CDCF_TRANSLATION_ERROR_META_KEY);
+    do_action('cdcf_translation_status_changed', $post_id, 'enqueued');
 }
 
 /**
@@ -54,6 +55,7 @@ function cdcf_translation_status_set_processing(int $post_id): void {
     update_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, 'processing');
     update_post_meta($post_id, CDCF_TRANSLATION_SINCE_META_KEY, time());
     delete_post_meta($post_id, CDCF_TRANSLATION_ERROR_META_KEY);
+    do_action('cdcf_translation_status_changed', $post_id, 'processing');
 }
 
 /**
@@ -67,6 +69,7 @@ function cdcf_translation_status_set_completed(int $post_id): void {
     update_post_meta($post_id, CDCF_TRANSLATION_COMPLETED_AT_META_KEY, time());
     update_post_meta($post_id, CDCF_TRANSLATION_MADE_META_KEY, 1);
     delete_post_meta($post_id, CDCF_TRANSLATION_ERROR_META_KEY);
+    do_action('cdcf_translation_status_changed', $post_id, 'completed');
 }
 
 /**
@@ -83,6 +86,7 @@ function cdcf_translation_status_set_failed(int $post_id, string $error): void {
         CDCF_TRANSLATION_ERROR_META_KEY,
         mb_substr($error, 0, 500)
     );
+    do_action('cdcf_translation_status_changed', $post_id, 'failed');
 }
 
 /**

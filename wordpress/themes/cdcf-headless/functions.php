@@ -800,6 +800,8 @@ require_once __DIR__ . '/includes/review/decision.php';
 require_once __DIR__ . '/includes/review/attachments.php';
 require_once __DIR__ . '/includes/handlers/review.php';
 require_once __DIR__ . '/includes/activity/notifications.php';
+require_once __DIR__ . '/includes/activity/publish.php';
+add_action('cdcf_translation_status_changed', 'cdcf_activity_on_status_changed', 10, 2);
 require_once __DIR__ . '/includes/handlers/notifications.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.

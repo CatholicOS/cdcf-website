@@ -277,6 +277,7 @@ require_once __DIR__ . '/../includes/review/decision.php';
 require_once __DIR__ . '/../includes/review/attachments.php';
 require_once __DIR__ . '/../includes/handlers/review.php';
 require_once __DIR__ . '/../includes/activity/notifications.php';
+require_once __DIR__ . '/../includes/activity/publish.php';
 require_once __DIR__ . '/../includes/handlers/notifications.php';
 require_once __DIR__ . '/../includes/push/subscriptions.php';
 require_once __DIR__ . '/../includes/handlers/push.php';
