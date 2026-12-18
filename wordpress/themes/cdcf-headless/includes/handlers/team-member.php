@@ -107,9 +107,7 @@ function cdcf_rest_create_team_member(WP_REST_Request $request) {
         if (function_exists('cdcf_enqueue_translation')) {
             $queue = cdcf_enqueue_translation($trans_id, $en_post_id, $lang);
         } else {
-            wp_schedule_single_event(time(), 'cdcf_async_translate', [$trans_id, $en_post_id, $lang]);
-            spawn_cron();
-            $queue = 'wp-cron';
+            $queue = cdcf_translation_queue_on_cron((int) $trans_id, (int) $en_post_id, (string) $lang) ? 'wp-cron' : '';
         }
     }
 

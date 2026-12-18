@@ -97,6 +97,7 @@ final class ActivityHandlerTest extends TestCase
         });
         Functions\when('get_permalink')->alias(static fn ($id) => "https://cms.example/?p={$id}");
         Functions\when('pll_get_post_translations')->alias(fn ($id) => $this->groupOf((int) $id));
+        Functions\when('pll_get_post')->alias(fn ($id, $lang) => $this->groupOf((int) $id)[$lang] ?? 0);
         Functions\when('pll_get_post_language')->alias(function ($id) {
             foreach ($this->posts as $post) {
                 $lang = array_search((int) $id, $post['group'], true);
@@ -460,6 +461,7 @@ final class ActivityHandlerTest extends TestCase
     #[PreserveGlobalState(false)]
     public function test_retry_without_the_queue_plugin_fails_when_cron_refuses_the_event(): void
     {
+        Patchwork\redefine('error_log', static fn(string $msg): bool => true);
         Functions\when('get_post')->alias(fn ($id) => $this->typeOf((int) $id) === '' ? null : (object) ['ID' => (int) $id]);
         Functions\when('get_field')->justReturn('');
         Functions\when('wp_schedule_single_event')->justReturn(false);
@@ -492,6 +494,39 @@ final class ActivityHandlerTest extends TestCase
         $response = cdcf_rest_activity_retry($request);
 
         $this->assertSame(['post_id' => 21, 'queued' => 'es'], $response->get_data());
+    }
+
+    public function test_retry_of_a_target_that_left_its_original_conflicts(): void
+    {
+        Functions\when('get_post')->alias(fn ($id) => (object) ['ID' => (int) $id]);
+        Functions\when('get_field')->justReturn('');
+        // Post 21 still names 10 as its source, but 10's Spanish is now 22.
+        $this->posts[10]['group']['es'] = 22;
+        $this->meta[22] = ['_cdcf_translation_source' => 10];
+        Functions\when('pll_get_post_language')->justReturn('es');
+        Functions\expect('cdcf_enqueue_translation')->never();
+
+        $request = new WP_REST_Request();
+        $request->set_param('post_id', 21);
+        $result = cdcf_rest_activity_retry($request);
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('not_a_translation', $result->get_error_code());
+        $this->assertSame(409, $result->get_error_data()['status']);
+    }
+
+    public function test_retry_answers_503_when_the_queue_plugin_could_not_queue_it(): void
+    {
+        Functions\when('get_post')->alias(fn ($id) => $this->typeOf((int) $id) === '' ? null : (object) ['ID' => (int) $id]);
+        Functions\when('get_field')->justReturn('');
+        Functions\expect('cdcf_enqueue_translation')->once()->andReturn('');
+
+        $request = new WP_REST_Request();
+        $request->set_param('post_id', 21);
+        $result = cdcf_rest_activity_retry($request);
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame(503, $result->get_error_data()['status']);
     }
 
     public function test_retry_of_an_unknown_post_is_not_found(): void

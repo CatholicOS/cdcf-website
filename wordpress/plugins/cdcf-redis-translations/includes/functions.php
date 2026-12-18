@@ -6,7 +6,8 @@
  * @param int    $post_id     Target post ID.
  * @param int    $source_id   Source post ID to translate from.
  * @param string $target_lang Target language slug (e.g. 'it', 'fr').
- * @return string 'redis' or 'wp-cron' indicating which queue was used.
+ * @return string 'redis' or 'wp-cron' indicating which queue was used, or ''
+ *                when neither accepted the job.
  */
 function cdcf_enqueue_translation(int $post_id, int $source_id, string $target_lang): string {
     $queued = '';
@@ -36,7 +37,15 @@ function cdcf_enqueue_translation(int $post_id, int $source_id, string $target_l
         return $queued;
     }
 
-    wp_schedule_single_event(time(), 'cdcf_async_translate', [$post_id, $source_id, $target_lang]);
+    // WP-Cron refuses an event (false) when it cannot store it, or when the
+    // same one is already due within ten minutes, which is queued all the
+    // same. Nothing is announced for a job that is not queued.
+    $args = [$post_id, $source_id, $target_lang];
+    if (wp_schedule_single_event(time(), 'cdcf_async_translate', $args) === false
+        && wp_next_scheduled('cdcf_async_translate', $args) === false) {
+        error_log('cdcf_enqueue_translation: WP Cron refused the job as well; it is not queued');
+        return '';
+    }
     spawn_cron();
     cdcf_announce_translation_enqueued($post_id, $source_id, $target_lang, 'wp-cron');
     return 'wp-cron';

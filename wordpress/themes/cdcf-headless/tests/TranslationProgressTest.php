@@ -210,4 +210,36 @@ final class TranslationProgressTest extends TestCase
 
         $this->assertSame(100, $this->meta['99']['_cdcf_translation_source']);
     }
+
+    public function test_cron_queue_schedules_and_records_like_the_plugin(): void
+    {
+        Functions\expect('wp_schedule_single_event')->once()
+            ->with(Mockery::type('int'), 'cdcf_async_translate', [99, 100, 'it'])->andReturn(true);
+        Functions\expect('spawn_cron')->once();
+        Functions\expect('cdcf_activity_on_enqueued')->once()->with(99, 100, 'it', 'wp-cron');
+
+        $this->assertTrue(cdcf_translation_queue_on_cron(99, 100, 'it'));
+    }
+
+    public function test_cron_queue_records_nothing_when_cron_refuses_the_event(): void
+    {
+        Functions\when('wp_schedule_single_event')->justReturn(false);
+        Functions\when('wp_next_scheduled')->justReturn(false);
+        Functions\expect('spawn_cron')->never();
+        Functions\expect('cdcf_activity_on_enqueued')->never();
+
+        $this->assertFalse(cdcf_translation_queue_on_cron(99, 100, 'it'));
+    }
+
+    public function test_cron_queue_accepts_the_same_event_already_waiting(): void
+    {
+        // WP-Cron refuses a duplicate of an event due within ten minutes.
+        Functions\when('wp_schedule_single_event')->justReturn(false);
+        Functions\expect('wp_next_scheduled')->once()
+            ->with('cdcf_async_translate', [99, 100, 'it'])->andReturn(time() + 60);
+        Functions\when('spawn_cron')->justReturn(null);
+        Functions\expect('cdcf_activity_on_enqueued')->once();
+
+        $this->assertTrue(cdcf_translation_queue_on_cron(99, 100, 'it'));
+    }
 }

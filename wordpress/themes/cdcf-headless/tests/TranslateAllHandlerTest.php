@@ -527,6 +527,49 @@ final class TranslateAllHandlerTest extends TestCase
         ], $recorded);
     }
 
+    public function test_wp_cron_fallback_leaves_out_a_language_cron_refused(): void
+    {
+        Functions\when('get_post')->justReturn($this->makeSource());
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('pll_get_post')->justReturn(0);
+        $nextId = 9100;
+        Functions\when('wp_insert_post')->alias(function () use (&$nextId): int {
+            return $nextId++;
+        });
+        Functions\when('function_exists')->alias(
+            static fn(string $name): bool => $name !== 'cdcf_enqueue_translation'
+        );
+        Functions\when('cdcf_translation_queue_on_cron')->alias(
+            static fn(int $pid): bool => $pid !== 9101
+        );
+
+        $result = cdcf_enqueue_all_translations(1409);
+
+        $this->assertSame(['it', 'fr', 'pt', 'de'], $result['queued']);
+        $this->assertNotEmpty(array_filter($result['errors'], static fn(string $e): bool => str_contains($e, 'es')));
+    }
+
+    public function test_queue_plugin_that_could_not_queue_a_language_is_reported(): void
+    {
+        Functions\when('get_post')->justReturn($this->makeSource());
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('pll_get_post')->justReturn(0);
+        $nextId = 9100;
+        Functions\when('wp_insert_post')->alias(function () use (&$nextId): int {
+            return $nextId++;
+        });
+        $this->allowAllFunctionsToExist();
+        Functions\when('cdcf_enqueue_translation')->alias(
+            static fn(int $pid): string => $pid === 9101 ? '' : 'redis'
+        );
+
+        $result = cdcf_enqueue_all_translations(1409);
+
+        $this->assertSame(['it', 'fr', 'pt', 'de'], $result['queued']);
+    }
+
     public function test_queue_plugin_path_leaves_the_queued_status_to_its_listener(): void
     {
         Functions\when('get_post')->justReturn($this->makeSource());

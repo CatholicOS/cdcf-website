@@ -258,8 +258,7 @@ function cdcf_enqueue_translations_for_submission(int $source_post_id, string $p
         if (function_exists('cdcf_enqueue_translation')) {
             cdcf_enqueue_translation($trans_id, $source_post_id, $lang);
         } else {
-            wp_schedule_single_event(time(), 'cdcf_async_translate', [$trans_id, $source_post_id, $lang]);
-            spawn_cron();
+            cdcf_translation_queue_on_cron((int) $trans_id, (int) $source_post_id, (string) $lang);
         }
     }
 

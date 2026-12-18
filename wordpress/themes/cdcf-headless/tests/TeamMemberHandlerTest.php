@@ -469,6 +469,8 @@ final class TeamMemberHandlerTest extends TestCase
         $this->stubInsertingPostsFrom(1000);
         Functions\expect('wp_schedule_single_event')->times(5)->andReturn(true);
         Functions\expect('spawn_cron')->times(5)->andReturnNull();
+        // What the queue plugin's listener would record, for each language.
+        Functions\expect('cdcf_activity_on_enqueued')->times(5);
 
         $req = $this->makeRequest([]);
 

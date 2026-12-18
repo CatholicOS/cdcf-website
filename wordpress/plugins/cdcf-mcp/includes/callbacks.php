@@ -206,8 +206,10 @@ function cdcf_mcp_update_content(int $post_id, string $expected_type, array $inp
             if ($lang === 'en' || (int) $tid === $post_id) {
                 continue;
             }
-            cdcf_enqueue_translation($tid, $post_id, $lang);
-            $requeued[$lang] = (int) $tid;
+            // '' when neither Redis nor WP-Cron accepted the job.
+            if (cdcf_enqueue_translation((int) $tid, $post_id, (string) $lang) !== '') {
+                $requeued[$lang] = (int) $tid;
+            }
         }
     }
 

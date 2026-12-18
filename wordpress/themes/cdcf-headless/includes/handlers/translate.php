@@ -227,17 +227,15 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
     // fires cdcf_translation_enqueued on either of its queues, and that
     // listener records the status the meta-box UI polls; writing it again
     // here could wipe the progress of a worker that has already started.
+    // Without the plugin nothing announces the job, so the WP-Cron helper
+    // records what the plugin's listener would (source, status, round).
     if (function_exists('cdcf_enqueue_translation')) {
         $queue = cdcf_enqueue_translation($post_id, $source_id, $target_lang);
     } else {
-        wp_schedule_single_event(time(), 'cdcf_async_translate', [$post_id, $source_id, $target_lang]);
-        spawn_cron();
-        $queue = 'wp-cron';
-        // Nothing announces this job: record what the plugin's listener
-        // would (source, queued status, round) here.
-        if (function_exists('cdcf_activity_on_enqueued')) {
-            cdcf_activity_on_enqueued((int) $post_id, (int) $source_id, (string) $target_lang, 'wp-cron');
-        }
+        $queue = cdcf_translation_queue_on_cron((int) $post_id, (int) $source_id, (string) $target_lang) ? 'wp-cron' : '';
+    }
+    if ($queue === '') {
+        return new WP_Error('not_queued', 'The translation could not be queued.', ['status' => 503]);
     }
 
     return ['post_id' => (int) $post_id, 'queue' => $queue, 'errors' => $errors];

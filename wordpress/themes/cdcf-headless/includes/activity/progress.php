@@ -77,6 +77,26 @@ function cdcf_activity_on_enqueued($post_id, $source_id, $lang, $queue = ''): vo
 }
 
 /**
+ * Queue a translation on WP-Cron, for when the queue plugin is not loaded,
+ * and record what the plugin's `cdcf_translation_enqueued` listener would
+ * (source, queued status, round). WP-Cron refuses an event (false) when it
+ * cannot store it, or when the same one is already due within ten minutes,
+ * which is queued all the same. False when the job is not queued; nothing
+ * is recorded then.
+ */
+function cdcf_translation_queue_on_cron(int $post_id, int $source_id, string $lang): bool {
+    $args = [$post_id, $source_id, $lang];
+    if (wp_schedule_single_event(time(), 'cdcf_async_translate', $args) === false
+        && wp_next_scheduled('cdcf_async_translate', $args) === false) {
+        error_log(sprintf('[cdcf-activity] WP-Cron refused the translation of post %d into %s', $post_id, $lang));
+        return false;
+    }
+    spawn_cron();
+    cdcf_activity_on_enqueued($post_id, $source_id, $lang, 'wp-cron');
+    return true;
+}
+
+/**
  * The WP-Cron run of a translation. WP-Cron does not retry, so a failure is
  * final at once.
  *

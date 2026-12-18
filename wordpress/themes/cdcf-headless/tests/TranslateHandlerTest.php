@@ -718,4 +718,31 @@ final class TranslateHandlerTest extends TestCase
 
         $this->assertSame('wp-cron', $response->get_data()['queue']);
     }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function test_wp_cron_fallback_refused_by_cron_is_an_error(): void
+    {
+        Patchwork\redefine('error_log', static fn(string $msg): bool => true);
+        Functions\when('sanitize_text_field')->returnArg(1);
+        Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
+        Functions\when('pll_set_post_language')->justReturn(true);
+        Functions\when('pll_save_post_translations')->justReturn(true);
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        Functions\when('pll_get_post')->justReturn(0);
+        Functions\when('wp_insert_post')->justReturn(800);
+        Functions\when('is_post_type_hierarchical')->justReturn(false);
+        Functions\when('get_post_type')->justReturn('post');
+        Functions\when('update_post_meta')->justReturn(true);
+        Functions\when('wp_schedule_single_event')->justReturn(false);
+        Functions\when('wp_next_scheduled')->justReturn(false);
+        Functions\expect('cdcf_activity_on_enqueued')->never();
+
+        $response = cdcf_rest_translate($this->makeRequest());
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame(503, $response->get_error_data()['status']);
+    }
 }

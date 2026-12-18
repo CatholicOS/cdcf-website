@@ -198,6 +198,33 @@ final class EnqueueTranslationFallbackTest extends TestCase
         $this->assertSame('wp-cron', cdcf_enqueue_translation(42, 7, 'it'));
     }
 
+    public function test_wp_cron_refusing_the_event_queues_and_announces_nothing(): void
+    {
+        Functions\when('wp_schedule_single_event')->justReturn(false);
+        Functions\when('wp_next_scheduled')->justReturn(false);
+        Functions\when('error_log')->justReturn(true);
+        Functions\when('function_exists')->alias(
+            fn(string $name): bool => $name !== 'redis_queue'
+        );
+        Functions\expect('spawn_cron')->never();
+        Actions\expectDone('cdcf_translation_enqueued')->never();
+
+        $this->assertSame('', cdcf_enqueue_translation(42, 7, 'it'));
+    }
+
+    public function test_wp_cron_accepts_the_same_event_already_waiting(): void
+    {
+        // WP-Cron refuses a duplicate of an event due within ten minutes.
+        Functions\when('wp_schedule_single_event')->justReturn(false);
+        Functions\when('wp_next_scheduled')->justReturn(time() + 60);
+        Functions\when('function_exists')->alias(
+            fn(string $name): bool => $name !== 'redis_queue'
+        );
+        Actions\expectDone('cdcf_translation_enqueued')->once()->with(42, 7, 'it', 'wp-cron');
+
+        $this->assertSame('wp-cron', cdcf_enqueue_translation(42, 7, 'it'));
+    }
+
     public function test_a_throwing_listener_does_not_queue_the_job_again(): void
     {
         $queueManager = Mockery::mock();

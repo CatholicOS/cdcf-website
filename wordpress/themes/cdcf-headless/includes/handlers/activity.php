@@ -294,23 +294,21 @@ function cdcf_rest_activity_retry(WP_REST_Request $request) {
     if ($source_id <= 0 || $source_id === $post_id || $lang === '' || !get_post($source_id)) {
         return new WP_Error('not_a_translation', 'This post is not a translation.', ['status' => 409]);
     }
+    // The source recorded on the target may be stale: a target moved to
+    // another group must not be overwritten from its old original.
+    $current = function_exists('pll_get_post') ? (int) pll_get_post($source_id, $lang) : 0;
+    if ($current !== $post_id) {
+        return new WP_Error('not_a_translation', "This post is no longer the original's translation.", ['status' => 409]);
+    }
     $refused = cdcf_refuse_unless_original($source_id);
     if ($refused instanceof WP_Error) {
         return $refused;
     }
-    if (function_exists('cdcf_enqueue_translation')) {
-        cdcf_enqueue_translation($post_id, $source_id, $lang);
-    } else {
-        $args = [$post_id, $source_id, $lang];
-        // WP-Cron refuses an event (false) when it cannot store it, or when
-        // the same one is already due within ten minutes, which is queued.
-        if (wp_schedule_single_event(time(), 'cdcf_async_translate', $args) === false
-            && wp_next_scheduled('cdcf_async_translate', $args) === false) {
-            return new WP_Error('not_queued', 'The translation could not be queued.', ['status' => 503]);
-        }
-        spawn_cron();
-        // What the queue plugin's cdcf_translation_enqueued would record.
-        cdcf_activity_on_enqueued($post_id, $source_id, $lang, 'wp-cron');
+    $queued = function_exists('cdcf_enqueue_translation')
+        ? cdcf_enqueue_translation($post_id, $source_id, $lang) !== ''
+        : cdcf_translation_queue_on_cron($post_id, $source_id, $lang);
+    if (!$queued) {
+        return new WP_Error('not_queued', 'The translation could not be queued.', ['status' => 503]);
     }
     return new WP_REST_Response(['post_id' => $post_id, 'queued' => $lang], 200);
 }
