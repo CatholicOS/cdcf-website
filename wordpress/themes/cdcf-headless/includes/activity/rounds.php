@@ -225,7 +225,11 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
             $round = cdcf_translation_round_get($original_id);
             if (array_keys($round['languages'] ?? []) === [$lang]
                 && in_array($lang, (array) ($round['repeats'] ?? []), true)) {
-                return; // A lone retry of a language the last round finished.
+                // A lone retry of a language the last round announced: the
+                // item was announced already, and stays so for the next retry.
+                $round['announced'] = true;
+                update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
+                return;
             }
             // The notice says the item is translated into every language.
             $languages = cdcf_translation_item_completed_languages($original_id);
