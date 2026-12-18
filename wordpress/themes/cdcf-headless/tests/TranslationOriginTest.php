@@ -164,4 +164,125 @@ final class TranslationOriginTest extends TestCase
             'an Italian bio with no English'      => [[], ['it' => 20], 'team_member', 20, 'it', 0, 0],
         ];
     }
+
+    // ─── "Reviewed" while a translation is in progress ─────────────────
+
+    private const REVIEW_FIELD = ['key' => 'field_translation_reviewed', 'instructions' => 'Tick once reviewed.'];
+
+    /** Post 20 has a translation in this state, started this long ago; it is ticked or not. */
+    private function stubJob(string $status, int $age = 60, string $ticked = ''): void
+    {
+        $meta = [
+            '_cdcf_translation_status' => $status,
+            '_cdcf_translation_since'  => (string) (time() - $age),
+            'translation_reviewed'     => $ticked,
+        ];
+        Functions\when('get_post_meta')->alias(static fn(int $id, string $key) => $id === 20 ? ($meta[$key] ?? '') : '');
+        $_POST['_acf_post_id'] = '20';
+    }
+
+    protected function assertPostConditions(): void
+    {
+        unset($_POST['_acf_post_id']);
+    }
+
+    /** @return array<string,array{string}> */
+    public static function inProgress(): array
+    {
+        return ['queued' => ['enqueued'], 'running' => ['processing']];
+    }
+
+    #[DataProvider('inProgress')]
+    public function test_review_is_disabled_while_a_translation_is_in_progress(string $status): void
+    {
+        $this->stubJob($status);
+
+        $field = cdcf_lock_review_while_translating(self::REVIEW_FIELD);
+
+        // ACF ignores `disabled` on a true/false field: it is shown as a
+        // message instead, which submits nothing.
+        $this->assertSame('message', $field['type']);
+        $this->assertSame('Translation in progress.', $field['message']);
+    }
+
+    public function test_a_review_already_ticked_stays_editable_while_translating(): void
+    {
+        $this->stubJob('enqueued', 60, '1');
+
+        $this->assertSame(self::REVIEW_FIELD, cdcf_lock_review_while_translating(self::REVIEW_FIELD));
+    }
+
+    /** @return array<string,array{string,int}> */
+    public static function notInProgress(): array
+    {
+        return [
+            'finished' => ['completed', 60],
+            'failed'   => ['failed', 60],
+            'never'    => ['', 60],
+            'lost'     => ['processing', 7 * 3600],
+        ];
+    }
+
+    #[DataProvider('notInProgress')]
+    public function test_review_is_enabled_when_no_translation_is_in_progress(string $status, int $age): void
+    {
+        $this->stubJob($status, $age);
+
+        $this->assertSame(self::REVIEW_FIELD, cdcf_lock_review_while_translating(self::REVIEW_FIELD));
+        $this->assertNull(cdcf_refuse_review_while_translating(null, 20, 'translation_reviewed', '1'));
+        $this->assertTrue(cdcf_validate_review_while_translating(true, 1));
+    }
+
+    public function test_a_tick_while_translating_is_refused_on_save(): void
+    {
+        $this->stubJob('enqueued');
+
+        // Refused wherever the tick comes from: ACF, the REST API's meta, code.
+        $this->assertFalse(cdcf_refuse_review_while_translating(null, 20, 'translation_reviewed', '1'));
+        $this->assertNull(cdcf_refuse_review_while_translating(null, 20, 'translated_from', 'en'));
+        $this->assertSame('Translation in progress', cdcf_validate_review_while_translating(true, 1));
+    }
+
+    /** A REST write to post 20 with these fields under `$param`. */
+    private static function restWrite(array $fields, string $param = 'meta'): WP_REST_Request
+    {
+        $request = new WP_REST_Request();
+        $request->set_param('id', 20);
+        $request->set_param($param, $fields);
+        return $request;
+    }
+
+    public function test_a_rest_tick_while_translating_says_why_it_is_refused(): void
+    {
+        $this->stubJob('enqueued');
+        $post = new stdClass();
+
+        foreach (['meta', 'acf'] as $param) {
+            $error = cdcf_rest_refuse_review_while_translating($post, self::restWrite(['translation_reviewed' => true], $param));
+
+            $this->assertInstanceOf(WP_Error::class, $error);
+            $this->assertSame('translation_in_progress', $error->get_error_code());
+            $this->assertSame('Translation in progress.', $error->get_error_message());
+            $this->assertSame(['status' => 409], $error->get_error_data());
+        }
+    }
+
+    public function test_other_rest_writes_while_translating_go_through(): void
+    {
+        $this->stubJob('processing', 60, '1');
+        $post = new stdClass();
+
+        $this->assertSame($post, cdcf_rest_refuse_review_while_translating($post, self::restWrite(['translation_reviewed' => true])));
+        $this->assertSame($post, cdcf_rest_refuse_review_while_translating($post, self::restWrite(['translation_reviewed' => false])));
+        $this->assertSame($post, cdcf_rest_refuse_review_while_translating($post, self::restWrite(['translated_from' => 'en'])));
+    }
+
+    public function test_unticking_and_keeping_a_tick_are_allowed(): void
+    {
+        $this->stubJob('processing', 60, '1');
+
+        $this->assertNull(cdcf_refuse_review_while_translating(null, 20, 'translation_reviewed', '0'));
+        $this->assertNull(cdcf_refuse_review_while_translating(null, 20, 'translation_reviewed', '1'));
+        $this->assertTrue(cdcf_validate_review_while_translating(true, 1));
+    }
 }

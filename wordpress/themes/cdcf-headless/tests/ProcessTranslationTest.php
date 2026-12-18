@@ -205,6 +205,53 @@ final class ProcessTranslationTest extends TestCase
         $this->assertSame([$verse . '<pre>CDCF_CODE_0</pre>', [$code]], cdcf_hold_code_blocks($verse . $code));
     }
 
+    /** PCRE gives up on a long block; the code must be set aside all the same. */
+    public function test_a_code_block_over_a_megabyte_is_held(): void
+    {
+        $code = '<pre><code>' . str_repeat("x = 1\n", 400000) . '</code></pre>';
+
+        [$held, $blocks] = cdcf_hold_code_blocks('<p>a</p>' . $code . '<p>b</p>');
+
+        $this->assertSame('<p>a</p><pre>CDCF_CODE_0</pre><p>b</p>', $held);
+        $this->assertSame([$code], $blocks);
+    }
+
+    public function test_code_blocks_are_found_whatever_their_case(): void
+    {
+        $code = '<PRE class="x"><CODE>ls</CODE></PRE>';
+        $this->assertSame(['<pre>CDCF_CODE_0</pre>', [$code]], cdcf_hold_code_blocks($code));
+        // `<preface>` is not a `<pre>`.
+        $this->assertSame(['<preface><code>x</code></preface>', []], cdcf_hold_code_blocks('<preface><code>x</code></preface>'));
+    }
+
+    public function test_an_unclosed_code_block_cannot_be_held(): void
+    {
+        $this->assertNull(cdcf_hold_code_blocks('<p>a</p><pre><code>x'));
+    }
+
+    public function test_an_unclosed_pre_without_code_is_text(): void
+    {
+        $this->assertSame(['<p>a</p><pre>Our Father', []], cdcf_hold_code_blocks('<p>a</p><pre>Our Father'));
+    }
+
+    public function test_a_job_whose_code_cannot_be_held_sends_nothing(): void
+    {
+        $asked = false;
+        [$result, $seen] = $this->translateCode(
+            static function (string $s) use (&$asked): string {
+                $asked = true;
+                return $s;
+            },
+            '<p>Run it.</p><pre><code>echo'
+        );
+
+        $this->assertFalse($asked);
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('code_not_held', $result->get_error_code());
+        $this->assertNull($seen->saved);
+        $this->assertSame('failed', $seen->meta['_cdcf_translation_status']);
+    }
+
     public function test_a_lost_or_repeated_code_placeholder_is_noticed(): void
     {
         $this->assertNull(cdcf_restore_code_blocks('<p>a</p>', [self::CODE]));
@@ -212,14 +259,14 @@ final class ProcessTranslationTest extends TestCase
     }
 
     /** Translate an article with a code block; `$answer` maps the text sent to the text returned. */
-    private function translateCode(callable $answer): array
+    private function translateCode(callable $answer, ?string $content = null): array
     {
         $this->stubCommonFunctions();
         Functions\when('wp_slash')->alias(
             static fn(array $v): array => array_map(static fn($x) => is_string($x) ? addslashes($x) : $x, $v)
         );
         Functions\when('get_post')->justReturn($this->fakePost([
-            'post_content' => '<p>Run it.</p>' . self::CODE,
+            'post_content' => $content ?? '<p>Run it.</p>' . self::CODE,
             'post_status'  => 'draft',
         ]));
         $seen = (object) ['sent' => null, 'saved' => null, 'meta' => []];

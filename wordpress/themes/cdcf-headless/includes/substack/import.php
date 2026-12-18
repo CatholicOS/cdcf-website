@@ -3,8 +3,9 @@
 /**
  * Bringing Substack posts into WordPress, to be translated.
  *
- * Each public post is stored once as an ordinary article, known by its
- * address in `substack_url`, and queued for translation into the other
+ * Each public post is stored once as an ordinary article, known by Substack's
+ * number for it (`_cdcf_substack_id`) and its address in `substack_url`, and
+ * queued for translation into the other
  * languages. The website lists the translations; for the original it goes on
  * linking to Substack.
  *
@@ -22,8 +23,14 @@ const CDCF_SUBSTACK_FINGERPRINT_META = '_cdcf_substack_fingerprint';
 /** Set while a changed text has been saved but not yet queued in every language. */
 const CDCF_SUBSTACK_CHANGED_META = '_cdcf_substack_changed';
 
-/** Deleted articles: "address" for an original, "address (it)" for a translation. */
+/**
+ * Deleted articles, each under its number ("substack:123") when known and
+ * its address; "name (it)" for a translation.
+ */
 const CDCF_SUBSTACK_DELETED_OPTION = 'cdcf_substack_deleted';
+
+/** Substack's number for a post, on our copy of the original. */
+const CDCF_SUBSTACK_ID_META = '_cdcf_substack_id';
 
 /** New posts stored per run: copying cover images is slow. */
 const CDCF_SUBSTACK_IMPORTS_PER_RUN = 10;
@@ -78,10 +85,16 @@ function cdcf_import_substack_posts(array $posts): array {
     $stored  = 0;
     $deleted = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
     foreach ($posts as $position => $post) {
-        if (in_array($post['url'], $deleted, true)) {
+        $number = (int) ($post['id'] ?? 0);
+        cdcf_number_substack_deletions($post['url'], $number);
+        $deleted = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
+        if (array_intersect(cdcf_substack_deletion_names($post['url'], $number), $deleted)) {
             continue;
         }
-        $post_id  = cdcf_substack_article_id($post['url']);
+        $post_id = cdcf_substack_article_id($post['url'], $number);
+        if ($post_id) {
+            cdcf_note_substack_identity($post_id, $post['url'], $number);
+        }
         $finished = $post_id && get_post_meta($post_id, CDCF_SUBSTACK_FINGERPRINT_META, true) !== '';
 
         if ($finished) {
@@ -111,23 +124,103 @@ function cdcf_remember_deleted_substack_article(int $post_id): void {
         return;
     }
     // A translation gets the address when its first job succeeds; until then
-    // the original has it.
+    // the original has it. Only the original has the number.
     $url      = '';
+    $number   = 0;
     $siblings = function_exists('pll_get_post_translations') ? pll_get_post_translations($post_id) : [];
     foreach ([$post_id, ...array_values($siblings)] as $id) {
-        $url = $url ?: (string) get_post_meta((int) $id, 'substack_url', true);
+        $url    = $url ?: (string) get_post_meta((int) $id, 'substack_url', true);
+        $number = $number ?: (int) get_post_meta((int) $id, CDCF_SUBSTACK_ID_META, true);
     }
     if ($url === '') {
         return;
     }
-    $is_original = (string) get_field('translated_from', $post_id) === '';
-    $deleted     = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
-    $deleted[]   = $is_original ? $url : "{$url} (" . pll_get_post_language($post_id) . ')';
-    update_option(CDCF_SUBSTACK_DELETED_OPTION, array_values(array_unique($deleted)), false);
+    $suffix  = (string) get_field('translated_from', $post_id) === ''
+        ? ''
+        : ' (' . pll_get_post_language($post_id) . ')';
+    $names = array_map(
+        static fn(string $name): string => $name . $suffix,
+        cdcf_substack_deletion_names($url, $number)
+    );
+    cdcf_change_substack_deletions(static fn(array $deleted): array => [...$deleted, ...$names]);
 }
 
-/** The stored original of a Substack post, in any status; 0 when there is none. */
-function cdcf_substack_article_id(string $url): int {
+/**
+ * Change the list of deleted posts from its stored state, one writer at a
+ * time: an article deleted in wp-admin while the import gives deletions their
+ * numbers would otherwise be lost by whichever wrote last.
+ *
+ * @param callable(list<string>): list<string> $change
+ */
+function cdcf_change_substack_deletions(callable $change): void {
+    global $wpdb;
+
+    $lock = 'cdcf_substack_deleted';
+    // If the lock cannot be had, write anyway: a deletion must not be lost.
+    $locked = (int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, 10)) === 1;
+    try {
+        wp_cache_delete(CDCF_SUBSTACK_DELETED_OPTION, 'options');
+        $deleted = array_values((array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []));
+        $changed = array_values(array_unique($change($deleted)));
+        if ($changed !== $deleted) {
+            update_option(CDCF_SUBSTACK_DELETED_OPTION, $changed, false);
+        }
+    } finally {
+        if ($locked) {
+            $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+        }
+    }
+}
+
+/**
+ * The names under which a deleted post is remembered: its number, when
+ * known, and its address, which is all that was kept before.
+ *
+ * @return list<string>
+ */
+function cdcf_substack_deletion_names(string $url, int $number): array {
+    return $number > 0 ? ["substack:{$number}", $url] : [$url];
+}
+
+/**
+ * Give deletions remembered only by this post's address its number too, so
+ * that they hold once the address changes.
+ */
+function cdcf_number_substack_deletions(string $url, int $number): void {
+    if ($number <= 0) {
+        return;
+    }
+    $numbered = static function (array $deleted) use ($url, $number): array {
+        foreach ($deleted as $name) {
+            if ($name === $url || str_starts_with((string) $name, "{$url} (")) {
+                $deleted[] = "substack:{$number}" . substr((string) $name, strlen($url));
+            }
+        }
+        return $deleted;
+    };
+    // Most runs have nothing to add: look before taking the lock.
+    $known = array_values(array_unique((array) get_option(CDCF_SUBSTACK_DELETED_OPTION, [])));
+    if (array_values(array_unique($numbered($known))) !== $known) {
+        cdcf_change_substack_deletions($numbered);
+    }
+}
+
+/**
+ * The stored original of a Substack post, in any status, found by Substack's
+ * number for it, then by its address; 0 when there is none.
+ */
+function cdcf_substack_article_id(string $url, int $number = 0): int {
+    if ($number > 0) {
+        $found = cdcf_substack_original_where(CDCF_SUBSTACK_ID_META, $number);
+        if ($found) {
+            return $found;
+        }
+    }
+    return cdcf_substack_original_where('substack_url', $url);
+}
+
+/** The first original article with this value in this field; 0 when none. */
+function cdcf_substack_original_where(string $key, int|string $value): int {
     $ids = get_posts([
         'post_type'   => 'post',
         'post_status' => ['publish', 'draft', 'pending', 'private', 'future', 'trash'],
@@ -136,8 +229,8 @@ function cdcf_substack_article_id(string $url): int {
         'orderby'     => 'ID',
         'order'       => 'ASC',
         'lang'        => '', // Polylang: every language.
-        'meta_key'    => 'substack_url',
-        'meta_value'  => $url,
+        'meta_key'    => $key,
+        'meta_value'  => $value,
     ]);
     foreach ($ids as $id) {
         // Its translations carry the same address.
@@ -146,6 +239,37 @@ function cdcf_substack_article_id(string $url): int {
         }
     }
     return 0;
+}
+
+/**
+ * Store Substack's number on an article imported before it was kept, and
+ * follow a post whose address has changed.
+ */
+function cdcf_note_substack_identity(int $post_id, string $url, int $number): void {
+    if ($number > 0 && (int) get_post_meta($post_id, CDCF_SUBSTACK_ID_META, true) !== $number) {
+        update_post_meta($post_id, CDCF_SUBSTACK_ID_META, $number);
+    }
+    // Every run, so that a translation whose job wrote the old address while
+    // the post was renamed is put right.
+    cdcf_follow_substack_address($post_id, $url);
+}
+
+/**
+ * Give the original and its translations the post's new address. A
+ * translation still without one gets it from the original when its job
+ * succeeds.
+ */
+function cdcf_follow_substack_address(int $post_id, string $url): void {
+    if ((string) get_post_meta($post_id, 'substack_url', true) !== $url) {
+        update_post_meta($post_id, 'substack_url', $url);
+    }
+    $siblings = function_exists('pll_get_post_translations') ? pll_get_post_translations($post_id) : [];
+    foreach (array_values($siblings) as $id) {
+        $current = (string) get_post_meta((int) $id, 'substack_url', true);
+        if ((int) $id !== $post_id && $current !== '' && $current !== $url) {
+            update_post_meta((int) $id, 'substack_url', $url);
+        }
+    }
 }
 
 /**
@@ -258,7 +382,7 @@ function cdcf_store_substack_article(int $post_id, array $post, int $author, arr
             'meta_input'  => [
                 'substack_url'  => $post['url'],
                 '_substack_url' => CDCF_SUBSTACK_URL_FIELD_KEY,
-            ],
+            ] + (($post['id'] ?? 0) > 0 ? [CDCF_SUBSTACK_ID_META => (int) $post['id']] : []),
         ]), true);
     if (is_wp_error($saved) || !$saved) {
         $reason = is_wp_error($saved) ? $saved->get_error_message() : 'it could not be saved.';
@@ -351,10 +475,11 @@ function cdcf_queue_substack_translations(int $post_id, string $url, bool $chang
     $queued_all = true;
     $others     = array_diff(array_keys(CDCF_LOCALE_NAMES), [pll_get_post_language($post_id)]);
     $deleted    = (array) get_option(CDCF_SUBSTACK_DELETED_OPTION, []);
+    $names      = cdcf_substack_deletion_names($url, (int) get_post_meta($post_id, CDCF_SUBSTACK_ID_META, true));
     foreach ($others as $lang) {
         $name        = "{$url} ({$lang})";
         $translation = (int) pll_get_post($post_id, $lang);
-        if (in_array($name, $deleted, true)) {
+        if (array_intersect(array_map(static fn(string $n): string => "{$n} ({$lang})", $names), $deleted)) {
             continue;
         }
         if ($translation && !cdcf_substack_translation_is_due($translation, $changed)) {

@@ -91,22 +91,48 @@ function cdcf_chunk_html_content(string $html, int $max_chars = CDCF_TRANSLATION
  * its number. One without is text that keeps its line breaks, such as a poem,
  * and is translated.
  *
- * @return array{0: string, 1: list<string>} The remaining HTML, and the blocks.
+ * The blocks are found by searching for their tags rather than with a regular
+ * expression, which gives up on a long block and would let the code through.
+ *
+ * @return array{0: string, 1: list<string>}|null The remaining HTML and the
+ *         blocks, or null when a `<pre>` holding code is never closed.
  */
-function cdcf_hold_code_blocks(string $html): array {
+function cdcf_hold_code_blocks(string $html): ?array {
     $blocks = [];
-    $held   = preg_replace_callback(
-        '#<pre\b[^>]*>.*?</pre>#is',
-        static function (array $match) use (&$blocks): string {
-            if (preg_match('/<code\b/i', $match[0]) !== 1) {
-                return $match[0];
-            }
-            $blocks[] = $match[0];
-            return '<pre>CDCF_CODE_' . (count($blocks) - 1) . '</pre>';
-        },
-        $html
-    );
-    return $held === null ? [$html, []] : [$held, $blocks];
+    $held   = '';
+    $from   = 0;
+    while (($open = cdcf_find_pre_tag($html, $from)) !== null) {
+        $close = stripos($html, '</pre>', $open);
+        if ($close === false) {
+            // Never closed: the rest is text, unless it holds code.
+            return stripos($html, '<code', $open) === false
+                ? [$held . substr($html, $from), $blocks]
+                : null;
+        }
+        $end   = $close + strlen('</pre>');
+        $block = substr($html, $open, $end - $open);
+        $held .= substr($html, $from, $open - $from);
+        if (stripos($block, '<code') === false) {
+            $held .= $block;
+        } else {
+            $held    .= '<pre>CDCF_CODE_' . count($blocks) . '</pre>';
+            $blocks[] = $block;
+        }
+        $from = $end;
+    }
+    return [$held . substr($html, $from), $blocks];
+}
+
+/** Where the next `<pre>` tag starts (not `<preface>`), or null. */
+function cdcf_find_pre_tag(string $html, int $from): ?int {
+    while (($at = stripos($html, '<pre', $from)) !== false) {
+        $next = $html[$at + 4] ?? '';
+        if ($next === '>' || $next === '/' || ctype_space($next)) {
+            return $at;
+        }
+        $from = $at + 4;
+    }
+    return null;
 }
 
 /**
@@ -213,7 +239,16 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     if ($source->post_title)   $strings['post_title']   = $source->post_title;
     $code_blocks = [];
     if ($source->post_content) {
-        [$strings['post_content'], $code_blocks] = cdcf_hold_code_blocks((string) $source->post_content);
+        $held = cdcf_hold_code_blocks((string) $source->post_content);
+        if ($held === null) {
+            $message = 'A code block could not be set aside.';
+            error_log("cdcf_process_translation: {$message} Post {$post_id} ({$target_lang}).");
+            if (function_exists('cdcf_translation_status_set_failed')) {
+                cdcf_translation_status_set_failed((int) $post_id, $message);
+            }
+            return new WP_Error('code_not_held', $message);
+        }
+        [$strings['post_content'], $code_blocks] = $held;
     }
     if ($source->post_excerpt) $strings['post_excerpt'] = $source->post_excerpt;
 

@@ -54,10 +54,32 @@ final class SubstackImportTest extends TestCase
         $GLOBALS['wpdb'] = new class {
             public int $free = 1;
             public int $released = 0;
-            public function prepare(string $sql, mixed ...$args): string { return $sql; }
-            public function get_var(string $sql): int { return $this->free; }
-            public function query(string $sql): int { $this->released++; return 1; }
+            /** @var list<string> */
+            public array $calls = [];
+            /** @var ?\Closure Runs when a lock is asked for, as another request would. */
+            public ?\Closure $onLock = null;
+            public function prepare(string $sql, mixed ...$args): string
+            {
+                return vsprintf(str_replace(['%s', '%d'], "'%s'", $sql), $args);
+            }
+            public function get_var(string $sql): int
+            {
+                $this->calls[] = $sql;
+                if ($this->onLock && str_contains($sql, 'GET_LOCK')) {
+                    ($this->onLock)($sql);
+                }
+                return $this->free;
+            }
+            public function query(string $sql): int
+            {
+                $this->calls[] = $sql;
+                if (str_contains($sql, "'cdcf_substack_import'")) {
+                    $this->released++;
+                }
+                return 1;
+            }
         };
+        Functions\when('wp_cache_delete')->justReturn(true);
 
         Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
         Functions\when('wp_json_encode')->alias(static fn($v) => json_encode($v));
@@ -557,6 +579,174 @@ final class SubstackImportTest extends TestCase
         cdcf_remember_deleted_substack_article($it);
 
         $this->assertSame([self::URL . ' (it)'], $this->options['cdcf_substack_deleted']);
+    }
+
+    /** The same post at another address, with the same text. */
+    private function rename(): void
+    {
+        $this->archive = [self::entry('new', ['id' => 42, 'title' => 'Same'])];
+        $this->bodies['new'] = '<p>Same text</p>';
+    }
+
+    private function importNumbered(): void
+    {
+        $this->archive = [self::entry('one', ['id' => 42, 'title' => 'Same'])];
+        $this->bodies['one'] = '<p>Same text</p>';
+        $this->importAndTranslate();
+    }
+
+    public function test_a_renamed_post_is_followed_not_imported_again(): void
+    {
+        $this->importNumbered();
+        $inserts = $this->inserts;
+        $this->rename();
+
+        cdcf_import_substack();
+
+        $new = 'https://catholicdigitalcommons.substack.com/p/new';
+        $this->assertSame($inserts, $this->inserts);
+        $this->assertSame([], $this->queued);
+        $this->assertSame($new, $this->meta[100]['substack_url']);
+        foreach ($this->groups[100] as $translation) {
+            $this->assertSame($new, $this->meta[$translation]['substack_url']);
+        }
+    }
+
+    public function test_an_article_imported_before_learns_its_number(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        $this->archive = [self::entry('one', ['id' => 42])];
+
+        cdcf_import_substack();
+
+        $this->assertSame(42, (int) $this->meta[100]['_cdcf_substack_id']);
+    }
+
+    public function test_an_entry_without_a_number_is_matched_by_address(): void
+    {
+        $this->archive = [self::entry()];
+        $this->importAndTranslate();
+        $inserts = $this->inserts;
+        $this->archive = [self::entry('two', ['id' => 0]), self::entry('one', ['id' => 0])];
+
+        cdcf_import_substack();
+
+        $this->assertSame($inserts + 1, $this->inserts);
+        $this->assertSame(self::URL, $this->meta[100]['substack_url']);
+    }
+
+    public function test_a_deleted_article_stays_deleted_after_a_rename(): void
+    {
+        $this->importNumbered();
+        $this->posts[100]['post_type'] = 'post';
+        cdcf_remember_deleted_substack_article(100);
+        unset($this->posts[100], $this->meta[100]);
+        $inserts = $this->inserts;
+        $this->rename();
+
+        cdcf_import_substack();
+
+        $this->assertSame($inserts, $this->inserts);
+        $this->assertSame([], $this->queued);
+    }
+
+    public function test_a_deleted_translation_stays_deleted_after_a_rename(): void
+    {
+        $this->importNumbered();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+        cdcf_remember_deleted_substack_article($it);
+        unset($this->posts[$it], $this->meta[$it], $this->groups[100]['it']);
+        $this->rename();
+        $this->bodies['new'] = '<p>Corrected</p>';
+
+        cdcf_import_substack();
+
+        $this->assertSame(['es', 'fr', 'pt', 'de'], $this->queued);
+    }
+
+    /** A translation job that read the address just before a rename writes the old one. */
+    public function test_a_translation_left_with_the_old_address_is_repaired(): void
+    {
+        $this->importNumbered();
+        $this->rename();
+        cdcf_import_substack();
+        $it = $this->groups[100]['it'];
+        $this->meta[$it]['substack_url'] = self::URL;
+
+        cdcf_import_substack();
+
+        $this->assertSame('https://catholicdigitalcommons.substack.com/p/new', $this->meta[$it]['substack_url']);
+    }
+
+    public function test_a_deletion_is_remembered_by_number_and_by_address(): void
+    {
+        $this->importNumbered();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+
+        cdcf_remember_deleted_substack_article($it);
+
+        $this->assertSame(['substack:42 (it)', self::URL . ' (it)'], $this->options['cdcf_substack_deleted']);
+    }
+
+    public function test_a_deletion_remembered_by_address_learns_the_number(): void
+    {
+        $this->archive = [self::entry('one', ['title' => 'Same'])];
+        $this->bodies['one'] = '<p>Same text</p>';
+        $this->importAndTranslate();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+        cdcf_remember_deleted_substack_article($it);
+        unset($this->posts[$it], $this->meta[$it], $this->groups[100]['it']);
+        $this->archive = [self::entry('one', ['id' => 42, 'title' => 'Same'])];
+        cdcf_import_substack();
+        $this->rename();
+        $this->bodies['new'] = '<p>Corrected</p>';
+
+        cdcf_import_substack();
+
+        $this->assertContains('substack:42 (it)', $this->options['cdcf_substack_deleted']);
+        $this->assertSame(['es', 'fr', 'pt', 'de'], $this->queued);
+    }
+
+    public function test_numbering_keeps_a_deletion_saved_meanwhile(): void
+    {
+        $this->options['cdcf_substack_deleted'] = [self::URL . ' (it)'];
+        $GLOBALS['wpdb']->onLock = function (string $sql): void {
+            if (str_contains($sql, "'cdcf_substack_deleted'")) {
+                $this->options['cdcf_substack_deleted'][] = 'https://example.substack.com/p/other';
+            }
+        };
+
+        cdcf_number_substack_deletions(self::URL, 42);
+
+        $this->assertEqualsCanonicalizing(
+            [self::URL . ' (it)', 'https://example.substack.com/p/other', 'substack:42 (it)'],
+            $this->options['cdcf_substack_deleted']
+        );
+        $this->assertContains("SELECT RELEASE_LOCK('cdcf_substack_deleted')", $GLOBALS['wpdb']->calls);
+    }
+
+    public function test_a_deletion_keeps_another_saved_meanwhile(): void
+    {
+        $this->importNumbered();
+        $it = $this->groups[100]['it'];
+        $this->postLang[$it] = 'it';
+        $GLOBALS['wpdb']->onLock = function (string $sql): void {
+            if (str_contains($sql, "'cdcf_substack_deleted'")) {
+                $this->options['cdcf_substack_deleted'][] = 'substack:7';
+            }
+        };
+
+        cdcf_remember_deleted_substack_article($it);
+
+        $this->assertEqualsCanonicalizing(
+            ['substack:7', 'substack:42 (it)', self::URL . ' (it)'],
+            $this->options['cdcf_substack_deleted']
+        );
+        $this->assertContains("SELECT RELEASE_LOCK('cdcf_substack_deleted')", $GLOBALS['wpdb']->calls);
     }
 
     public function test_an_article_that_could_not_be_published_is_tried_again(): void

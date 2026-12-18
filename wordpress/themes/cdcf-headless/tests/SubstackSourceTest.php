@@ -75,6 +75,7 @@ final class SubstackSourceTest extends TestCase
         $this->assertSame(['one', 'two'], array_column($posts, 'slug'));
         $this->assertSame([
             'url'      => self::POST . 'one',
+            'id'       => 0,
             'slug'     => 'one',
             'title'    => 'Title one',
             'subtitle' => 'Subtitle',
@@ -87,6 +88,17 @@ final class SubstackSourceTest extends TestCase
         $this->assertStringContainsString('limit=25', $asked[0][0]);
         $this->assertStringContainsString('cursor=abc', $asked[1][0]);
         $this->assertStringContainsString('CatholicDigitalCommons-website', $asked[0][1]['user-agent']);
+    }
+
+    public function test_an_entry_carries_substacks_number_for_the_post(): void
+    {
+        $this->answer([200, ['posts' => [
+            self::archivePost('one', ['id' => 42]),
+            self::archivePost('two', ['id' => 'x']),
+            self::archivePost('three', ['id' => -3]),
+        ]]]);
+
+        $this->assertSame([42, 0, 0], array_column(cdcf_substack_archive(), 'id'));
     }
 
     public function test_leaves_out_posts_that_are_not_public_or_not_ours(): void
@@ -195,6 +207,67 @@ final class SubstackSourceTest extends TestCase
         $this->assertSame(
             '<p>See:</p><p><a href="https://www.youtube.com/embed/x">https://www.youtube.com/embed/x</a></p>',
             cdcf_clean_substack_html('<p>See:</p><div class="youtube-wrap"><iframe src="https://www.youtube.com/embed/x"></iframe></div>')
+        );
+    }
+
+    /** @param array<string,mixed> $attrs */
+    private static function embed(string $class, array|string $attrs, string $inside = ''): string
+    {
+        $json = is_string($attrs) ? $attrs : json_encode($attrs);
+        return "<div class=\"{$class}\" data-attrs=\"" . htmlspecialchars($json, ENT_QUOTES) . "\">{$inside}</div>";
+    }
+
+    public function test_a_tweet_becomes_a_quotation_with_a_link(): void
+    {
+        $tweet = self::embed(
+            'tweet',
+            ['url' => 'https://x.com/a/status/1', 'full_text' => 'Hello & welcome', 'username' => 'a', 'name' => 'Ann'],
+            '<a class="tweet-link-top" href="https://x.com/a/status/1"><div class="tweet-header">Ann</div></a><div class="tweet-text">Hello &amp; welcome</div>'
+        );
+
+        $this->assertSame(
+            '<p>See:</p><blockquote><p>Hello &amp; welcome</p><p>— Ann (@a) · <a href="https://x.com/a/status/1">View on X</a></p></blockquote>',
+            cdcf_clean_substack_html('<p>See:</p>' . $tweet)
+        );
+    }
+
+    public function test_a_tweet_without_its_text_quotes_what_it_shows(): void
+    {
+        $tweet = self::embed('tweet', ['url' => 'https://x.com/a/status/1'], '<div class="tweet-text">Shown</div>');
+
+        $this->assertSame(
+            '<blockquote><p>Shown</p><p><a href="https://x.com/a/status/1">View on X</a></p></blockquote>',
+            cdcf_clean_substack_html($tweet)
+        );
+    }
+
+    public function test_an_embedded_post_becomes_a_link_with_its_title(): void
+    {
+        $post = self::embed(
+            'embedded-post-wrap',
+            ['url' => 'https://x.substack.com/p/y', 'title' => 'Why Y'],
+            '<div class="embedded-post"><div class="embedded-post-title">Why Y</div></div>'
+        );
+
+        $this->assertSame('<p><a href="https://x.substack.com/p/y">Why Y</a></p>', cdcf_clean_substack_html($post));
+    }
+
+    public function test_an_embed_without_readable_attributes_keeps_its_first_link(): void
+    {
+        $odd = self::embed('tweet', 'not json', '<a href="http://x.com/1">old</a><a href="https://x.com/a/status/2">Hello</a>');
+        $none = self::embed('embedded-post-wrap', ['url' => 'javascript:alert(1)'], '<p>Nothing</p>');
+
+        $this->assertSame(
+            '<p><a href="https://x.com/a/status/2">https://x.com/a/status/2</a></p>',
+            cdcf_clean_substack_html($odd . $none)
+        );
+    }
+
+    public function test_an_embed_without_attributes_keeps_its_first_link(): void
+    {
+        $this->assertSame(
+            '<p><a href="https://x.com/a/status/3">https://x.com/a/status/3</a></p>',
+            cdcf_clean_substack_html('<div class="tweet"><a href="https://x.com/a/status/3">Ann</a>Read the tweet</div>')
         );
     }
 

@@ -105,3 +105,93 @@ function cdcf_translation_source_id(int $post_id, string $lang, int $from_post =
     }
     return $source_id;
 }
+
+/**
+ * Whether a translation of this article is queued or under way. One that no
+ * worker finished in time was lost, and is not.
+ */
+function cdcf_translation_in_progress(int $post_id): bool {
+    $status = (string) get_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, true);
+    return in_array($status, ['enqueued', 'processing'], true) && !cdcf_translation_is_lost($post_id);
+}
+
+/** The article whose fields are being shown or saved; 0 when none. */
+function cdcf_review_field_post_id(): int {
+    $id = $_POST['_acf_post_id'] ?? ($GLOBALS['post']->ID ?? 0); // phpcs:ignore WordPress.Security.NonceVerification
+    return is_numeric($id) ? (int) $id : 0;
+}
+
+/** Whether ticking "reviewed" now would be ticking a text about to be replaced. */
+function cdcf_review_would_be_overwritten(int $post_id, mixed $value): bool {
+    return $post_id > 0
+        && (bool) $value
+        && !(bool) get_post_meta($post_id, 'translation_reviewed', true)
+        && cdcf_translation_in_progress($post_id);
+}
+
+/**
+ * Filter for `acf/prepare_field/key=field_translation_reviewed`: the box
+ * cannot be ticked while a translation is in progress, which would replace
+ * the text reviewed. ACF ignores `disabled` on a true/false field, so the box
+ * is shown as a message instead, which submits nothing. A box already ticked
+ * stays as it is, so that saving the page does not untick it.
+ *
+ * @param array<string,mixed> $field
+ * @return array<string,mixed>
+ */
+function cdcf_lock_review_while_translating(array $field): array {
+    if (cdcf_review_would_be_overwritten(cdcf_review_field_post_id(), true)) {
+        $field['type']    = 'message';
+        $field['message'] = 'Translation in progress.';
+    }
+    return $field;
+}
+
+/**
+ * Filter for `acf/validate_value/key=field_translation_reviewed`: says why a
+ * tick is refused, to an editor whose page was opened before the job.
+ *
+ * @return bool|string
+ */
+function cdcf_validate_review_while_translating(bool|string $valid, mixed $value): bool|string {
+    if ($valid === true && cdcf_review_would_be_overwritten(cdcf_review_field_post_id(), $value)) {
+        return 'Translation in progress';
+    }
+    return $valid;
+}
+
+/**
+ * Filter for `update_post_metadata`: a tick that arrives anyway, through ACF,
+ * the REST API's meta or code, is not saved. Unticking always is. Null lets
+ * the write go ahead; false refuses it.
+ */
+function cdcf_refuse_review_while_translating(mixed $check, mixed $post_id, mixed $meta_key, mixed $meta_value): mixed {
+    if ($meta_key === 'translation_reviewed' && is_numeric($post_id) && cdcf_review_would_be_overwritten((int) $post_id, $meta_value)) {
+        return false;
+    }
+    return $check;
+}
+
+/**
+ * Filter for `rest_pre_insert_post`: a REST write that ticks
+ * `translation_reviewed` (in `meta` or `acf`) while a translation of the
+ * article is in progress is refused with the reason, before anything is saved.
+ * cdcf_refuse_review_while_translating() stays as the guard on storage.
+ *
+ * @param stdClass|WP_Error $prepared_post
+ * @return stdClass|WP_Error
+ */
+function cdcf_rest_refuse_review_while_translating($prepared_post, WP_REST_Request $request) {
+    if (is_wp_error($prepared_post)) {
+        return $prepared_post;
+    }
+    $post_id = (int) ($request->get_param('id') ?? 0);
+    foreach (['meta', 'acf'] as $param) {
+        $values = $request->get_param($param);
+        if (is_array($values) && array_key_exists('translation_reviewed', $values)
+            && $post_id > 0 && cdcf_review_would_be_overwritten($post_id, $values['translation_reviewed'])) {
+            return new WP_Error('translation_in_progress', 'Translation in progress.', ['status' => 409]);
+        }
+    }
+    return $prepared_post;
+}
