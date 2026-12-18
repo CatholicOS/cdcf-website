@@ -28,6 +28,8 @@ final class TranslationRoundsTest extends TestCase
     private object $conn;
     /** @var array<string, int> The original's Polylang group. */
     private array $group = [];
+    /** @var array<int, string> post_status by id; publish when absent. */
+    private array $postStatus = [];
 
     protected function setUp(): void
     {
@@ -37,6 +39,8 @@ final class TranslationRoundsTest extends TestCase
         $GLOBALS['wpdb'] = $this->wpdb;
         $this->meta = [];
         $this->group = ['en' => self::ORIGINAL] + self::TARGETS;
+        $this->postStatus = [];
+        Functions\when('get_post_status')->alias(fn ($id) => $this->postStatus[(int) $id] ?? 'publish');
         foreach (self::TARGETS as $id) {
             $this->meta[$id]['_cdcf_translation_source'] = self::ORIGINAL;
         }
@@ -259,12 +263,35 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame([], $this->notices());
     }
 
+    public function test_a_published_translation_without_status_counts_as_done(): void
+    {
+        // pt predates the status meta: no _cdcf_translation_status at all.
+        $this->translatedBefore('it', 'es', 'fr');
+        $this->queue('de');
+        $this->complete('de');
+
+        $this->assertSame([1, 3, 9], array_column($this->notices(), 'user_id'));
+    }
+
+    public function test_an_unpublished_translation_without_status_does_not_count(): void
+    {
+        $this->translatedBefore('it', 'es', 'fr');
+        $this->postStatus[self::TARGETS['pt']] = 'draft';
+        $this->queue('de');
+        $this->complete('de');
+
+        $this->assertSame([], $this->notices());
+    }
+
     public function test_early_completion_before_others_join_sends_one_notice(): void
     {
+        // Only the Italian translation exists yet.
+        $this->group = ['en' => self::ORIGINAL, 'it' => self::TARGETS['it']];
         $this->queue('it');
         $this->complete('it');
         $this->assertSame([], $this->notices());
 
+        $this->group = ['en' => self::ORIGINAL] + self::TARGETS;
         $this->queue('es', 'fr', 'pt', 'de');
         foreach (['es', 'fr', 'pt', 'de'] as $lang) {
             $this->complete($lang);

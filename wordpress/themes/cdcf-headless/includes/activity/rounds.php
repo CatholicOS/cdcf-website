@@ -128,9 +128,21 @@ function cdcf_translation_notice_recipients(int $original_id, string $kind): arr
 }
 
 /**
+ * A translation is done when its status is completed, or, made before the
+ * status existed (no status, shown as `unknown`), when it is published.
+ */
+function cdcf_translation_is_done(int $post_id): bool {
+    $status = (string) get_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, true);
+    if ($status === '') {
+        return get_post_status($post_id) === 'publish';
+    }
+    return $status === 'completed';
+}
+
+/**
  * The languages an item is translated into, when every Polylang language
- * other than the original's has a translation whose status is completed;
- * null while any is missing or not completed.
+ * other than the original's has a translation that is done; null while any
+ * is missing or not done.
  *
  * @return list<string>|null
  */
@@ -148,8 +160,7 @@ function cdcf_translation_item_completed_languages(int $original_id): ?array {
             continue;
         }
         $post_id = (int) ($group[$lang] ?? 0);
-        if ($post_id <= 0 || $post_id === $original_id
-            || get_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, true) !== 'completed') {
+        if ($post_id <= 0 || $post_id === $original_id || !cdcf_translation_is_done($post_id)) {
             return null;
         }
         $targets[] = $lang;
