@@ -164,4 +164,83 @@ final class TranslationOriginTest extends TestCase
             'an Italian bio with no English'      => [[], ['it' => 20], 'team_member', 20, 'it', 0, 0],
         ];
     }
+
+    // ─── "Reviewed" while a translation is in progress ─────────────────
+
+    private const REVIEW_FIELD = ['key' => 'field_translation_reviewed', 'instructions' => 'Tick once reviewed.'];
+
+    /** Post 20 has a translation in this state, started this long ago; it is ticked or not. */
+    private function stubJob(string $status, int $age = 60, string $ticked = ''): void
+    {
+        $meta = [
+            '_cdcf_translation_status' => $status,
+            '_cdcf_translation_since'  => (string) (time() - $age),
+            'translation_reviewed'     => $ticked,
+        ];
+        Functions\when('get_post_meta')->alias(static fn(int $id, string $key) => $id === 20 ? ($meta[$key] ?? '') : '');
+        $_POST['_acf_post_id'] = '20';
+    }
+
+    protected function assertPostConditions(): void
+    {
+        unset($_POST['_acf_post_id']);
+    }
+
+    /** @return array<string,array{string}> */
+    public static function inProgress(): array
+    {
+        return ['queued' => ['enqueued'], 'running' => ['processing']];
+    }
+
+    #[DataProvider('inProgress')]
+    public function test_review_is_disabled_while_a_translation_is_in_progress(string $status): void
+    {
+        $this->stubJob($status);
+
+        $field = cdcf_lock_review_while_translating(self::REVIEW_FIELD);
+
+        $this->assertSame(1, $field['disabled']);
+        $this->assertSame('Tick once reviewed. Translation in progress.', $field['instructions']);
+    }
+
+    /** @return array<string,array{string,int}> */
+    public static function notInProgress(): array
+    {
+        return [
+            'finished' => ['completed', 60],
+            'failed'   => ['failed', 60],
+            'never'    => ['', 60],
+            'lost'     => ['processing', 7 * 3600],
+        ];
+    }
+
+    #[DataProvider('notInProgress')]
+    public function test_review_is_enabled_when_no_translation_is_in_progress(string $status, int $age): void
+    {
+        $this->stubJob($status, $age);
+
+        $this->assertSame(self::REVIEW_FIELD, cdcf_lock_review_while_translating(self::REVIEW_FIELD));
+        $this->assertSame(1, cdcf_refuse_review_while_translating(1, 20, self::REVIEW_FIELD, 1));
+        $this->assertTrue(cdcf_validate_review_while_translating(true, 1, self::REVIEW_FIELD, 'acf[x]'));
+    }
+
+    public function test_a_tick_while_translating_is_refused_on_save(): void
+    {
+        $this->stubJob('enqueued');
+
+        $this->assertSame(0, cdcf_refuse_review_while_translating(1, 20, self::REVIEW_FIELD, 1));
+        $this->assertSame(
+            'Translation in progress',
+            cdcf_validate_review_while_translating(true, 1, self::REVIEW_FIELD, 'acf[x]')
+        );
+    }
+
+    public function test_unticking_and_keeping_a_tick_are_allowed(): void
+    {
+        $this->stubJob('processing', 60, '1');
+
+        $this->assertSame(0, cdcf_refuse_review_while_translating(0, 20, self::REVIEW_FIELD, 0));
+        $this->assertSame(1, cdcf_refuse_review_while_translating(1, 20, self::REVIEW_FIELD, 1));
+        $this->assertTrue(cdcf_validate_review_while_translating(true, 1, self::REVIEW_FIELD, 'acf[x]'));
+    }
 }
