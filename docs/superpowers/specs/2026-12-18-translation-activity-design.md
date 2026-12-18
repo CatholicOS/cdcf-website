@@ -135,8 +135,8 @@ each. Created with dbDelta behind a schema version, like the review tables.
 
 - `GET /activity` — scope (`admin` / `editor` / `owner` / `none`, where
   `owner` covers authors and bio owners) and the current
-  snapshot: articles with a round in the last 24 hours or a failure not yet
-  resolved, each with languages, status, step, steps, step time, error; for
+  snapshot: articles with a round in the last 24 hours or a round not yet
+  completed in every language, each with languages, status, step, steps, step time, error; for
   administrators also queue jobs of the last 24 hours (from the queue
   plugin's job table: type, status, times; never the payload, which can hold
   email addresses).
@@ -188,7 +188,8 @@ each. Created with dbDelta behind a schema version, like the review tables.
 
 A step not moved for 10 minutes shows "no progress for N minutes"
 _(builder's call: threshold, against the AI call timeout)_. Finished articles
-stay 24 hours; failed ones until retried or completed.
+stay 24 hours; unfinished ones (queued, under way, retried or failed) until
+every language completes.
 
 ### Redis access
 

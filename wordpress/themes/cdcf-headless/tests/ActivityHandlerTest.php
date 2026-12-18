@@ -320,6 +320,35 @@ final class ActivityHandlerTest extends TestCase
         $this->assertSame('Answer was missing a text', $stuck['languages'][0]['error']);
     }
 
+    public function test_unfinished_round_older_than_a_day_stays_until_it_completes(): void
+    {
+        $twoDays = $this->now - 48 * 3600;
+        // An old failure an administrator retried: back to queued in the
+        // same round, which keeps its old start.
+        $this->posts[17] = ['type' => 'post', 'author' => self::OTHER, 'title' => 'Retried',
+            'group' => ['en' => 17, 'it' => 90],
+            'round' => ['id' => 'h', 'started_at' => $twoDays, 'languages' => ['it' => 'queued']]];
+        $this->meta[90] = ['_cdcf_translation_status' => 'enqueued', '_cdcf_translation_source' => 17];
+        // A translation whose worker died: still processing two days on.
+        $this->posts[18] = ['type' => 'post', 'author' => self::OTHER, 'title' => 'Orphaned',
+            'group' => ['en' => 18, 'it' => 91, 'es' => 92],
+            'round' => ['id' => 'i', 'started_at' => $twoDays, 'languages' => ['it' => 'completed', 'es' => 'queued']]];
+        $this->meta[91] = ['_cdcf_translation_status' => 'completed', '_cdcf_translation_source' => 18];
+        $this->meta[92] = ['_cdcf_translation_status' => 'processing', '_cdcf_translation_source' => 18];
+        $this->scriptRounds();
+        $this->wpdb->results[] = [];
+
+        $snapshot = cdcf_activity_snapshot(self::ADMIN);
+
+        $ids = $this->originalIds($snapshot);
+        $this->assertContains(17, $ids);
+        $this->assertContains(18, $ids);
+        // Every language completed two days ago: left out.
+        $this->assertNotContains(15, $ids);
+        $retried = array_values(array_filter($snapshot['items'], static fn ($i) => $i['original_id'] === 17))[0];
+        $this->assertSame('enqueued', $retried['languages'][0]['status']);
+    }
+
     public function test_snapshot_route_answers_for_the_caller(): void
     {
         Functions\when('get_current_user_id')->justReturn(self::SUBSCRIBER);

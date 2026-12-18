@@ -33,8 +33,10 @@ emailed or pushed.
 ## Panel rules
 
 - A step that has not moved for 10 minutes shows "no progress for N minutes".
-- Finished rounds stay in the panel for 24 hours; failed ones until retried or
-  completed. The same 24 hours bound the jobs listed for administrators.
+- Rounds whose languages have all completed stay in the panel for 24 hours.
+  A round with any language not completed (queued, under way, retried or
+  failed) stays until every language completes, however long ago it started.
+  The same 24 hours bound the jobs listed for administrators.
 
 ## How live updates work
 
@@ -45,7 +47,8 @@ channel `cdcf:activity`. The website server holds one subscriber per process
 open page within about a second. If the stream is lost, or `REDIS_URL` is unset,
 the indicator fetches the state once a minute (60 s) and retries the stream.
 Events missed while disconnected are not replayed: a reconnect sends a fresh
-snapshot. Publishing is best-effort, so Redis being down never fails a job.
+snapshot. Publishing is best-effort, so Redis being down never fails a job;
+after one failed publish, the rest of that request publishes nothing.
 
 ## Server setup
 

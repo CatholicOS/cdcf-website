@@ -126,8 +126,9 @@ function cdcf_activity_language(string $lang, int $post_id, string $round_status
 }
 
 /**
- * The originals the user may see with a round started in the window or a
- * language that failed for good, newest round first.
+ * The originals the user may see with a round started in the window or not
+ * yet completed in every language (queued, under way, retried or failed for
+ * good), newest round first. A finished round stays for the window only.
  *
  * @return list<array<string, mixed>>
  */
@@ -136,7 +137,7 @@ function cdcf_activity_items(int $user_id, string $role, int $now): array {
     foreach (cdcf_activity_rounds() as $original_id => $round) {
         $started = (int) ($round['started_at'] ?? 0);
         $recent  = $started >= $now - CDCF_ACTIVITY_WINDOW;
-        if (!$recent && !in_array('failed', $round['languages'], true)) {
+        if (!$recent && cdcf_translation_round_is_finished($round)) {
             continue;
         }
         $post_type = (string) get_post_type($original_id);
