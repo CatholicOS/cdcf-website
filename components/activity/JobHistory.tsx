@@ -124,12 +124,12 @@ export function JobHistory({
                         {typeLabel(entry.postType)}
                       </span>
                       {entry.exists && entry.link ? (
-                        <Link
+                        <a
                           href={entry.link}
                           className="font-medium text-cdcf-navy hover:underline"
                         >
                           {entry.title}
-                        </Link>
+                        </a>
                       ) : (
                         <span className="italic text-gray-500">
                           {t('deleted')}

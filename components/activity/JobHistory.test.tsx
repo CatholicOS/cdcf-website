@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/src/i18n/navigation', () => ({
   Link: ({ href, children }: { href: string; children: React.ReactNode }) => (
-    <a href={href}>{children}</a>
+    <a href={href} data-router-link="">
+      {children}
+    </a>
   ),
 }))
 
@@ -57,6 +59,9 @@ describe('JobHistory', () => {
     expect(c.querySelectorAll('li')).toHaveLength(1)
     const a = c.querySelector('a[href="https://example.org/open-source"]')
     expect(a?.textContent).toBe('Open source for the Church')
+    // An absolute CMS address, never routed or given a locale prefix.
+    expect(a?.getAttribute('href')).toBe('https://example.org/open-source')
+    expect(a?.hasAttribute('data-router-link')).toBe(false)
     for (const l of ['it', 'es', 'fr', 'pt', 'de']) {
       expect(c.textContent).toContain(l)
     }
