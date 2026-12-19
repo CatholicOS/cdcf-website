@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import clsx from 'clsx'
+import { Link } from '@/src/i18n/navigation'
 import {
   isStalled,
   type ActivityItem,
@@ -98,6 +99,16 @@ export function ActivityPanel({ snapshot, now, retry }: PanelProps) {
             <JobRow key={job.jobId} job={job} />
           ))}
         </ul>
+      )}
+      {snapshot.role === 'admin' && (
+        <div className="border-t border-gray-100 px-4 py-2 text-sm">
+          <Link
+            href="/activity"
+            className="font-medium text-cdcf-navy hover:underline"
+          >
+            {t('history.seeAll')}
+          </Link>
+        </div>
       )}
     </div>
   )

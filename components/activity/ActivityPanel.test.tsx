@@ -133,6 +133,19 @@ describe('ActivityPanel', () => {
     expect(c.textContent).toContain('Update disposable domains · queued')
   })
 
+  it('links administrators to the job history', () => {
+    const c = mount(fixture())
+    const link = [...c.querySelectorAll('a')].find(
+      (a) => a.textContent === 'See all jobs'
+    )
+    expect(link?.getAttribute('href')).toBe('/activity')
+  })
+
+  it('shows no history link to others', () => {
+    const c = mount(fixture({ role: 'editor', jobs: [] }))
+    expect(c.textContent).not.toContain('See all jobs')
+  })
+
   it('offers Retry on failed languages to administrators only', () => {
     let c = mount(fixture())
     expect(
