@@ -78,11 +78,9 @@ const get = () =>
     })
   )
 
-const NO_BODY = 'no body'
-
 function bodyOf(res: Response): ReadableStream<Uint8Array> {
-  if (!res.body) throw new Error(NO_BODY)
-  return res.body
+  expect(res.body).toBeTruthy()
+  return res.body as ReadableStream<Uint8Array>
 }
 
 async function readFrames(res: Response, count: number): Promise<string[]> {

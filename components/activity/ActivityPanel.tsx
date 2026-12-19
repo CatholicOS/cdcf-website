@@ -188,6 +188,7 @@ function LanguageChip({
     }
   }
 
+  const progressWidth = `${l.steps > 0 ? Math.min(100, (l.step / l.steps) * 100) : 0}%`
   let state: React.ReactNode
   switch (l.status) {
     case 'completed':
@@ -224,9 +225,7 @@ function LanguageChip({
           >
             <span
               className="block h-full bg-cdcf-navy"
-              style={{
-                width: `${l.steps > 0 ? Math.min(100, (l.step / l.steps) * 100) : 0}%`,
-              }}
+              style={{ width: progressWidth }}
             />
           </span>
           <span className="text-xs text-gray-600">
