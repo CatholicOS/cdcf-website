@@ -157,7 +157,8 @@ function cdcf_job_history(string $type, string $status, int $page): array {
         $args[] = $type;
     }
 
-    $keeps   = static fn ($e) => $e !== null && ($status !== 'failed' || $e['status'] === 'failed');
+    // Applied to the grouped entries, so a batch kept keeps all its languages.
+    $keeps   = static fn ($e) => $e !== null && ($status === '' || $e['status'] === $status);
     $state   = [];
     $final   = 0; // Entries below this index can no longer change.
     $kept    = 0; // Of those, the ones the status filter keeps.
@@ -197,7 +198,9 @@ function cdcf_job_history(string $type, string $status, int $page): array {
             }
         }
 
-        if (count($chunk) < CDCF_JOB_HISTORY_CHUNK || ($kept > $need && !$state['open'])) {
+        // $kept counts settled entries alone, which come before every open
+        // batch: once it passes the page, the page and the next entry are final.
+        if (count($chunk) < CDCF_JOB_HISTORY_CHUNK || $kept > $need) {
             break;
         }
     }
@@ -206,6 +209,22 @@ function cdcf_job_history(string $type, string $status, int $page): array {
     $has_more = count($entries) > $need;
     $entries  = array_slice($entries, ($page - 1) * CDCF_JOB_HISTORY_PAGE_SIZE, CDCF_JOB_HISTORY_PAGE_SIZE);
 
+    return [
+        'entries'  => cdcf_job_history_with_originals($entries),
+        'page'     => $page,
+        'has_more' => $has_more,
+        'types'    => cdcf_job_history_types($table),
+    ];
+}
+
+/**
+ * Give each translation entry its original's type, title and link, looked up
+ * once per original.
+ *
+ * @param list<array<string, mixed>> $entries
+ * @return list<array<string, mixed>>
+ */
+function cdcf_job_history_with_originals(array $entries): array {
     $originals = [];
     foreach ($entries as $i => $entry) {
         if ($entry['kind'] !== 'translation') {
@@ -224,13 +243,20 @@ function cdcf_job_history(string $type, string $status, int $page): array {
         }
         $entries[$i] = array_merge($entry, $originals[$id]);
     }
+    return $entries;
+}
 
+/**
+ * Every job type in the table, for the filter.
+ *
+ * @return list<string>
+ */
+function cdcf_job_history_types(string $table): array {
     $types = [];
     foreach (cdcf_job_history_read("SELECT DISTINCT job_type FROM {$table} ORDER BY job_type") as $row) {
         $types[] = (string) ($row['job_type'] ?? '');
     }
-
-    return ['entries' => $entries, 'page' => $page, 'has_more' => $has_more, 'types' => $types];
+    return $types;
 }
 
 function cdcf_rest_activity_history_permission(): bool {

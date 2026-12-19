@@ -323,6 +323,36 @@ final class JobHistoryTest extends TestCase
         $this->assertStringContainsString('SELECT DISTINCT', $this->wpdb->queries[1]);
     }
 
+    public function test_the_completed_filter_drops_failed_entries(): void
+    {
+        $this->stubPosts([10 => ['type' => 'post', 'title' => 'A'], 11 => ['type' => 'post', 'title' => 'B']]);
+        $this->feed([
+            $this->row(20, 'cdcf_review_email', 'failed', '2026-12-18 14:00:00', null, 'no mail'),
+            $this->translation(10, 11, 'de', '2026-12-18 13:00:00'),
+            $this->translation(5, 10, 'pt', '2026-12-18 12:00:01', 'failed', 'boom'),
+            $this->translation(4, 10, 'it', '2026-12-18 12:00:00'),
+        ]);
+        $out = cdcf_job_history('', 'completed', 1);
+        $this->assertCount(1, $out['entries']);
+        $this->assertSame(11, $out['entries'][0]['original_id']);
+    }
+
+    public function test_an_open_batch_after_enough_settled_entries_stops_reading(): void
+    {
+        // A batch per original, ten minutes apart: the chunk's last row
+        // leaves its batch open, yet page 1 is settled long before it.
+        $rows = [];
+        for ($i = 0; $i < 200; $i++) {
+            $rows[] = $this->translation(300 - $i, 500 + $i, 'it', gmdate('Y-m-d H:i:s', 1800000000 - $i * 600));
+        }
+        $this->stubPosts([]);
+        $this->feed($rows);
+        $out = cdcf_job_history('cdcf_translation', '', 1);
+        $this->assertCount(25, $out['entries']);
+        $this->assertTrue($out['has_more']);
+        $this->assertCount(2, $this->wpdb->queries);
+    }
+
     public function test_a_rare_filter_reads_on_through_the_chunks(): void
     {
         $failed = $this->row(50, 'cdcf_review_email', 'failed', '2025-01-01 00:00:00', null, 'smtp');

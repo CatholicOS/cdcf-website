@@ -114,9 +114,12 @@ export function JobHistory({
                 <div className="flex flex-wrap items-baseline gap-2">
                   <span
                     className={failed ? 'text-red-700' : 'text-green-700'}
-                    aria-label={failed ? t('failed') : t('completed')}
+                    aria-hidden="true"
                   >
                     {failed ? '✗' : '✓'}
+                  </span>
+                  <span className="sr-only">
+                    {failed ? t('failed') : t('completed')}
                   </span>
                   {entry.kind === 'translation' ? (
                     <>

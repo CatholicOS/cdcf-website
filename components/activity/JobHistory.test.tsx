@@ -197,4 +197,27 @@ describe('JobHistory', () => {
     )
     expect(spans).toEqual(['Completed', 'Failed'])
   })
+
+  it('gives each row mark accessible text, not an aria-label', () => {
+    const c = show(
+      page({
+        entries: [
+          {
+            kind: 'job',
+            jobId: 'j1',
+            jobType: 'cdcf_review_email',
+            status: 'failed',
+            attempts: 3,
+            queuedAt: 1_800_000_000,
+            finishedAt: 1_800_000_010,
+            error: 'no mail',
+          },
+        ],
+      })
+    )
+    const row = c.querySelector('li div')!
+    expect(row.querySelector('[aria-label]')).toBeNull()
+    expect(row.querySelector('[aria-hidden="true"]')?.textContent).toBe('✗')
+    expect(row.querySelector('span.sr-only')?.textContent).toBe('Failed')
+  })
 })
