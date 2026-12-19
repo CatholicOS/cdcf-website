@@ -173,14 +173,18 @@ describe('NotificationBell', () => {
         unread: 0,
       })
     )
+    // And the count, asked for on its own.
+    fetchMock.mockResolvedValue(json({ unread: 0 }))
     await act(async () => click(buttonByText(c, 'Mark all read')))
     await flush()
-    const [, init] = fetchMock.mock.calls.at(-2) as [
-      string,
-      RequestInit & { body: string },
-    ]
+    const [, init] = fetchMock.mock.calls.find(
+      ([u]) => u === '/api/review/inbox/read'
+    ) as [string, RequestInit & { body: string }]
     expect(JSON.parse(init.body)).toEqual({ all: true })
-    expect(lastCall()[0]).toBe('/api/review/inbox')
+    expect(urls().slice(-2)).toEqual([
+      '/api/review/inbox',
+      '/api/review/inbox/count',
+    ])
     expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
     expect(c.querySelectorAll('li .sr-only')).toHaveLength(0)
   })
@@ -203,6 +207,8 @@ describe('NotificationBell', () => {
         unread: 1,
       })
     )
+    // The count, asked for on its own after the marking.
+    fetchMock.mockResolvedValue(json({ unread: 1 }))
     await act(async () => click(buttonByText(c, 'Mark all read')))
     await flush()
     const lists = fetchMock.mock.calls.filter(
@@ -270,12 +276,36 @@ describe('NotificationBell', () => {
         unread: 0,
       })
     )
+    fetchMock.mockResolvedValue(json({ unread: 0 }))
     await act(async () => markDone(json({ unread: 0 })))
     await flush()
     expect(
       fetchMock.mock.calls.filter(([u]) => u === '/api/review/inbox')
     ).toHaveLength(3)
     expect(c.querySelectorAll('li .sr-only')).toHaveLength(0)
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
+  })
+
+  it('updates the badge after Mark all read even if the panel closes first', async () => {
+    fetchMock.mockResolvedValueOnce(json({ unread: 1 }))
+    const c = await mount()
+    fetchMock.mockResolvedValueOnce(
+      json({ items: [item()], page: 1, has_more: false, unread: 1 })
+    )
+    await act(async () => click(bell(c)))
+    await flush()
+    // The re-read list never answers before the panel is closed.
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/review/inbox'
+        ? new Promise<Response>(() => {})
+        : json({ unread: 0 })
+    )
+    await act(async () => click(buttonByText(c, 'Mark all read')))
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    await flush()
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/review/inbox/count')
     expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
   })
 
@@ -610,6 +640,8 @@ describe('NotificationBell with general notices', () => {
     await act(async () => click(bell(c)))
     await flush()
     // What WordPress answers once both are marked read.
+    table['/api/review/inbox/count'] = { unread: 0 }
+    table['/api/notifications/count'] = { unread: 0 }
     table['/api/review/inbox'] = {
       items: [item({ read: true })],
       page: 1,

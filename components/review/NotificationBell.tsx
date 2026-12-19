@@ -253,8 +253,10 @@ export function NotificationBell({
     if (!fromReview?.ok && !fromNotices?.ok) return
     // Whatever list is open now, opened before or during the marking, is
     // read again: WordPress says which rows are read, never a guess here.
+    // The count is asked for last, on its own: it is then the latest count
+    // request, and it lands even if the panel closes before the list does.
     if (isOpen.current) void load()
-    else void refreshCount()
+    void refreshCount()
   }
 
   /** The notice followed or clicked is read; the count is asked again. */
