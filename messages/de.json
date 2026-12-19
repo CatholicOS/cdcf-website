@@ -684,6 +684,34 @@
       "failed": "fehlgeschlagen",
       "queued": "in der Warteschlange",
       "processing": "läuft"
+    },
+    "history": {
+      "title": "Auftragsverlauf",
+      "seeAll": "Alle Aufträge anzeigen",
+      "notAdmin": "Der Auftragsverlauf ist nur für Administratoren verfügbar.",
+      "empty": "Keine abgeschlossenen Aufträge gefunden.",
+      "allTypes": "Alle Typen",
+      "allStates": "Alle Status",
+      "completed": "Abgeschlossen",
+      "failed": "Fehlgeschlagen",
+      "filter": "Anzeigen",
+      "newer": "Neuer",
+      "older": "Älter",
+      "deleted": "Gelöschter Inhalt",
+      "queued": "In Warteschlange {time}",
+      "finished": "Beendet {time}",
+      "duration": "{minutes, plural, =0 {} other {#m }}{seconds}s",
+      "types": {
+        "post": "Artikel",
+        "page": "Seite",
+        "team_member": "Biografie",
+        "project": "Projekt",
+        "attachment": "Medien",
+        "other": "Übersetzung"
+      },
+      "jobTypes": {
+        "cdcf_review_email": "Prüf-E-Mail"
+      }
     }
   },
   "Notices": {

@@ -684,6 +684,34 @@
       "failed": "non riuscito",
       "queued": "in coda",
       "processing": "in corso"
+    },
+    "history": {
+      "title": "Cronologia dei job",
+      "seeAll": "Vedi tutti i job",
+      "notAdmin": "La cronologia dei job è riservata agli amministratori.",
+      "empty": "Nessun job concluso corrisponde.",
+      "allTypes": "Tutti i tipi",
+      "allStates": "Tutti gli stati",
+      "completed": "Completato",
+      "failed": "Non riuscito",
+      "filter": "Mostra",
+      "newer": "Più recenti",
+      "older": "Meno recenti",
+      "deleted": "Contenuto eliminato",
+      "queued": "In coda {time}",
+      "finished": "Concluso {time}",
+      "duration": "{minutes, plural, =0 {} other {#m }}{seconds}s",
+      "types": {
+        "post": "Articolo",
+        "page": "Pagina",
+        "team_member": "Biografia",
+        "project": "Progetto",
+        "attachment": "Media",
+        "other": "Traduzione"
+      },
+      "jobTypes": {
+        "cdcf_review_email": "Email di revisione"
+      }
     }
   },
   "Notices": {

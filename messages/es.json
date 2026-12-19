@@ -684,6 +684,34 @@
       "failed": "fallida",
       "queued": "en cola",
       "processing": "en curso"
+    },
+    "history": {
+      "title": "Historial de trabajos",
+      "seeAll": "Ver todos los trabajos",
+      "notAdmin": "El historial de trabajos solo está disponible para administradores.",
+      "empty": "Ningún trabajo terminado coincide.",
+      "allTypes": "Todos los tipos",
+      "allStates": "Todos los estados",
+      "completed": "Completado",
+      "failed": "Fallido",
+      "filter": "Mostrar",
+      "newer": "Más recientes",
+      "older": "Más antiguos",
+      "deleted": "Contenido eliminado",
+      "queued": "En cola {time}",
+      "finished": "Terminado {time}",
+      "duration": "{minutes, plural, =0 {} other {#m }}{seconds}s",
+      "types": {
+        "post": "Artículo",
+        "page": "Página",
+        "team_member": "Biografía",
+        "project": "Proyecto",
+        "attachment": "Multimedia",
+        "other": "Traducción"
+      },
+      "jobTypes": {
+        "cdcf_review_email": "Correo de revisión"
+      }
     }
   },
   "Notices": {
