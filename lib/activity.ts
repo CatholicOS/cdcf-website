@@ -143,6 +143,12 @@ export interface JobHistoryQuery {
 }
 
 /** No progress for longer than this many seconds counts as stalled. */
+/** `cdcf_review_email` → "Cdcf review email". */
+export function jobName(type: string): string {
+  const words = type.replace(/[_-]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : type
+}
+
 export const STALL_SECONDS = 600
 
 export function isStalled(stepAt: number, now: number): boolean {

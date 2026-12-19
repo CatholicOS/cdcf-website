@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import { Link } from '@/src/i18n/navigation'
 import {
   isStalled,
+  jobName,
   type ActivityItem,
   type ActivityJob,
   type ActivityLanguage,
@@ -45,12 +46,6 @@ function useFormatters() {
       time: (seconds: number) => time.format(new Date(seconds * 1000)),
     }
   }, [locale])
-}
-
-/** `cdcf_review_email` → "Cdcf review email". */
-function jobName(type: string): string {
-  const words = type.replace(/[_-]+/g, ' ').trim()
-  return words ? words[0].toUpperCase() + words.slice(1) : type
 }
 
 interface PanelProps {

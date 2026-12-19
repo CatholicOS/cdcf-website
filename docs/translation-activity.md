@@ -100,8 +100,11 @@ retry.
 Administrators can open `/activity` from "See all jobs" at the bottom of the
 activity panel. It lists the queue's finished jobs, newest first, 25 entries a
 page with newer and older links. WordPress serves it from
-`GET cdcf/v1/activity/history`, which requires `manage_options`; the website
-checks the role first.
+`GET cdcf/v1/activity/history`, which requires `manage_options`. The page
+itself only checks that the visitor is signed in; WordPress decides, and a
+`403` shows a notice that the history is for administrators. Only the panel's
+link is hidden from other roles. Times are shown in the reader's time zone
+(in UTC until the browser has loaded).
 
 - Translations queued together for one original (each within 60 seconds of the
   one before) are shown as one entry, which counts as failed when any language

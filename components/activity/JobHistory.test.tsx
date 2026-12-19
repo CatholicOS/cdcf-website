@@ -45,7 +45,7 @@ const page = (over: Partial<JobHistoryPage> = {}): JobHistoryPage => ({
   entries: [batch()],
   page: 1,
   hasMore: false,
-  types: ['post', 'page'],
+  types: ['cdcf_translation', 'cdcf_review_email', 'update_disposable_domains'],
   ...over,
 })
 
@@ -133,5 +133,68 @@ describe('JobHistory', () => {
     )
     expect(hrefs.some((h) => h?.includes('page=2'))).toBe(true)
     expect(hrefs.some((h) => h?.includes('page=4'))).toBe(false)
+  })
+
+  it('labels the type filter with job type labels', () => {
+    const c = show(page())
+    const options = [...c.querySelectorAll('select[name="type"] option')].map(
+      (o) => o.textContent
+    )
+    expect(options).toEqual([
+      'All types',
+      'Translation',
+      'Review email',
+      'Update disposable domains',
+    ])
+  })
+
+  it('humanises an unknown job type in a row', () => {
+    const c = show(
+      page({
+        entries: [
+          {
+            kind: 'job',
+            jobId: 'j2',
+            jobType: 'update_disposable_domains',
+            status: 'completed',
+            attempts: 1,
+            queuedAt: 1_800_000_000,
+            finishedAt: 1_800_000_003,
+            error: '',
+          },
+        ],
+      })
+    )
+    expect(c.querySelector('li')?.textContent).toContain(
+      'Update disposable domains'
+    )
+  })
+
+  it('renders times as <time> elements with the ISO instant', () => {
+    const c = show(page())
+    const times = [...c.querySelectorAll('time')]
+    expect(times.map((t) => t.getAttribute('datetime'))).toEqual([
+      new Date(1_800_000_000 * 1000).toISOString(),
+      new Date(1_800_000_125 * 1000).toISOString(),
+    ])
+  })
+
+  it('gives each language mark an accessible label', () => {
+    const c = show(
+      page({
+        entries: [
+          batch({
+            languages: [
+              lang('it'),
+              lang('de', { status: 'failed', error: 'Quota exceeded' }),
+            ],
+          }),
+        ],
+      })
+    )
+    const spans = [...c.querySelectorAll('p span.sr-only')].map(
+      (s) => s.textContent
+    )
+    expect(spans).toEqual(['Completed', 'Failed'])
   })
 })

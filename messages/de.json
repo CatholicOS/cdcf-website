@@ -698,8 +698,8 @@
       "newer": "Neuer",
       "older": "Älter",
       "deleted": "Gelöschter Inhalt",
-      "queued": "In Warteschlange {time}",
-      "finished": "Beendet {time}",
+      "queued": "In Warteschlange <time></time>",
+      "finished": "Beendet <time></time>",
       "duration": "{minutes, plural, =0 {} other {#m }}{seconds}s",
       "types": {
         "post": "Artikel",
@@ -710,6 +710,7 @@
         "other": "Übersetzung"
       },
       "jobTypes": {
+        "cdcf_translation": "Übersetzung",
         "cdcf_review_email": "Prüf-E-Mail"
       }
     }

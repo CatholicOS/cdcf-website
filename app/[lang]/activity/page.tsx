@@ -18,7 +18,9 @@ export default async function ActivityPage({
   searchParams,
 }: {
   params: Promise<{ lang: string }>
-  searchParams: Promise<{ type?: string; status?: string; page?: string }>
+  searchParams: Promise<
+    Record<'type' | 'status' | 'page', string | string[] | undefined>
+  >
 }) {
   const session = await auth()
   if (!session?.user) {
@@ -27,7 +29,14 @@ export default async function ActivityPage({
   const t = await getTranslations('Activity.history')
   const tr = await getTranslations('Review')
   const locale = await getLocale()
-  const params = await searchParams
+  const raw = await searchParams
+  const first = (v: string | string[] | undefined) =>
+    Array.isArray(v) ? v[0] : v
+  const params = {
+    type: first(raw.type),
+    status: first(raw.status),
+    page: first(raw.page),
+  }
   const query: JobHistoryQuery = {
     type: params.type || undefined,
     status:

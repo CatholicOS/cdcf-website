@@ -1,5 +1,7 @@
 import { useTranslations } from 'next-intl'
 import { Link } from '@/src/i18n/navigation'
+import { jobName } from '@/lib/activity'
+import { LocalTime } from './LocalTime'
 import type {
   HistoryEntry,
   JobHistoryPage,
@@ -39,11 +41,9 @@ export function JobHistory({
   locale: string
 }) {
   const t = useTranslations('Activity.history')
-  const formatter = new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+  const time = (seconds: number) => ({
+    time: () => <LocalTime seconds={seconds} locale={locale} />,
   })
-  const time = (seconds: number) => formatter.format(new Date(seconds * 1000))
   const page = history.page
 
   const typeLabel = (postType: string) =>
@@ -53,7 +53,7 @@ export function JobHistory({
   const jobLabel = (jobType: string) =>
     t.has(`jobTypes.${jobType}`)
       ? t(`jobTypes.${jobType}` as 'jobTypes.cdcf_review_email')
-      : jobType
+      : jobName(jobType)
 
   const duration = (entry: HistoryEntry) => {
     if (!entry.queuedAt || !entry.finishedAt) return null
@@ -76,7 +76,7 @@ export function JobHistory({
           <option value="">{t('allTypes')}</option>
           {history.types.map((type) => (
             <option key={type} value={type}>
-              {typeLabel(type)}
+              {jobLabel(type)}
             </option>
           ))}
         </select>
@@ -149,13 +149,21 @@ export function JobHistory({
                         <span className="font-mono">{l.lang}</span>{' '}
                         {l.status === 'failed' ? (
                           <>
-                            <span className="text-red-700">✗</span>
+                            <span className="text-red-700" aria-hidden="true">
+                              ✗
+                            </span>
+                            <span className="sr-only">{t('failed')}</span>
                             {l.error && (
                               <span className="text-gray-600"> {l.error}</span>
                             )}
                           </>
                         ) : (
-                          <span className="text-green-700">✓</span>
+                          <>
+                            <span className="text-green-700" aria-hidden="true">
+                              ✓
+                            </span>
+                            <span className="sr-only">{t('completed')}</span>
+                          </>
                         )}
                       </span>
                     ))}
@@ -165,10 +173,11 @@ export function JobHistory({
                   <p className="text-red-700">{entry.error}</p>
                 )}
                 <p className="text-xs text-gray-500">
-                  {entry.queuedAt > 0 &&
-                    `${t('queued', { time: time(entry.queuedAt) })} · `}
+                  {entry.queuedAt > 0 && (
+                    <>{t.rich('queued', time(entry.queuedAt))} · </>
+                  )}
                   {entry.finishedAt > 0 &&
-                    t('finished', { time: time(entry.finishedAt) })}
+                    t.rich('finished', time(entry.finishedAt))}
                   {took && ` · ${took}`}
                 </p>
               </li>

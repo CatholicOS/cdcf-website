@@ -698,8 +698,8 @@
       "newer": "Más recientes",
       "older": "Más antiguos",
       "deleted": "Contenido eliminado",
-      "queued": "En cola {time}",
-      "finished": "Terminado {time}",
+      "queued": "En cola <time></time>",
+      "finished": "Terminado <time></time>",
       "duration": "{minutes, plural, =0 {} other {#m }}{seconds}s",
       "types": {
         "post": "Artículo",
@@ -710,6 +710,7 @@
         "other": "Traducción"
       },
       "jobTypes": {
+        "cdcf_translation": "Traducción",
         "cdcf_review_email": "Correo de revisión"
       }
     }
