@@ -684,6 +684,35 @@
       "failed": "failed",
       "queued": "queued",
       "processing": "running"
+    },
+    "history": {
+      "title": "Job history",
+      "seeAll": "See all jobs",
+      "notAdmin": "The job history is available to administrators only.",
+      "empty": "No finished jobs match.",
+      "allTypes": "All types",
+      "allStates": "All states",
+      "completed": "Completed",
+      "failed": "Failed",
+      "filter": "Show",
+      "newer": "Newer",
+      "older": "Older",
+      "deleted": "Deleted content",
+      "queued": "Queued <time></time>",
+      "finished": "Finished <time></time>",
+      "duration": "{minutes, plural, =0 {} other {#m }}{seconds}s",
+      "types": {
+        "post": "Article",
+        "page": "Page",
+        "team_member": "Bio",
+        "project": "Project",
+        "attachment": "Media",
+        "other": "Translation"
+      },
+      "jobTypes": {
+        "cdcf_translation": "Translation",
+        "cdcf_review_email": "Review email"
+      }
     }
   },
   "Notices": {

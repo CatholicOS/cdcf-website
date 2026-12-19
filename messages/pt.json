@@ -684,6 +684,35 @@
       "failed": "falhou",
       "queued": "na fila",
       "processing": "em andamento"
+    },
+    "history": {
+      "title": "Histórico de tarefas",
+      "seeAll": "Ver todas as tarefas",
+      "notAdmin": "O histórico de tarefas está disponível apenas para administradores.",
+      "empty": "Nenhuma tarefa concluída corresponde.",
+      "allTypes": "Todos os tipos",
+      "allStates": "Todos os estados",
+      "completed": "Concluída",
+      "failed": "Falhou",
+      "filter": "Mostrar",
+      "newer": "Mais recentes",
+      "older": "Mais antigas",
+      "deleted": "Conteúdo eliminado",
+      "queued": "Em fila <time></time>",
+      "finished": "Concluída <time></time>",
+      "duration": "{minutes, plural, =0 {} other {#m }}{seconds}s",
+      "types": {
+        "post": "Artigo",
+        "page": "Página",
+        "team_member": "Biografia",
+        "project": "Projeto",
+        "attachment": "Mídia",
+        "other": "Tradução"
+      },
+      "jobTypes": {
+        "cdcf_translation": "Tradução",
+        "cdcf_review_email": "E-mail de revisão"
+      }
     }
   },
   "Notices": {

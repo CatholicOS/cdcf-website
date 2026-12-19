@@ -95,6 +95,29 @@ check, so even a user without an activity role gets `503` then. When Redis is
 available, a user with no activity role gets `204` and the browser does not
 retry.
 
+## Job history
+
+Administrators can open `/activity` from "See all jobs" at the bottom of the
+activity panel. It lists the queue's finished jobs, newest first, 25 entries a
+page with newer and older links. WordPress serves it from
+`GET cdcf/v1/activity/history`, which requires `manage_options`. The page
+itself only checks that the visitor is signed in; WordPress decides, and a
+`403` shows a notice that the history is for administrators. Only the panel's
+link is hidden from other roles. Times are shown in the reader's time zone
+(in UTC until the browser has loaded).
+
+- Translations queued together for one original (each within 60 seconds of the
+  one before) are shown as one entry, which counts as failed when any language
+  failed.
+- Other jobs show their type, state and times only. A job's payload or result
+  is never shown or sent to the browser, except that a translation's target,
+  original and language are read to name its entry. Errors are cut to 500
+  characters.
+- A job that failed and then succeeded on retry appears only as completed,
+  because the queue plugin's record of the failed attempt is deleted when the
+  retry is queued.
+- Without the queue plugin's table the list is empty, not an error.
+
 ## Rolling back the theme
 
 Translation jobs already queued run with whichever theme is installed when the

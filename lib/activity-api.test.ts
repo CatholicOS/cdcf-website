@@ -14,6 +14,7 @@ vi.mock('@/lib/auth-utils', () => ({ getAccessToken: vi.fn() }))
 import { getAccessToken } from '@/lib/auth-utils'
 import {
   fetchActivity,
+  fetchJobHistory,
   fetchNotificationCount,
   fetchNotifications,
   markNotificationsRead,
@@ -205,5 +206,98 @@ describe('activity-api', () => {
       'https://wp.example.org/wp-json/cdcf/v1/notifications/read'
     )
     expect(JSON.parse(init.body)).toEqual({ all: true })
+  })
+
+  it('fetchJobHistory sends only the filters given', async () => {
+    fetchMock.mockImplementation(async () =>
+      ok({ entries: [], page: 2, has_more: false, types: [] })
+    )
+    await fetchJobHistory(session, { status: 'failed', page: 2 })
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://wp.example.org/wp-json/cdcf/v1/activity/history?status=failed&page=2'
+    )
+    await fetchJobHistory(session, {})
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      'https://wp.example.org/wp-json/cdcf/v1/activity/history'
+    )
+  })
+
+  it('fetchJobHistory maps the answer to camel case', async () => {
+    fetchMock.mockResolvedValue(
+      ok({
+        entries: [
+          {
+            kind: 'translation',
+            original_id: 7,
+            post_type: 'post',
+            title: 'T',
+            link: 'https://x/',
+            exists: true,
+            status: 'failed',
+            queued_at: 10,
+            finished_at: 20,
+            languages: [
+              {
+                lang: 'it',
+                post_id: 8,
+                status: 'failed',
+                finished_at: 20,
+                error: 'boom',
+              },
+            ],
+          },
+          {
+            kind: 'job',
+            job_id: 'j1',
+            job_type: 'cdcf_review_email',
+            status: 'completed',
+            attempts: 1,
+            queued_at: 5,
+            finished_at: 6,
+            error: '',
+          },
+        ],
+        page: 1,
+        has_more: true,
+        types: ['cdcf_translation'],
+      })
+    )
+    await expect(fetchJobHistory(session, {})).resolves.toEqual({
+      entries: [
+        {
+          kind: 'translation',
+          originalId: 7,
+          postType: 'post',
+          title: 'T',
+          link: 'https://x/',
+          exists: true,
+          status: 'failed',
+          queuedAt: 10,
+          finishedAt: 20,
+          languages: [
+            {
+              lang: 'it',
+              postId: 8,
+              status: 'failed',
+              finishedAt: 20,
+              error: 'boom',
+            },
+          ],
+        },
+        {
+          kind: 'job',
+          jobId: 'j1',
+          jobType: 'cdcf_review_email',
+          status: 'completed',
+          attempts: 1,
+          queuedAt: 5,
+          finishedAt: 6,
+          error: '',
+        },
+      ],
+      page: 1,
+      hasMore: true,
+      types: ['cdcf_translation'],
+    })
   })
 })

@@ -3,8 +3,10 @@
 import { useMemo, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import clsx from 'clsx'
+import { Link } from '@/src/i18n/navigation'
 import {
   isStalled,
+  jobName,
   type ActivityItem,
   type ActivityJob,
   type ActivityLanguage,
@@ -44,12 +46,6 @@ function useFormatters() {
       time: (seconds: number) => time.format(new Date(seconds * 1000)),
     }
   }, [locale])
-}
-
-/** `cdcf_review_email` → "Cdcf review email". */
-function jobName(type: string): string {
-  const words = type.replace(/[_-]+/g, ' ').trim()
-  return words ? words[0].toUpperCase() + words.slice(1) : type
 }
 
 interface PanelProps {
@@ -98,6 +94,16 @@ export function ActivityPanel({ snapshot, now, retry }: PanelProps) {
             <JobRow key={job.jobId} job={job} />
           ))}
         </ul>
+      )}
+      {snapshot.role === 'admin' && (
+        <div className="border-t border-gray-100 px-4 py-2 text-sm">
+          <Link
+            href="/activity"
+            className="font-medium text-cdcf-navy hover:underline"
+          >
+            {t('history.seeAll')}
+          </Link>
+        </div>
       )}
     </div>
   )
