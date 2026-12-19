@@ -675,6 +675,7 @@
     "retrying": "falhou, tentando de novo",
     "stalled": "sem progresso há {minutes} minutos",
     "progress": "Etapa {step} de {steps}",
+    "stepCount": "{step}/{steps}",
     "retry": "Tentar de novo",
     "retryFailed": "Não foi possível colocá-la na fila de novo",
     "empty": "Nada em andamento",

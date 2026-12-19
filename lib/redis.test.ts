@@ -56,9 +56,11 @@ async function load() {
   return import('./redis')
 }
 
+const NOT_SUBSCRIBED = 'not subscribed'
+
 function channelHandler(): Handler {
   const handler = fake.handlers.get('cdcf:activity')
-  if (!handler) throw new Error('not subscribed')
+  if (!handler) throw new Error(NOT_SUBSCRIBED)
   return handler
 }
 

@@ -519,7 +519,9 @@ function routes(table: Record<string, unknown>) {
 const urls = () => fetchMock.mock.calls.map(([u]) => String(u))
 
 async function mountWith(props: { review?: boolean; notices?: boolean }) {
-  const r = renderDom(<NotificationBell {...props} />)
+  const r = renderDom(
+    <NotificationBell review={props.review} notices={props.notices} />
+  )
   unmount = r.unmount
   await flush()
   return r.container

@@ -675,6 +675,7 @@
     "retrying": "fehlgeschlagen, neuer Versuch",
     "stalled": "seit {minutes} Minuten kein Fortschritt",
     "progress": "Schritt {step} von {steps}",
+    "stepCount": "{step}/{steps}",
     "retry": "Erneut versuchen",
     "retryFailed": "Konnte nicht erneut eingereiht werden",
     "empty": "Nichts in Bearbeitung",

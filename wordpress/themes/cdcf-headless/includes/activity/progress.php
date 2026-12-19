@@ -57,13 +57,13 @@ function cdcf_translation_step_done(int $post_id): void {
  * overwritten by the queued state. `cdcf_translation_enqueue_failed` undoes
  * it when no queue took the job.
  */
-function cdcf_activity_on_enqueued($post_id, $source_id, $lang, $queue = ''): void {
+function cdcf_activity_on_enqueued($post_id, $source_id, $lang): void {
     $post_id   = (int) $post_id;
     $source_id = (int) $source_id;
     if ($post_id <= 0) {
         return;
     }
-    // The job is queued already: nothing here may fail the caller.
+    // Bookkeeping only: nothing here may stop the job from being queued.
     try {
         if ($source_id > 0) {
             update_post_meta($post_id, '_cdcf_translation_source', $source_id);
@@ -117,7 +117,7 @@ function cdcf_activity_on_enqueue_failed($post_id, $source_id, $lang): void {
  */
 function cdcf_translation_queue_on_cron(int $post_id, int $source_id, string $lang): bool {
     // Recorded first: spawn_cron() can run the job at once.
-    cdcf_activity_on_enqueued($post_id, $source_id, $lang, 'wp-cron');
+    cdcf_activity_on_enqueued($post_id, $source_id, $lang);
     $args = [$post_id, $source_id, $lang];
     if (wp_schedule_single_event(time(), 'cdcf_async_translate', $args) === false
         && wp_next_scheduled('cdcf_async_translate', $args) === false) {

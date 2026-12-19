@@ -712,7 +712,7 @@ final class TranslateHandlerTest extends TestCase
         Functions\when('update_post_meta')->justReturn(true);
         // Nothing announces a job queued here, so the handler records what
         // the queue plugin's listener would: source, queued status, round.
-        Functions\expect('cdcf_activity_on_enqueued')->once()->with(800, 100, 'it', 'wp-cron');
+        Functions\expect('cdcf_activity_on_enqueued')->once()->with(800, 100, 'it');
 
         $response = cdcf_rest_translate($this->makeRequest());
 

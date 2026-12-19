@@ -78,8 +78,10 @@ const get = () =>
     })
   )
 
+const NO_BODY = 'no body'
+
 function bodyOf(res: Response): ReadableStream<Uint8Array> {
-  if (!res.body) throw new Error('no body')
+  if (!res.body) throw new Error(NO_BODY)
   return res.body
 }
 

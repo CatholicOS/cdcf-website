@@ -675,6 +675,7 @@
     "retrying": "failed, retrying",
     "stalled": "no progress for {minutes} minutes",
     "progress": "Step {step} of {steps}",
+    "stepCount": "{step}/{steps}",
     "retry": "Retry",
     "retryFailed": "Could not queue it again",
     "empty": "Nothing in progress",

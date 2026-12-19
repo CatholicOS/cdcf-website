@@ -511,19 +511,19 @@ final class TranslateAllHandlerTest extends TestCase
         );
         $recorded = [];
         Functions\when('cdcf_activity_on_enqueued')->alias(
-            function (int $pid, int $source, string $lang, string $queue) use (&$recorded): void {
-                $recorded[] = [$pid, $source, $lang, $queue];
+            function (int $pid, int $source, string $lang, ...$extra) use (&$recorded): void {
+                $recorded[] = [$pid, $source, $lang, ...$extra];
             }
         );
 
         cdcf_enqueue_all_translations(1409);
 
         $this->assertSame([
-            [9100, 1409, 'it', 'wp-cron'],
-            [9101, 1409, 'es', 'wp-cron'],
-            [9102, 1409, 'fr', 'wp-cron'],
-            [9103, 1409, 'pt', 'wp-cron'],
-            [9104, 1409, 'de', 'wp-cron'],
+            [9100, 1409, 'it'],
+            [9101, 1409, 'es'],
+            [9102, 1409, 'fr'],
+            [9103, 1409, 'pt'],
+            [9104, 1409, 'de'],
         ], $recorded);
     }
 

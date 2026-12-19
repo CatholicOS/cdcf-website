@@ -448,7 +448,7 @@ final class ActivityHandlerTest extends TestCase
             ->with(Mockery::type('int'), 'cdcf_async_translate', [21, 10, 'es'])->andReturn(true);
         Functions\expect('spawn_cron')->once();
         // Source, queued status and round, as the plugin's listener records them.
-        Functions\expect('cdcf_activity_on_enqueued')->once()->with(21, 10, 'es', 'wp-cron');
+        Functions\expect('cdcf_activity_on_enqueued')->once()->with(21, 10, 'es');
 
         $request = new WP_REST_Request();
         $request->set_param('post_id', 21);

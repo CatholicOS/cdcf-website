@@ -675,6 +675,7 @@
     "retrying": "non riuscita, nuovo tentativo",
     "stalled": "nessun progresso da {minutes} minuti",
     "progress": "Passo {step} di {steps}",
+    "stepCount": "{step}/{steps}",
     "retry": "Riprova",
     "retryFailed": "Impossibile rimetterla in coda",
     "empty": "Niente in corso",

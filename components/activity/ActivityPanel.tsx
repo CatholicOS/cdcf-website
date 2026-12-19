@@ -230,7 +230,7 @@ function LanguageChip({
             />
           </span>
           <span className="text-xs text-gray-600">
-            {l.step}/{l.steps}
+            {t('stepCount', { step: l.step, steps: l.steps })}
           </span>
           {l.stepAt > 0 && isStalled(l.stepAt, now) && (
             <span className="text-xs text-amber-700">

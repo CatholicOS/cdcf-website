@@ -188,7 +188,7 @@ final class TranslationProgressTest extends TestCase
         $this->meta['99']['_cdcf_translation_step']  = 3;
         $this->meta['99']['_cdcf_translation_steps'] = 4;
 
-        cdcf_activity_on_enqueued(99, 100, 'it', 'redis');
+        cdcf_activity_on_enqueued(99, 100, 'it');
 
         $this->assertSame(100, $this->meta['99']['_cdcf_translation_source']);
         $this->assertSame('enqueued', $this->meta['99'][CDCF_TRANSLATION_STATUS_META_KEY]);
@@ -206,7 +206,7 @@ final class TranslationProgressTest extends TestCase
             }
         );
 
-        cdcf_activity_on_enqueued(99, 100, 'it', 'redis');
+        cdcf_activity_on_enqueued(99, 100, 'it');
 
         $this->assertSame(100, $this->meta['99']['_cdcf_translation_source']);
     }
@@ -216,7 +216,7 @@ final class TranslationProgressTest extends TestCase
         Functions\expect('wp_schedule_single_event')->once()
             ->with(Mockery::type('int'), 'cdcf_async_translate', [99, 100, 'it'])->andReturn(true);
         Functions\expect('spawn_cron')->once();
-        Functions\expect('cdcf_activity_on_enqueued')->once()->with(99, 100, 'it', 'wp-cron');
+        Functions\expect('cdcf_activity_on_enqueued')->once()->with(99, 100, 'it');
 
         $this->assertTrue(cdcf_translation_queue_on_cron(99, 100, 'it'));
     }
@@ -253,7 +253,7 @@ final class TranslationProgressTest extends TestCase
         Functions\when('wp_schedule_single_event')->justReturn(false);
         Functions\when('wp_next_scheduled')->justReturn(false);
         Functions\expect('spawn_cron')->never();
-        Functions\expect('cdcf_activity_on_enqueued')->once()->with(99, 100, 'it', 'wp-cron');
+        Functions\expect('cdcf_activity_on_enqueued')->once()->with(99, 100, 'it');
         Functions\expect('cdcf_activity_on_enqueue_failed')->once()->with(99, 100, 'it');
 
         $this->assertFalse(cdcf_translation_queue_on_cron(99, 100, 'it'));
