@@ -75,7 +75,11 @@ function cdcf_translation_round_get(int $original_id): ?array {
  * @return array|null the round as written, or null when nothing was written
  */
 function cdcf_translation_round_update(int $original_id, callable $change): ?array {
-    for ($attempt = 0; $attempt < 5; $attempt++) {
+    for ($attempt = 0; $attempt < 10; $attempt++) {
+        if ($attempt > 0) {
+            // Writers that keep colliding wait a little, each its own time.
+            usleep(random_int(5_000, 50_000));
+        }
         $raw   = cdcf_translation_round_raw($original_id);
         $round = cdcf_translation_round_valid($raw) ? $raw : null;
         $new   = $change($round);
@@ -144,10 +148,10 @@ function cdcf_translation_round_join(int $original_id, string $lang): void {
 /**
  * Record a language's final state in the original's round. True exactly when
  * this call turned every language of the round completed; the round then
- * keeps the time (`finished_at`). Call it holding the round lock when the
- * answer decides a notice.
+ * keeps the time (`finished_at`), and `$settled` is the round as written.
+ * Call it holding the round lock when the answer decides a notice.
  */
-function cdcf_translation_round_settle(int $original_id, string $lang, string $status): bool {
+function cdcf_translation_round_settle(int $original_id, string $lang, string $status, ?array &$settled = null): bool {
     $finished = false;
     $written  = cdcf_translation_round_update(
         $original_id,
@@ -165,6 +169,7 @@ function cdcf_translation_round_settle(int $original_id, string $lang, string $s
             return $round;
         }
     );
+    $settled = $written;
     return $written !== null && $finished;
 }
 
@@ -190,10 +195,13 @@ function cdcf_translation_round_settle_failed(int $original_id, string $lang): v
     });
 }
 
-/** Record that the original's round has had its success notice. */
-function cdcf_translation_round_mark_announced(int $original_id): void {
-    cdcf_translation_round_update($original_id, static function (?array $round): ?array {
-        if ($round === null) {
+/**
+ * Record that the round `$round_id` has had its success notice; a round
+ * started since then is left alone.
+ */
+function cdcf_translation_round_mark_announced(int $original_id, string $round_id): void {
+    cdcf_translation_round_update($original_id, static function (?array $round) use ($round_id): ?array {
+        if ($round === null || ($round['id'] ?? '') !== $round_id) {
             return null;
         }
         $round['announced'] = true;
@@ -313,15 +321,15 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
             return;
         }
         cdcf_translation_round_locked($original_id, function () use ($original_id, $lang): void {
-            if (!cdcf_translation_round_settle($original_id, $lang, 'completed')) {
+            $round = null;
+            if (!cdcf_translation_round_settle($original_id, $lang, 'completed', $round)) {
                 return;
             }
-            $round = cdcf_translation_round_get($original_id);
             if (array_keys($round['languages'] ?? []) === [$lang]
                 && in_array($lang, (array) ($round['repeats'] ?? []), true)) {
                 // A lone retry of a language the last round announced: the
                 // item was announced already, and stays so for the next retry.
-                cdcf_translation_round_mark_announced($original_id);
+                cdcf_translation_round_mark_announced($original_id, (string) $round['id']);
                 return;
             }
             // The notice says the item is translated into every language.
@@ -330,7 +338,7 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
                 return;
             }
             cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages]);
-            cdcf_translation_round_mark_announced($original_id);
+            cdcf_translation_round_mark_announced($original_id, (string) $round['id']);
         });
     } catch (\Throwable $e) {
         error_log('[cdcf-activity] settling a completed translation failed: ' . $e->getMessage());

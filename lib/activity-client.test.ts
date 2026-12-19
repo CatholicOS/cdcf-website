@@ -102,6 +102,41 @@ describe('applyActivityEvent', () => {
     expect(lang(result.snapshot, 12)?.status).toBe('retrying')
   })
 
+  it('keeps a completed language until it is queued again', () => {
+    // A step published while WordPress read the snapshot, which already
+    // holds the completion, must not set the language running again.
+    const before = snapshot()
+    const stale = applyActivityEvent(
+      before,
+      translation({
+        postId: 11,
+        lang: 'it',
+        status: 'processing',
+        step: 2,
+        stepAt: 1050,
+      })
+    )
+    expect(stale.snapshot).toBe(before)
+    expect(stale.refetch).toBe(false)
+    const queued = applyActivityEvent(
+      before,
+      translation({ postId: 11, lang: 'it', status: 'enqueued', step: 0 })
+    )
+    expect(lang(queued.snapshot, 11)?.status).toBe('enqueued')
+  })
+
+  it('ignores a job event older than the job state it has', () => {
+    const before = snapshot()
+    const { snapshot: after } = applyActivityEvent(before, {
+      type: 'job',
+      at: 900,
+      jobId: 'j1',
+      jobType: 'cdcf_review_email',
+      status: 'processing',
+    })
+    expect(after).toBe(before)
+  })
+
   it('updates, adds and drops jobs', () => {
     let s = applyActivityEvent(snapshot(), {
       type: 'job',

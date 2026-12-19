@@ -265,7 +265,10 @@ describe('GET /api/activity/stream', () => {
   it('drops a reader that falls too far behind, and its backlog', async () => {
     const res = await get()
     // Nothing is read: the browser or a proxy has stalled.
-    for (let i = 0; i < 1_002; i++) emit(translation([4], 200 + i))
+    // With the snapshot unread, 999 events make 1,000 unread frames.
+    for (let i = 0; i < 999; i++) emit(translation([4], 200 + i))
+    expect(redis.listeners.size).toBe(1)
+    emit(translation([4], 2_000))
     expect(redis.listeners.size).toBe(0)
     await expect(bodyOf(res).getReader().read()).rejects.toThrow(
       'reader_too_slow'

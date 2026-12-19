@@ -55,6 +55,16 @@ export function applyActivityEvent(
         (l) => l.postId === event.postId || l.lang === event.lang
       )
       const before = index === -1 ? null : item.languages[index]
+      // A completed language moves when it is queued again or makes a newer
+      // step; anything else about it predates the completion, published
+      // while WordPress read the snapshot that already holds it.
+      if (
+        before?.status === 'completed' &&
+        event.status !== 'enqueued' &&
+        event.stepAt <= before.stepAt
+      ) {
+        return { snapshot, refetch: false }
+      }
       // A failure of a language under way is retried automatically; the
       // final failure arrives as a `translation_failed` notice.
       const status: LanguageStatus =
@@ -108,6 +118,10 @@ export function applyActivityEvent(
         return { snapshot: { ...snapshot, jobs: rest }, refetch: false }
       }
       const known = snapshot.jobs.find((j) => j.jobId === event.jobId)
+      // Older than the state it has (read into the snapshot after it).
+      if (known && event.at < known.updatedAt) {
+        return { snapshot, refetch: false }
+      }
       const jobs = known
         ? snapshot.jobs.map((j) =>
             j === known

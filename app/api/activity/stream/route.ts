@@ -123,8 +123,9 @@ export async function GET(request: Request) {
       let closed = false
       const write = (text: string) => {
         if (closed) return
-        // One frame per chunk: desiredSize is 1 less the unread frames.
-        if ((controller.desiredSize ?? 0) < -BACKLOG_MAX) {
+        // One frame per chunk: desiredSize is 1 less the unread frames, so
+        // this refuses the frame that would go past BACKLOG_MAX.
+        if (1 - (controller.desiredSize ?? 1) >= BACKLOG_MAX) {
           closed = true
           release()
           clearInterval(timer)

@@ -385,6 +385,19 @@ final class TranslationRoundsTest extends TestCase
         $this->assertGreaterThanOrEqual($before, $this->meta[self::ORIGINAL]['_cdcf_translation_round']['finished_at']);
     }
 
+    public function test_the_announcement_marks_only_the_round_that_produced_it(): void
+    {
+        $this->queue('it');
+        $this->complete('it');
+        $finished = $this->meta[self::ORIGINAL]['_cdcf_translation_round']['id'];
+        // A new round starts before the first is marked announced.
+        $this->queue('es');
+
+        cdcf_translation_round_mark_announced(self::ORIGINAL, $finished);
+
+        $this->assertArrayNotHasKey('announced', $this->meta[self::ORIGINAL]['_cdcf_translation_round']);
+    }
+
     public function test_lone_retries_of_different_languages_after_an_announced_round_send_nothing(): void
     {
         $this->queue('it', 'es', 'fr', 'pt', 'de');
