@@ -101,3 +101,133 @@ function cdcf_job_history_group(array $rows): array {
 
     return $entries;
 }
+
+/** Entries per page of the history. */
+const CDCF_JOB_HISTORY_PAGE_SIZE = 25;
+
+/** Last page that can be asked for. */
+const CDCF_JOB_HISTORY_MAX_PAGE = 100;
+
+/** Rows read from the queue's table at a time. */
+const CDCF_JOB_HISTORY_CHUNK = 200;
+
+/**
+ * Run a read on the queue's table without logging or printing its error: the
+ * table is missing when the queue plugin is not active.
+ *
+ * @return list<array<string, mixed>>
+ */
+function cdcf_job_history_read(string $sql): array {
+    global $wpdb;
+    $suppress = method_exists($wpdb, 'suppress_errors') ? $wpdb->suppress_errors(true) : false;
+    try {
+        $rows = $wpdb->get_results($sql, ARRAY_A);
+    } finally {
+        if (method_exists($wpdb, 'suppress_errors')) {
+            $wpdb->suppress_errors($suppress);
+        }
+    }
+    return is_array($rows) ? $rows : [];
+}
+
+/**
+ * One page of the finished jobs, newest first.
+ *
+ * Rows are read in chunks until the page and one entry more are certain: a
+ * batch is whole only once no row still to be read could join it.
+ *
+ * @return array{entries: list<array<string, mixed>>, page: int, has_more: bool, types: list<string>}
+ */
+function cdcf_job_history(string $type, string $status, int $page): array {
+    global $wpdb;
+    $page  = max(1, min(CDCF_JOB_HISTORY_MAX_PAGE, $page));
+    $table = $wpdb->prefix . 'redis_queue_jobs';
+    $need  = $page * CDCF_JOB_HISTORY_PAGE_SIZE;
+
+    $where = "status IN ('completed','failed')";
+    $args  = [];
+    if ($type !== '') {
+        $where .= ' AND job_type = %s';
+        $args[] = $type;
+    }
+
+    $rows    = [];
+    $last_id = PHP_INT_MAX;
+    $entries = [];
+    while (true) {
+        $sql = $wpdb->prepare(
+            // The payload is read for translations alone: other jobs' can hold email addresses.
+            'SELECT id, job_id, job_type, status, attempts, created_at, updated_at, failed_at, error_message,'
+            . ' CASE WHEN job_type = %s THEN payload END AS payload'
+            . " FROM {$table} WHERE {$where} AND id < %d ORDER BY id DESC LIMIT %d",
+            ...array_merge([CDCF_ACTIVITY_TRANSLATION_JOB_TYPE], $args, [$last_id, CDCF_JOB_HISTORY_CHUNK])
+        );
+        $chunk = cdcf_job_history_read($sql);
+        $rows  = array_merge($rows, $chunk);
+
+        $grouped = cdcf_job_history_group($rows);
+        $entries = $grouped;
+        if ($status === 'failed') {
+            $entries = array_values(array_filter($entries, static fn ($e) => $e['status'] === 'failed'));
+        }
+
+        if (count($chunk) < CDCF_JOB_HISTORY_CHUNK) {
+            break;
+        }
+        $last    = $chunk[count($chunk) - 1];
+        $last_id = (int) $last['id'];
+        if (count($entries) > $need) {
+            // The next row is older than this one.
+            $created = cdcf_activity_job_time($last['created_at'] ?? '');
+            $joins   = false;
+            foreach ($grouped as $entry) {
+                if ($entry['kind'] === 'translation' && cdcf_job_history_batch_open($entry, $created)) {
+                    $joins = true;
+                    break;
+                }
+            }
+            if (!$joins) {
+                break;
+            }
+        }
+    }
+
+    $has_more = count($entries) > $need;
+    $entries  = array_slice($entries, ($page - 1) * CDCF_JOB_HISTORY_PAGE_SIZE, CDCF_JOB_HISTORY_PAGE_SIZE);
+
+    $originals = [];
+    foreach ($entries as $i => $entry) {
+        if ($entry['kind'] !== 'translation') {
+            continue;
+        }
+        $id = (int) $entry['original_id'];
+        if (!isset($originals[$id])) {
+            $exists        = (bool) get_post($id);
+            $originals[$id] = [
+                'exists'    => $exists,
+                'post_type' => $exists ? (string) get_post_type($id) : '',
+                'title'     => $exists ? (string) get_post_field('post_title', $id) : '',
+                'link'      => $exists ? (string) get_permalink($id) : '',
+            ];
+        }
+        $entries[$i] = array_merge($entry, $originals[$id]);
+    }
+
+    $types = [];
+    foreach (cdcf_job_history_read("SELECT DISTINCT job_type FROM {$table} ORDER BY job_type") as $row) {
+        $types[] = (string) ($row['job_type'] ?? '');
+    }
+
+    return ['entries' => $entries, 'page' => $page, 'has_more' => $has_more, 'types' => $types];
+}
+
+function cdcf_rest_activity_history_permission(): bool {
+    return current_user_can('manage_options');
+}
+
+function cdcf_rest_activity_history(WP_REST_Request $request) {
+    return new WP_REST_Response(
+        cdcf_job_history((string) $request['type'], (string) $request['status'], (int) $request['page']),
+        200
+    );
+}

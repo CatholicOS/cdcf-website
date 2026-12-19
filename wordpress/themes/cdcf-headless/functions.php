@@ -932,6 +932,16 @@ add_action('rest_api_init', function () {
             'original_id' => ['type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
         ],
     ]);
+    register_rest_route('cdcf/v1', '/activity/history', [
+        'methods'             => 'GET',
+        'callback'            => 'cdcf_rest_activity_history',
+        'permission_callback' => 'cdcf_rest_activity_history_permission',
+        'args'                => [
+            'type'   => ['type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
+            'status' => ['type' => 'string', 'enum' => ['completed', 'failed'], 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
+            'page'   => ['type' => 'integer', 'minimum' => 1, 'default' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+        ],
+    ]);
 });
 
 add_action('rest_api_init', function () {

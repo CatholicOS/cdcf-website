@@ -13,11 +13,14 @@ use PHPUnit\Framework\TestCase;
 final class JobHistoryTest extends TestCase
 {
     private int $next_id = 1;
+    private FakeWpdb $wpdb;
 
     protected function setUp(): void
     {
         parent::setUp();
         Monkey\setUp();
+        $this->wpdb = new FakeWpdb();
+        $GLOBALS['wpdb'] = $this->wpdb;
         // Site time is UTC here, so queued and finished times compare directly.
         Functions\when('wp_timezone')->justReturn(new DateTimeZone('UTC'));
     }
@@ -135,5 +138,153 @@ final class JobHistoryTest extends TestCase
         $entry = ['queued_at' => 1000];
         $this->assertTrue(cdcf_job_history_batch_open($entry, 940));
         $this->assertFalse(cdcf_job_history_batch_open($entry, 939));
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    private function feed(array ...$chunks): void
+    {
+        foreach ($chunks as $chunk) {
+            $this->wpdb->results[] = $chunk;
+        }
+    }
+
+    private function stubPosts(array $posts): void
+    {
+        Functions\when('get_post')->alias(static fn ($id) => isset($posts[$id]) ? (object) ['ID' => $id] : null);
+        Functions\when('get_post_status')->alias(static fn ($id) => isset($posts[$id]) ? 'publish' : false);
+        Functions\when('get_post_type')->alias(static fn ($id) => $posts[$id]['type'] ?? false);
+        Functions\when('get_post_field')->alias(static fn ($f, $id) => $posts[$id]['title'] ?? '');
+        Functions\when('get_permalink')->alias(static fn ($id) => isset($posts[$id]) ? 'https://cms.test/?p=' . $id : false);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function jobRows(int $count, int $first_id = 100): array
+    {
+        $rows = [];
+        for ($i = 0; $i < $count; $i++) {
+            $rows[] = $this->row($first_id - $i, 'cdcf_review_email', 'completed', gmdate('Y-m-d H:i:s', 1800000000 - $i * 600));
+        }
+        return $rows;
+    }
+
+    public function test_only_finished_rows_are_read(): void
+    {
+        $this->feed([]);
+        cdcf_job_history('', '', 1);
+        $this->assertStringContainsString("status IN ('completed','failed')", $this->wpdb->queries[0]);
+        $this->assertStringContainsString('ORDER BY id DESC', $this->wpdb->queries[0]);
+    }
+
+    public function test_other_jobs_never_read_their_payload(): void
+    {
+        $this->feed([$this->row(2, 'cdcf_review_email', 'completed', '2026-12-18 12:00:00', ['email' => 'a@b.c'])]);
+        $out = cdcf_job_history('', '', 1);
+        $sql = $this->wpdb->queries[0];
+        $this->assertStringContainsString("CASE WHEN job_type = 'cdcf_translation' THEN payload END AS payload", $sql);
+        $this->assertStringNotContainsString('result', $sql);
+        $this->assertArrayNotHasKey('payload', $out['entries'][0]);
+        $this->assertArrayNotHasKey('result', $out['entries'][0]);
+    }
+
+    public function test_the_type_filter_reaches_the_query(): void
+    {
+        $this->feed([]);
+        cdcf_job_history('cdcf_review_email', '', 1);
+        $this->assertStringContainsString("job_type = 'cdcf_review_email'", $this->wpdb->queries[0]);
+    }
+
+    public function test_the_failed_filter_keeps_batches_with_any_failed_language(): void
+    {
+        $this->stubPosts([10 => ['type' => 'post', 'title' => 'A'], 11 => ['type' => 'post', 'title' => 'B']]);
+        $this->feed([
+            $this->translation(10, 11, 'de', '2026-12-18 13:00:00'),
+            $this->translation(9, 11, 'pt', '2026-12-18 13:00:00'),
+            $this->translation(5, 10, 'de', '2026-12-18 12:00:04'),
+            $this->translation(4, 10, 'pt', '2026-12-18 12:00:03', 'failed', 'boom'),
+            $this->translation(3, 10, 'fr', '2026-12-18 12:00:02'),
+            $this->translation(2, 10, 'es', '2026-12-18 12:00:01'),
+            $this->translation(1, 10, 'it', '2026-12-18 12:00:00'),
+        ]);
+        $out = cdcf_job_history('', 'failed', 1);
+        $this->assertCount(1, $out['entries']);
+        $this->assertSame(10, $out['entries'][0]['original_id']);
+        $this->assertCount(5, $out['entries'][0]['languages']);
+    }
+
+    public function test_a_page_holds_25_entries_and_says_when_there_are_more(): void
+    {
+        $this->feed($this->jobRows(30));
+        $one = cdcf_job_history('', '', 1);
+        $this->assertCount(25, $one['entries']);
+        $this->assertTrue($one['has_more']);
+        $this->assertSame(1, $one['page']);
+
+        $this->feed($this->jobRows(30));
+        $two = cdcf_job_history('', '', 2);
+        $this->assertCount(5, $two['entries']);
+        $this->assertFalse($two['has_more']);
+    }
+
+    public function test_a_batch_at_the_page_boundary_stays_whole(): void
+    {
+        $this->stubPosts([10 => ['type' => 'post', 'title' => 'A']]);
+        $rows = $this->jobRows(24, 200);
+        // Five languages, queued seconds apart, after the 24 jobs.
+        foreach (['de', 'pt', 'fr', 'es', 'it'] as $i => $lang) {
+            $rows[] = $this->translation(100 - $i, 10, $lang, gmdate('Y-m-d H:i:s', 1700000000 - $i));
+        }
+        $rows[] = $this->row(50, 'cdcf_review_email', 'completed', '2026-01-01 00:00:00');
+        $this->feed($rows);
+        $out = cdcf_job_history('', '', 1);
+        $this->assertCount(25, $out['entries']);
+        $this->assertSame('translation', $out['entries'][24]['kind']);
+        $this->assertCount(5, $out['entries'][24]['languages']);
+        $this->assertTrue($out['has_more']);
+    }
+
+    public function test_a_deleted_original_is_named_without_a_link(): void
+    {
+        $this->stubPosts([]);
+        $this->feed([$this->translation(1, 10, 'de', '2026-12-18 12:00:00')]);
+        $entry = cdcf_job_history('', '', 1)['entries'][0];
+        $this->assertFalse($entry['exists']);
+        $this->assertSame('', $entry['link']);
+        $this->assertSame('', $entry['title']);
+    }
+
+    public function test_an_existing_original_carries_title_link_and_type(): void
+    {
+        $this->stubPosts([10 => ['type' => 'team_member', 'title' => 'Bio']]);
+        $this->feed([$this->translation(1, 10, 'de', '2026-12-18 12:00:00')]);
+        $entry = cdcf_job_history('', '', 1)['entries'][0];
+        $this->assertTrue($entry['exists']);
+        $this->assertSame('Bio', $entry['title']);
+        $this->assertSame('team_member', $entry['post_type']);
+        $this->assertSame('https://cms.test/?p=10', $entry['link']);
+    }
+
+    public function test_types_lists_every_job_type(): void
+    {
+        $this->feed([], [['job_type' => 'cdcf_review_email'], ['job_type' => 'cdcf_translation']]);
+        $out = cdcf_job_history('', '', 1);
+        $this->assertSame(['cdcf_review_email', 'cdcf_translation'], $out['types']);
+        $this->assertStringContainsString('SELECT DISTINCT job_type', $this->wpdb->queries[1]);
+    }
+
+    public function test_no_table_answers_an_empty_list(): void
+    {
+        $this->wpdb->last_error = "Table 'wp_redis_queue_jobs' doesn't exist";
+        $out = cdcf_job_history('', '', 1);
+        $this->assertSame([], $out['entries']);
+        $this->assertSame([], $out['types']);
+        $this->assertFalse($out['has_more']);
+    }
+
+    public function test_only_administrators_may_read_history(): void
+    {
+        Functions\when('current_user_can')->alias(static fn ($cap) => false);
+        $this->assertFalse(cdcf_rest_activity_history_permission());
+        Functions\when('current_user_can')->alias(static fn ($cap) => $cap === 'manage_options');
+        $this->assertTrue(cdcf_rest_activity_history_permission());
     }
 }
