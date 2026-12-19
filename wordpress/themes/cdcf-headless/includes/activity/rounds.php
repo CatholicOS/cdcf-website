@@ -282,11 +282,13 @@ function cdcf_translation_round_original_id(int $target_id): int {
  * Write a notice and announce it on the activity channel.
  *
  * @param array<string, mixed> $data
+ * @return bool Whether every recipient's notice was stored; true when there
+ *              is no one to tell.
  */
-function cdcf_translation_notice(int $original_id, string $kind, array $data): void {
+function cdcf_translation_notice(int $original_id, string $kind, array $data): bool {
     $recipients = cdcf_translation_notice_recipients($original_id, $kind);
     if ($recipients === []) {
-        return;
+        return true;
     }
     $post_type = (string) get_post_type($original_id);
     $data      = array_merge([
@@ -294,7 +296,8 @@ function cdcf_translation_notice(int $original_id, string $kind, array $data): v
         'link'      => (string) get_permalink($original_id),
         'post_type' => $post_type,
     ], $data);
-    cdcf_notify($recipients, $kind, $original_id, $data);
+    $stored = cdcf_notify($recipients, $kind, $original_id, $data)
+        === count(array_unique(array_filter(array_map('intval', $recipients), static fn (int $id): bool => $id > 0)));
     cdcf_activity_publish([
         'type'          => 'notice',
         'kind'          => $kind,
@@ -305,6 +308,7 @@ function cdcf_translation_notice(int $original_id, string $kind, array $data): v
         'lang'          => (string) ($data['lang'] ?? ''),
         'recipient_ids' => $recipients,
     ]);
+    return $stored;
 }
 
 /** Listener for `cdcf_translation_status_changed`: settle completions. */
@@ -337,8 +341,11 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
             if ($languages === null) {
                 return;
             }
-            cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages]);
-            cdcf_translation_round_mark_announced($original_id, (string) $round['id']);
+            // A notice not stored for everyone is sent again by the next
+            // lone retry, which an announced round would keep silent.
+            if (cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages])) {
+                cdcf_translation_round_mark_announced($original_id, (string) $round['id']);
+            }
         });
     } catch (\Throwable $e) {
         error_log('[cdcf-activity] settling a completed translation failed: ' . $e->getMessage());

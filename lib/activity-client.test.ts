@@ -125,6 +125,18 @@ describe('applyActivityEvent', () => {
     expect(lang(queued.snapshot, 11)?.status).toBe('enqueued')
   })
 
+  it('reads the state again on a failure it does not apply', () => {
+    // A failure before the first step carries no step time; WordPress
+    // knows whether the completed language has failed since.
+    const before = snapshot()
+    const failed = applyActivityEvent(
+      before,
+      translation({ postId: 11, lang: 'it', status: 'failed', stepAt: 0 })
+    )
+    expect(failed.snapshot).toBe(before)
+    expect(failed.refetch).toBe(true)
+  })
+
   it('ignores a job event older than the job state it has', () => {
     const before = snapshot()
     const { snapshot: after } = applyActivityEvent(before, {

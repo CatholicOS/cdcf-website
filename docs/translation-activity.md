@@ -101,13 +101,17 @@ Translation jobs already queued run with whichever theme is installed when the
 worker takes them. A theme from before this feature still translates, but it
 does not settle the rounds or write the notices, so after reinstalling this
 version an article can stay listed with a language shown as queued or retrying
-although its job is gone. Before rolling back, let the queue drain: queue no new
-translations, and wait until the indicator shows none queued or under way. A
-round left open anyway is closed by queuing again each language it still lists,
-as an administrator (the panel's Retry button appears only for a failed
-language):
+although its job is gone, and no one gets the notice of a language that failed
+for good. Before rolling back, let the queue drain: queue no new translations,
+and wait until the indicator shows none queued or under way. A round left open
+anyway is closed by queuing again each language it still lists, as an
+administrator (the panel's Retry button appears only for a failed language).
+Give the original the round belongs to as well as the translation, so that
+WordPress refuses (`409 moved`) a translation that now belongs to another
+original instead of queuing it for that one:
 
 ```bash
 scripts/.venv/bin/python scripts/cdcf_api.py --target production \
-  rest-post cdcf/v1/activity/retry --data '{"post_id": TARGET_ID}'
+  rest-post cdcf/v1/activity/retry \
+  --data '{"post_id": TARGET_ID, "original_id": ORIGINAL_ID}'
 ```

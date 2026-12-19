@@ -63,7 +63,9 @@ export function applyActivityEvent(
         event.status !== 'enqueued' &&
         event.stepAt <= before.stepAt
       ) {
-        return { snapshot, refetch: false }
+        // A failure is read again: one that came before the first step
+        // carries no step time, yet may be newer than the completion.
+        return { snapshot, refetch: event.status === 'failed' }
       }
       // A failure of a language under way is retried automatically; the
       // final failure arrives as a `translation_failed` notice.

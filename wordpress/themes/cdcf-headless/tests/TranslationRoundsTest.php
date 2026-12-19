@@ -398,6 +398,23 @@ final class TranslationRoundsTest extends TestCase
         $this->assertArrayNotHasKey('announced', $this->meta[self::ORIGINAL]['_cdcf_translation_round']);
     }
 
+    public function test_a_success_notice_that_was_not_stored_is_sent_by_the_next_retry(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->wpdb->failInsert = true;
+        $this->complete('de');
+        $this->assertArrayNotHasKey('announced', $this->meta[self::ORIGINAL]['_cdcf_translation_round']);
+
+        $this->wpdb->failInsert = false;
+        $this->queue('de');
+        $this->complete('de');
+
+        $this->assertCount(3, $this->notices());
+    }
+
     public function test_lone_retries_of_different_languages_after_an_announced_round_send_nothing(): void
     {
         $this->queue('it', 'es', 'fr', 'pt', 'de');
