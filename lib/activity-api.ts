@@ -6,6 +6,9 @@ import type {
   ActivityLanguage,
   ActivityRole,
   ActivitySnapshot,
+  HistoryEntry,
+  JobHistoryPage,
+  JobHistoryQuery,
 } from '@/lib/activity'
 
 interface WireSnapshot {
@@ -156,4 +159,82 @@ export function markNotificationsRead(
     method: 'POST',
     json: payload,
   })
+}
+
+interface WireHistoryEntry {
+  kind: 'translation' | 'job'
+  original_id?: number
+  post_type?: string
+  title?: string
+  link?: string
+  exists?: boolean
+  languages?: {
+    lang: string
+    post_id: number
+    status: string
+    finished_at: number
+    error: string
+  }[]
+  job_id?: string
+  job_type?: string
+  attempts?: number
+  error?: string
+  status: string
+  queued_at: number
+  finished_at: number
+}
+
+export async function fetchJobHistory(
+  session: Session | null,
+  query: JobHistoryQuery
+): Promise<JobHistoryPage> {
+  // WordPress rejects an empty value, so only what is set is sent.
+  const params = new URLSearchParams()
+  if (query.type) params.set('type', query.type)
+  if (query.status) params.set('status', query.status)
+  if (query.page && query.page > 1) params.set('page', String(query.page))
+  const qs = params.toString()
+  const r = await wpRequest<{
+    entries: WireHistoryEntry[]
+    page: number
+    has_more: boolean
+    types: string[]
+  }>(session, `/cdcf/v1/activity/history${qs ? `?${qs}` : ''}`)
+  return {
+    entries: (r.entries ?? []).map((e): HistoryEntry => {
+      if (e.kind === 'translation') {
+        return {
+          kind: 'translation',
+          originalId: e.original_id ?? 0,
+          postType: e.post_type ?? '',
+          title: e.title ?? '',
+          link: e.link ?? '',
+          exists: Boolean(e.exists),
+          status: e.status === 'failed' ? 'failed' : 'completed',
+          queuedAt: e.queued_at,
+          finishedAt: e.finished_at,
+          languages: (e.languages ?? []).map((l) => ({
+            lang: l.lang,
+            postId: l.post_id,
+            status: l.status,
+            finishedAt: l.finished_at,
+            error: l.error,
+          })),
+        }
+      }
+      return {
+        kind: 'job',
+        jobId: e.job_id ?? '',
+        jobType: e.job_type ?? '',
+        status: e.status,
+        attempts: e.attempts ?? 0,
+        queuedAt: e.queued_at,
+        finishedAt: e.finished_at,
+        error: e.error ?? '',
+      }
+    }),
+    page: r.page,
+    hasMore: Boolean(r.has_more),
+    types: r.types ?? [],
+  }
 }

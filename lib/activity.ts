@@ -97,6 +97,51 @@ export interface ActivitySnapshot {
   jobs: ActivityJob[]
 }
 
+export interface HistoryLanguage {
+  lang: string
+  postId: number
+  status: string
+  finishedAt: number
+  error: string
+}
+
+export type HistoryEntry =
+  | {
+      kind: 'translation'
+      originalId: number
+      postType: string
+      title: string
+      link: string
+      exists: boolean
+      status: 'completed' | 'failed'
+      queuedAt: number
+      finishedAt: number
+      languages: HistoryLanguage[]
+    }
+  | {
+      kind: 'job'
+      jobId: string
+      jobType: string
+      status: string
+      attempts: number
+      queuedAt: number
+      finishedAt: number
+      error: string
+    }
+
+export interface JobHistoryPage {
+  entries: HistoryEntry[]
+  page: number
+  hasMore: boolean
+  types: string[]
+}
+
+export interface JobHistoryQuery {
+  type?: string
+  status?: 'completed' | 'failed'
+  page?: number
+}
+
 /** No progress for longer than this many seconds counts as stalled. */
 export const STALL_SECONDS = 600
 
