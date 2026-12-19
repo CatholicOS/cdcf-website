@@ -137,7 +137,8 @@ each. Created with dbDelta behind a schema version, like the review tables.
 - `GET /activity` — scope (`admin` / `editor` / `owner` / `none`, where
   `owner` covers authors and bio owners) and the current
   snapshot: articles with a round in the last 24 hours or a round not yet
-  completed in every language, each with languages, status, step, steps, step time, error; for
+  completed in every language, each with languages, status, step, steps, step time, and
+  for administrators only the error (it comes from the model or its provider); for
   administrators also queue jobs of the last 24 hours (from the queue
   plugin's job table: type, status, times; never the payload, which can hold
   email addresses).
@@ -203,7 +204,8 @@ every language completes.
   publishing.
 - WordPress publishes with the queue plugin's existing connection. The event
   JSON never carries email addresses, job payloads or error text beyond the
-  short message already shown in wp-admin.
+  short message already shown in wp-admin, and the website passes that
+  message on to administrators only.
 - Setting up the ACL user and `REDIS_URL` on the server is a task for the
   user; the plan includes the exact steps.
 

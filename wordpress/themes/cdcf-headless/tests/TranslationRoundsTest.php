@@ -297,6 +297,32 @@ final class TranslationRoundsTest extends TestCase
         $this->assertCount(1, $this->noticeEvents());
     }
 
+    public function test_recording_a_failure_writes_the_round_once(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->queue('de');
+        $writes = 0;
+        Functions\when('update_post_meta')->alias(function ($id, $key, $value) use (&$writes) {
+            if ($key === '_cdcf_translation_round') {
+                $writes++;
+            }
+            $this->meta[$id][$key] = $value;
+            return true;
+        });
+
+        // One read and one write, so that a writer between them, should the
+        // lock be lost, has less to undo.
+        cdcf_translation_round_settle_failed(self::ORIGINAL, 'de');
+
+        $this->assertSame(1, $writes);
+        $round = $this->meta[self::ORIGINAL]['_cdcf_translation_round'];
+        $this->assertSame('failed', $round['languages']['de']);
+        $this->assertNotContains('de', $round['repeats']);
+    }
+
     public function test_lone_retries_of_different_languages_after_an_announced_round_send_nothing(): void
     {
         $this->queue('it', 'es', 'fr', 'pt', 'de');

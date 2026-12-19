@@ -15,7 +15,8 @@ translation notices. Design:
 | Bio owner (`author_team_member` set) | Translations of their own bio                             | none                  | none                         |
 
 A person who fits several rows gets each notice once. Only administrators get a
-Retry button. Other jobs (member emails, the blocklist update, ...) show state
+Retry button, and only administrators see why a translation failed: the error
+comes from the model or its provider and may quote what the model wrote. Other jobs (member emails, the blocklist update, ...) show state
 only, never their payload.
 
 ## Notices
@@ -92,3 +93,20 @@ and the indicator uses its one-minute refresh. This check comes before the role
 check, so even a user without an activity role gets `503` then. When Redis is
 available, a user with no activity role gets `204` and the browser does not
 retry.
+
+## Rolling back the theme
+
+Translation jobs already queued run with whichever theme is installed when the
+worker takes them. A theme from before this feature still translates, but it
+does not settle the rounds or write the notices, so after reinstalling this
+version an article can stay listed with a language shown as queued or retrying
+although its job is gone. Before rolling back, let the queue drain: queue no new
+translations, and wait until the indicator shows none queued or under way. A
+round left open anyway is closed by queuing again each language it still lists,
+as an administrator (the panel's Retry button appears only for a failed
+language):
+
+```bash
+scripts/.venv/bin/python scripts/cdcf_api.py --target production \
+  rest-post cdcf/v1/activity/retry --data '{"post_id": TARGET_ID}'
+```

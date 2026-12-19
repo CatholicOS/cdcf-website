@@ -262,10 +262,9 @@ final class TranslationProgressTest extends TestCase
     public function test_a_failed_enqueue_marks_the_target_failed_and_settles_its_round(): void
     {
         $settled = null;
-        Functions\when('cdcf_translation_round_settle')->alias(
-            static function (int $original_id, string $lang, string $status) use (&$settled): bool {
-                $settled = [$original_id, $lang, $status];
-                return false;
+        Functions\when('cdcf_translation_round_settle_failed')->alias(
+            static function (int $original_id, string $lang) use (&$settled): void {
+                $settled = [$original_id, $lang];
             }
         );
         $this->meta['99'][CDCF_TRANSLATION_STATUS_META_KEY] = 'enqueued';
@@ -274,7 +273,7 @@ final class TranslationProgressTest extends TestCase
 
         $this->assertSame('failed', $this->meta['99'][CDCF_TRANSLATION_STATUS_META_KEY]);
         $this->assertSame('The translation could not be queued.', $this->meta['99'][CDCF_TRANSLATION_ERROR_META_KEY]);
-        $this->assertSame([100, 'it', 'failed'], $settled);
+        $this->assertSame([100, 'it'], $settled);
     }
 
     public function test_cron_queue_accepts_the_same_event_already_waiting(): void

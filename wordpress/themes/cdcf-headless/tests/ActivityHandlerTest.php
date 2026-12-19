@@ -236,9 +236,11 @@ final class ActivityHandlerTest extends TestCase
             ['lang' => 'it', 'post_id' => 20, 'status' => 'completed', 'step' => 3, 'steps' => 3,
                 'step_at' => $this->now - 90, 'attempt' => 1, 'error' => ''],
             // Failed, but the round still has it queued: a retry is pending.
+            // The error text is for administrators only.
             ['lang' => 'es', 'post_id' => 21, 'status' => 'retrying', 'step' => 1, 'steps' => 4,
-                'step_at' => $this->now - 80, 'attempt' => 1, 'error' => 'OpenAI timed out'],
+                'step_at' => $this->now - 80, 'attempt' => 1, 'error' => ''],
         ], $item['languages']);
+        $this->assertStringNotContainsString('OpenAI timed out', $json);
     }
 
     public function test_bio_owner_snapshot_holds_only_their_bio(): void

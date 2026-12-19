@@ -102,10 +102,12 @@ function cdcf_activity_can_see(int $user_id, string $role, int $original_id, str
 /**
  * One language of a round as the snapshot shows it. A target that failed
  * while its round still has it queued is waiting for an automatic retry.
+ * The error text comes from the model or its provider and may quote what the
+ * model wrote, so only administrators (`$with_error`) see it.
  *
  * @return array<string, mixed>
  */
-function cdcf_activity_language(string $lang, int $post_id, string $round_status): array {
+function cdcf_activity_language(string $lang, int $post_id, string $round_status, bool $with_error): array {
     $status = $post_id > 0 ? (string) get_post_meta($post_id, CDCF_TRANSLATION_STATUS_META_KEY, true) : '';
     if ($status === '') {
         $status = 'unknown';
@@ -121,7 +123,7 @@ function cdcf_activity_language(string $lang, int $post_id, string $round_status
         'steps'   => $meta(CDCF_TRANSLATION_STEPS_META_KEY),
         'step_at' => $meta(CDCF_TRANSLATION_STEP_AT_META_KEY),
         'attempt' => $meta('_cdcf_translation_attempt'),
-        'error'   => $post_id > 0 ? (string) get_post_meta($post_id, CDCF_TRANSLATION_ERROR_META_KEY, true) : '',
+        'error'   => $with_error && $post_id > 0 ? (string) get_post_meta($post_id, CDCF_TRANSLATION_ERROR_META_KEY, true) : '',
     ];
 }
 
@@ -161,7 +163,7 @@ function cdcf_activity_items(int $user_id, string $role, int $now): array {
         }
         $languages = [];
         foreach ($present as $lang => $round_status) {
-            $languages[] = cdcf_activity_language((string) $lang, (int) $group[$lang], (string) $round_status);
+            $languages[] = cdcf_activity_language((string) $lang, (int) $group[$lang], (string) $round_status, $role === 'admin');
         }
         $items[] = [
             'original_id'      => $original_id,

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import {
   canSee,
+  forViewer,
   sseFrame,
   type ActivityEvent,
   type ActivityScope,
@@ -123,7 +124,7 @@ export async function GET(request: Request) {
         }
       }
       const send = (event: ActivityEvent) => {
-        if (canSee(scope, event)) write(sseFrame(++id, event))
+        if (canSee(scope, event)) write(sseFrame(++id, forViewer(scope, event)))
       }
       const timer = setInterval(() => write(': ping\n\n'), PING_MS)
       stop = () => {

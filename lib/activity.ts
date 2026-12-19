@@ -116,6 +116,20 @@ export function canSee(scope: ActivityScope, event: ActivityEvent): boolean {
   return event.ownerIds.includes(scope.userId)
 }
 
+/**
+ * `event` as the user behind `scope` may receive it: a translation's error
+ * text comes from the model or its provider, so only administrators get it.
+ */
+export function forViewer(
+  scope: ActivityScope,
+  event: ActivityEvent
+): ActivityEvent {
+  if (scope.role === 'admin' || event.type !== 'translation' || !event.error) {
+    return event
+  }
+  return { ...event, error: '' }
+}
+
 /** One Server-Sent Events frame; JSON keeps any newline in a title escaped. */
 export function sseFrame(
   id: number,

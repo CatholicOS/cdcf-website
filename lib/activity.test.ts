@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   canSee,
+  forViewer,
   parseActivityEvent,
   isStalled,
   sseFrame,
@@ -44,6 +45,17 @@ const job: ActivityEvent = {
 }
 
 const scope = (role: ActivityRole, userId = 7) => ({ role, userId })
+
+describe('forViewer', () => {
+  it('keeps the error text of a translation for administrators only', () => {
+    const failed = tr({ status: 'failed', error: 'model said: …' })
+    expect(forViewer(scope('admin'), failed)).toEqual(failed)
+    for (const role of ['editor', 'owner'] as const) {
+      expect(forViewer(scope(role), failed)).toEqual({ ...failed, error: '' })
+    }
+    expect(forViewer(scope('owner'), job)).toBe(job)
+  })
+})
 
 describe('canSee', () => {
   it('admin sees translations and jobs, notices only when addressed', () => {

@@ -119,15 +119,16 @@ function cdcf_translation_round_settle(int $original_id, string $lang, string $s
  * Record a language as failed in the original's round. A failure, whether
  * the worker gave up or the queue refused the job, is now the last thing
  * shown about this language, so its next success is news: it no longer
- * counts as announced. Call it holding the round lock.
+ * counts as announced. One read and one write. Call it holding the round lock.
  */
 function cdcf_translation_round_settle_failed(int $original_id, string $lang): void {
-    cdcf_translation_round_settle($original_id, $lang, 'failed');
     $round = cdcf_translation_round_get($original_id);
-    if ($round !== null && in_array($lang, (array) ($round['repeats'] ?? []), true)) {
-        $round['repeats'] = array_values(array_diff((array) $round['repeats'], [$lang]));
-        update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
+    if ($round === null || !array_key_exists($lang, $round['languages'])) {
+        return;
     }
+    $round['languages'][$lang] = 'failed';
+    $round['repeats']          = array_values(array_diff((array) ($round['repeats'] ?? []), [$lang]));
+    update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
 }
 
 /**

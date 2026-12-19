@@ -311,6 +311,21 @@ describe('GET /api/activity/stream', () => {
     expect(second).toBe(`id: 2\ndata: ${JSON.stringify(translation([4]))}`)
   })
 
+  it('leaves the error text out of a translation event for a non-administrator', async () => {
+    const res = await get()
+    await readFrames(res, 1)
+    const failed = {
+      ...translation([4]),
+      status: 'failed',
+      error: 'model said: …',
+    } as ActivityEvent
+    emit(failed)
+    const [frame] = await readFrames(res, 1)
+    expect(frame).toBe(
+      `id: 2\ndata: ${JSON.stringify({ ...failed, error: '' })}`
+    )
+  })
+
   it('pings every 25 seconds', async () => {
     vi.useFakeTimers()
     const res = await get()
