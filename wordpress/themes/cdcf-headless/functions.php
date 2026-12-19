@@ -810,6 +810,7 @@ add_action('cdcf_translation_enqueue_failed', 'cdcf_activity_on_enqueue_failed',
 require_once __DIR__ . '/includes/activity/rounds.php';
 add_action('cdcf_translation_status_changed', 'cdcf_translation_round_on_status_changed', 20, 2);
 add_action('cdcf_translation_gave_up', 'cdcf_translation_round_on_gave_up', 10, 2);
+require_once __DIR__ . '/includes/activity/history.php';
 require_once __DIR__ . '/includes/handlers/activity.php';
 // The queue's other jobs on the activity channel (soderlind/redis-queue
 // 2.0.1 job lifecycle actions; see includes/handlers/activity.php).
