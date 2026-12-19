@@ -287,4 +287,60 @@ final class JobHistoryTest extends TestCase
         Functions\when('current_user_can')->alias(static fn ($cap) => $cap === 'manage_options');
         $this->assertTrue(cdcf_rest_activity_history_permission());
     }
+
+    public function test_a_batch_continuing_into_the_next_chunk_stays_whole(): void
+    {
+        $this->stubPosts([10 => ['type' => 'post', 'title' => 'A']]);
+        $first = $this->jobRows(197, 500); // ids 500..304
+        foreach ([303 => 'de', 302 => 'pt', 301 => 'fr'] as $id => $lang) {
+            $first[] = $this->translation($id, 10, $lang, '2026-01-01 12:00:30');
+        }
+        $second = [
+            $this->translation(300, 10, 'es', '2026-01-01 12:00:20'),
+            $this->translation(299, 10, 'it', '2026-01-01 12:00:10'),
+        ];
+        foreach ($this->jobRows(5, 200) as $i => $row) {
+            $row['created_at'] = $row['updated_at'] = '2025-01-01 00:00:0' . $i;
+            $second[] = $row;
+        }
+        $this->feed($first, $second);
+        $out = cdcf_job_history('', '', 8);
+        $this->assertStringContainsString('id < 301', $this->wpdb->queries[1]);
+        $batches = array_values(array_filter($out['entries'], static fn ($e) => $e['kind'] === 'translation'));
+        $this->assertCount(1, $batches);
+        $this->assertCount(5, $batches[0]['languages']);
+        $this->assertTrue($out['has_more']);
+    }
+
+    public function test_enough_entries_and_nothing_to_join_stops_reading(): void
+    {
+        $this->feed($this->jobRows(200));
+        $out = cdcf_job_history('', '', 1);
+        $this->assertCount(25, $out['entries']);
+        $this->assertTrue($out['has_more']);
+        // One chunk, then the types query: no second chunk was read.
+        $this->assertCount(2, $this->wpdb->queries);
+        $this->assertStringContainsString('SELECT DISTINCT', $this->wpdb->queries[1]);
+    }
+
+    public function test_a_rare_filter_reads_on_through_the_chunks(): void
+    {
+        $failed = $this->row(50, 'cdcf_review_email', 'failed', '2025-01-01 00:00:00', null, 'smtp');
+        $this->feed($this->jobRows(200), [$failed]);
+        $out = cdcf_job_history('', 'failed', 1);
+        $this->assertCount(1, $out['entries']);
+        $this->assertSame('job-50', $out['entries'][0]['job_id']);
+        $this->assertFalse($out['has_more']);
+    }
+
+    public function test_an_original_in_the_trash_is_named_without_a_link(): void
+    {
+        $this->stubPosts([10 => ['type' => 'post', 'title' => 'A']]);
+        Functions\when('get_post_status')->justReturn('trash');
+        $this->feed([$this->translation(1, 10, 'de', '2026-12-18 12:00:00')]);
+        $entry = cdcf_job_history('', '', 1)['entries'][0];
+        $this->assertFalse($entry['exists']);
+        $this->assertSame('', $entry['link']);
+        $this->assertSame('', $entry['title']);
+    }
 }

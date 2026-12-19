@@ -30,12 +30,18 @@ function cdcf_job_history_batch_open(array $entry, int $created_at): bool {
  * Group rows, newest first, into history entries ordered by each entry's
  * newest row.
  *
+ * `$state` carries `entries` and `open` (original id => index in `entries` of
+ * its open batch) between calls, so rows can be fed chunk by chunk.
+ *
  * @param list<array<string, mixed>> $rows Ordered `id DESC`.
+ * @param array{entries?: list<?array<string, mixed>>, open?: array<int, int>}|null $state
  * @return list<array<string, mixed>>
  */
-function cdcf_job_history_group(array $rows): array {
-    $entries = [];
-    $open    = []; // original id => index in $entries of its open batch.
+function cdcf_job_history_group(array $rows, ?array &$state = null): array {
+    $state ??= [];
+    $state  += ['entries' => [], 'open' => []];
+    $entries = &$state['entries'];
+    $open    = &$state['open'];
 
     foreach ($rows as $row) {
         $status   = (string) ($row['status'] ?? '');
@@ -151,9 +157,11 @@ function cdcf_job_history(string $type, string $status, int $page): array {
         $args[] = $type;
     }
 
-    $rows    = [];
+    $keeps   = static fn ($e) => $e !== null && ($status !== 'failed' || $e['status'] === 'failed');
+    $state   = [];
+    $final   = 0; // Entries below this index can no longer change.
+    $kept    = 0; // Of those, the ones the status filter keeps.
     $last_id = PHP_INT_MAX;
-    $entries = [];
     while (true) {
         $sql = $wpdb->prepare(
             // The payload is read for translations alone: other jobs' can hold email addresses.
@@ -163,35 +171,38 @@ function cdcf_job_history(string $type, string $status, int $page): array {
             ...array_merge([CDCF_ACTIVITY_TRANSLATION_JOB_TYPE], $args, [$last_id, CDCF_JOB_HISTORY_CHUNK])
         );
         $chunk = cdcf_job_history_read($sql);
-        $rows  = array_merge($rows, $chunk);
-
-        $grouped = cdcf_job_history_group($rows);
-        $entries = $grouped;
-        if ($status === 'failed') {
-            $entries = array_values(array_filter($entries, static fn ($e) => $e['status'] === 'failed'));
-        }
-
-        if (count($chunk) < CDCF_JOB_HISTORY_CHUNK) {
+        cdcf_job_history_group($chunk, $state);
+        if (!$chunk) {
             break;
         }
+
+        // The next row is older than the last one read: a batch it can no
+        // longer join is closed for good.
         $last    = $chunk[count($chunk) - 1];
         $last_id = (int) $last['id'];
-        if (count($entries) > $need) {
-            // The next row is older than this one.
-            $created = cdcf_activity_job_time($last['created_at'] ?? '');
-            $joins   = false;
-            foreach ($grouped as $entry) {
-                if ($entry['kind'] === 'translation' && cdcf_job_history_batch_open($entry, $created)) {
-                    $joins = true;
-                    break;
-                }
+        $created = cdcf_activity_job_time($last['created_at'] ?? '');
+        foreach ($state['open'] as $original => $index) {
+            if (!cdcf_job_history_batch_open($state['entries'][$index], $created)) {
+                unset($state['open'][$original]);
             }
-            if (!$joins) {
-                break;
+        }
+        // Settled entries the filter drops are not kept, so a rare filter
+        // over a long history holds only what it shows.
+        $limit = $state['open'] ? min($state['open']) : count($state['entries']);
+        for (; $final < $limit; $final++) {
+            if ($keeps($state['entries'][$final])) {
+                $kept++;
+            } else {
+                $state['entries'][$final] = null;
             }
+        }
+
+        if (count($chunk) < CDCF_JOB_HISTORY_CHUNK || ($kept > $need && !$state['open'])) {
+            break;
         }
     }
 
+    $entries  = array_values(array_filter($state['entries'] ?? [], $keeps));
     $has_more = count($entries) > $need;
     $entries  = array_slice($entries, ($page - 1) * CDCF_JOB_HISTORY_PAGE_SIZE, CDCF_JOB_HISTORY_PAGE_SIZE);
 
@@ -202,7 +213,8 @@ function cdcf_job_history(string $type, string $status, int $page): array {
         }
         $id = (int) $entry['original_id'];
         if (!isset($originals[$id])) {
-            $exists        = (bool) get_post($id);
+            // An original in the trash is as good as gone.
+            $exists         = (bool) get_post($id) && get_post_status($id) !== 'trash';
             $originals[$id] = [
                 'exists'    => $exists,
                 'post_type' => $exists ? (string) get_post_type($id) : '',
