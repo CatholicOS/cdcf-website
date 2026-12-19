@@ -24,6 +24,12 @@ const PING_MS = 25_000
 const READY_MS = 2_000
 /** Events kept while the snapshot is fetched; older ones are dropped. */
 const BUFFER_MAX = 1_000
+/**
+ * Frames a reader may leave unread. A stalled browser or proxy beyond this
+ * is dropped with its backlog, so that it cannot grow the shared process;
+ * the browser reconnects and starts again from a snapshot.
+ */
+const BACKLOG_MAX = 1_000
 
 function unavailable(): NextResponse {
   return NextResponse.json({ error: 'stream_unavailable' }, { status: 503 })
@@ -117,6 +123,14 @@ export async function GET(request: Request) {
       let closed = false
       const write = (text: string) => {
         if (closed) return
+        // One frame per chunk: desiredSize is 1 less the unread frames.
+        if ((controller.desiredSize ?? 0) < -BACKLOG_MAX) {
+          closed = true
+          release()
+          clearInterval(timer)
+          controller.error(new Error('reader_too_slow'))
+          return
+        }
         try {
           controller.enqueue(encoder.encode(text))
         } catch {

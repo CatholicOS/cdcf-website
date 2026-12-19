@@ -31,6 +31,9 @@ final class TranslationRoundsTest extends TestCase
     /** @var array<int, string> post_status by id; publish when absent. */
     private array $postStatus = [];
 
+    /** @var (callable(): void)|null */
+    private $raceOnce = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -48,7 +51,22 @@ final class TranslationRoundsTest extends TestCase
         Functions\when('wp_json_encode')->alias('json_encode');
         Functions\when('wp_cache_delete')->justReturn(true);
         Functions\when('get_post_meta')->alias(fn ($id, $key) => $this->meta[$id][$key] ?? '');
-        Functions\when('update_post_meta')->alias(function ($id, $key, $value) {
+        Functions\when('update_post_meta')->alias(function ($id, $key, $value, $prev = '') {
+            if ($key === '_cdcf_translation_round' && $this->raceOnce !== null) {
+                // Another process changes the round between read and write.
+                ($this->raceOnce)();
+                $this->raceOnce = null;
+            }
+            if ($prev !== '' && ($this->meta[$id][$key] ?? '') !== $prev) {
+                return false;
+            }
+            $this->meta[$id][$key] = $value;
+            return true;
+        });
+        Functions\when('add_post_meta')->alias(function ($id, $key, $value) {
+            if (isset($this->meta[$id][$key])) {
+                return false;
+            }
             $this->meta[$id][$key] = $value;
             return true;
         });
@@ -321,6 +339,50 @@ final class TranslationRoundsTest extends TestCase
         $round = $this->meta[self::ORIGINAL]['_cdcf_translation_round'];
         $this->assertSame('failed', $round['languages']['de']);
         $this->assertNotContains('de', $round['repeats']);
+    }
+
+    public function test_a_failure_from_an_earlier_round_still_clears_its_language_from_repeats(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->queue('it');
+
+        // A German job of the earlier round gives up after the Italian round began.
+        cdcf_translation_round_settle_failed(self::ORIGINAL, 'de');
+
+        $round = $this->meta[self::ORIGINAL]['_cdcf_translation_round'];
+        $this->assertSame(['it' => 'queued'], $round['languages']);
+        $this->assertNotContains('de', $round['repeats']);
+    }
+
+    public function test_a_change_made_between_read_and_write_is_kept(): void
+    {
+        $this->queue('it', 'es');
+        $this->raceOnce = function (): void {
+            // Italian completes in another process, without the lock.
+            $this->meta[self::ORIGINAL]['_cdcf_translation_round']['languages']['it'] = 'completed';
+        };
+
+        cdcf_translation_round_settle_failed(self::ORIGINAL, 'es');
+
+        $this->assertSame(
+            ['it' => 'completed', 'es' => 'failed'],
+            $this->meta[self::ORIGINAL]['_cdcf_translation_round']['languages']
+        );
+    }
+
+    public function test_the_round_keeps_the_time_it_finished(): void
+    {
+        $this->queue('it', 'es');
+        $this->complete('it');
+        $this->assertArrayNotHasKey('finished_at', $this->meta[self::ORIGINAL]['_cdcf_translation_round']);
+
+        $before = time();
+        $this->complete('es');
+
+        $this->assertGreaterThanOrEqual($before, $this->meta[self::ORIGINAL]['_cdcf_translation_round']['finished_at']);
     }
 
     public function test_lone_retries_of_different_languages_after_an_announced_round_send_nothing(): void

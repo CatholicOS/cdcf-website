@@ -350,6 +350,23 @@ final class ActivityHandlerTest extends TestCase
         $this->assertSame('Answer was missing a text', $stuck['languages'][0]['error']);
     }
 
+    public function test_round_that_finished_lately_stays_for_a_day_from_when_it_finished(): void
+    {
+        // Queued two days ago, completed an hour ago (after a Retry).
+        $this->posts[19] = ['type' => 'post', 'author' => self::OTHER, 'title' => 'Late',
+            'group' => ['en' => 19, 'it' => 93],
+            'round' => ['id' => 'j', 'started_at' => $this->now - 48 * 3600,
+                'finished_at' => $this->now - 3600, 'languages' => ['it' => 'completed']]];
+        $this->meta[93] = ['_cdcf_translation_status' => 'completed', '_cdcf_translation_source' => 19];
+        $this->scriptRounds();
+        $this->wpdb->results[] = [];
+
+        $snapshot = cdcf_activity_snapshot(self::ADMIN);
+
+        $this->assertContains(19, $this->originalIds($snapshot));
+        $this->assertNotContains(15, $this->originalIds($snapshot));
+    }
+
     public function test_unfinished_round_older_than_a_day_stays_until_it_completes(): void
     {
         $twoDays = $this->now - 48 * 3600;
@@ -434,6 +451,23 @@ final class ActivityHandlerTest extends TestCase
         $response = cdcf_rest_activity_retry($request);
 
         $this->assertSame(['post_id' => 21, 'queued' => 'es'], $response->get_data());
+    }
+
+    public function test_retry_of_a_target_now_under_another_original_than_shown_conflicts(): void
+    {
+        Functions\when('get_post')->alias(fn ($id) => $this->typeOf((int) $id) === '' ? null : (object) ['ID' => (int) $id]);
+        Functions\when('get_field')->justReturn('');
+        Functions\expect('cdcf_enqueue_translation')->never();
+
+        // The panel showed it under 15; it has since become 10's translation.
+        $request = new WP_REST_Request();
+        $request->set_param('post_id', 21);
+        $request->set_param('original_id', 15);
+        $response = cdcf_rest_activity_retry($request);
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame('moved', $response->get_error_code());
+        $this->assertSame(409, $response->get_error_data()['status']);
     }
 
     /**

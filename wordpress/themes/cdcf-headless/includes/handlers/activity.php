@@ -138,7 +138,8 @@ function cdcf_activity_items(int $user_id, string $role, int $now): array {
     $items = [];
     foreach (cdcf_activity_rounds() as $original_id => $round) {
         $started = (int) ($round['started_at'] ?? 0);
-        $recent  = $started >= $now - CDCF_ACTIVITY_WINDOW;
+        // A finished round stays for the window from when it finished.
+        $recent  = max($started, (int) ($round['finished_at'] ?? 0)) >= $now - CDCF_ACTIVITY_WINDOW;
         if (!$recent && cdcf_translation_round_is_finished($round)) {
             continue;
         }
@@ -301,6 +302,13 @@ function cdcf_rest_activity_retry(WP_REST_Request $request) {
     $current = function_exists('pll_get_post') ? (int) pll_get_post($source_id, $lang) : 0;
     if ($current !== $post_id) {
         return new WP_Error('not_a_translation', "This post is no longer the original's translation.", ['status' => 409]);
+    }
+    // The panel names the original it showed the language under: a target
+    // that has since become another original's translation is not retried
+    // on a click about the first.
+    $shown_under = (int) $request['original_id'];
+    if ($shown_under > 0 && $shown_under !== $source_id) {
+        return new WP_Error('moved', 'This translation now belongs to another original.', ['status' => 409]);
     }
     $refused = cdcf_refuse_unless_original($source_id);
     if ($refused instanceof WP_Error) {

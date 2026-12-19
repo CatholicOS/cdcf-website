@@ -8,7 +8,10 @@ import {
   unauthorized,
 } from '@/lib/review-route'
 
-/** Queue one language again (administrators; WordPress checks). */
+/**
+ * Queue one language again (administrators; WordPress checks), naming the
+ * original it was shown under.
+ */
 export async function POST(request: NextRequest) {
   const session = await auth()
   if (!session?.user) return unauthorized()
@@ -18,8 +21,14 @@ export async function POST(request: NextRequest) {
   if (!Number.isInteger(postId) || (postId as number) <= 0) {
     return badRequest('invalid_field', 'post_id')
   }
+  const originalId = read.value.original_id
+  if (!Number.isInteger(originalId) || (originalId as number) <= 0) {
+    return badRequest('invalid_field', 'original_id')
+  }
   try {
-    return NextResponse.json(await retryTranslation(session, postId as number))
+    return NextResponse.json(
+      await retryTranslation(session, postId as number, originalId as number)
+    )
   } catch (err) {
     return reviewErrorResponse(err)
   }

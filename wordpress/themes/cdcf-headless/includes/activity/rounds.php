@@ -39,21 +39,62 @@ function cdcf_translation_round_locked(int $original_id, callable $fn) {
     }
 }
 
-/**
- * The original's round, read fresh: the queue worker is long-lived and its
- * object cache may hold what another process has since changed.
- *
- * @return array{id: string, started_at: int, languages: array<string, string>, repeats?: list<string>, announced?: bool}|null
- */
-function cdcf_translation_round_get(int $original_id): ?array {
+/** The original's round meta as stored, read fresh, '' when there is none. */
+function cdcf_translation_round_raw(int $original_id) {
+    // The queue worker is long-lived and its object cache may hold what
+    // another process has since changed.
     if (function_exists('wp_cache_delete')) {
         wp_cache_delete($original_id, 'post_meta');
     }
-    $round = get_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, true);
-    if (!is_array($round) || !isset($round['languages']) || !is_array($round['languages'])) {
-        return null;
+    return get_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, true);
+}
+
+/** @param mixed $raw */
+function cdcf_translation_round_valid($raw): bool {
+    return is_array($raw) && isset($raw['languages']) && is_array($raw['languages']);
+}
+
+/**
+ * The original's round, read fresh.
+ *
+ * @return array{id: string, started_at: int, finished_at?: int, languages: array<string, string>, repeats?: list<string>, announced?: bool}|null
+ */
+function cdcf_translation_round_get(int $original_id): ?array {
+    $raw = cdcf_translation_round_raw($original_id);
+    return cdcf_translation_round_valid($raw) ? $raw : null;
+}
+
+/**
+ * Change the original's round: `$change` gets the round as stored (null when
+ * there is none) and returns the new round, or null to leave it as it is.
+ * The write lands only if the round is still what was read; otherwise it is
+ * read and changed again. The round lock makes that rare, and this keeps a
+ * writer that could not get the lock from undoing another's change.
+ *
+ * @param callable(array|null): (array|null) $change
+ * @return array|null the round as written, or null when nothing was written
+ */
+function cdcf_translation_round_update(int $original_id, callable $change): ?array {
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        $raw   = cdcf_translation_round_raw($original_id);
+        $round = cdcf_translation_round_valid($raw) ? $raw : null;
+        $new   = $change($round);
+        if ($new === null) {
+            return null;
+        }
+        if ($new === $round) {
+            return $new;
+        }
+        $written = $raw === '' || $raw === false || $raw === null
+            ? add_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $new, true)
+            // With the previous value, the update is a compare-and-swap.
+            : update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $new, $raw);
+        if ($written) {
+            return $new;
+        }
     }
-    return $round;
+    error_log('[cdcf-activity] the translation round of ' . $original_id . ' kept changing; a change was dropped');
+    return null;
 }
 
 /** @param array{languages: array<string, string>} $round */
@@ -76,59 +117,88 @@ function cdcf_translation_round_join(int $original_id, string $lang): void {
         return;
     }
     cdcf_translation_round_locked($original_id, function () use ($original_id, $lang): void {
-        $round = cdcf_translation_round_get($original_id);
-        if ($round === null || cdcf_translation_round_is_finished($round)) {
-            $round = [
-                'id'         => bin2hex(random_bytes(8)),
-                'started_at' => time(),
-                'languages'  => [],
-                // What the announced rounds covered, carried from round to
-                // round: a lone retry of one of these languages announces
-                // nothing new. A round that ended without its notice leaves
-                // nothing to repeat.
-                'repeats'    => $round !== null && !empty($round['announced'])
-                    ? array_values(array_unique(array_merge(
-                        (array) ($round['repeats'] ?? []),
-                        array_keys($round['languages'])
-                    )))
-                    : [],
-            ];
-        }
-        $round['languages'][$lang] = 'queued';
-        update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
+        cdcf_translation_round_update($original_id, static function (?array $round) use ($lang): array {
+            if ($round === null || cdcf_translation_round_is_finished($round)) {
+                $round = [
+                    'id'         => bin2hex(random_bytes(8)),
+                    'started_at' => time(),
+                    'languages'  => [],
+                    // What the announced rounds covered, carried from round to
+                    // round: a lone retry of one of these languages announces
+                    // nothing new. A round that ended without its notice leaves
+                    // nothing to repeat.
+                    'repeats'    => $round !== null && !empty($round['announced'])
+                        ? array_values(array_unique(array_merge(
+                            (array) ($round['repeats'] ?? []),
+                            array_keys($round['languages'])
+                        )))
+                        : [],
+                ];
+            }
+            $round['languages'][$lang] = 'queued';
+            return $round;
+        });
     });
 }
 
 /**
  * Record a language's final state in the original's round. True exactly when
- * this call turned every language of the round completed. Call it holding
- * the round lock when the answer decides a notice.
+ * this call turned every language of the round completed; the round then
+ * keeps the time (`finished_at`). Call it holding the round lock when the
+ * answer decides a notice.
  */
 function cdcf_translation_round_settle(int $original_id, string $lang, string $status): bool {
-    $round = cdcf_translation_round_get($original_id);
-    if ($round === null || !array_key_exists($lang, $round['languages'])) {
-        return false;
-    }
-    $was_finished = cdcf_translation_round_is_finished($round);
-    $round['languages'][$lang] = $status;
-    update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
-    return !$was_finished && cdcf_translation_round_is_finished($round);
+    $finished = false;
+    $written  = cdcf_translation_round_update(
+        $original_id,
+        static function (?array $round) use ($lang, $status, &$finished): ?array {
+            $finished = false;
+            if ($round === null || !array_key_exists($lang, $round['languages'])) {
+                return null;
+            }
+            $was_finished              = cdcf_translation_round_is_finished($round);
+            $round['languages'][$lang] = $status;
+            if (!$was_finished && cdcf_translation_round_is_finished($round)) {
+                $finished             = true;
+                $round['finished_at'] = time();
+            }
+            return $round;
+        }
+    );
+    return $written !== null && $finished;
 }
 
 /**
  * Record a language as failed in the original's round. A failure, whether
  * the worker gave up or the queue refused the job, is now the last thing
  * shown about this language, so its next success is news: it no longer
- * counts as announced. One read and one write. Call it holding the round lock.
+ * counts as announced, even when the failure is of a job from an earlier
+ * round. Call it holding the round lock.
  */
 function cdcf_translation_round_settle_failed(int $original_id, string $lang): void {
-    $round = cdcf_translation_round_get($original_id);
-    if ($round === null || !array_key_exists($lang, $round['languages'])) {
-        return;
-    }
-    $round['languages'][$lang] = 'failed';
-    $round['repeats']          = array_values(array_diff((array) ($round['repeats'] ?? []), [$lang]));
-    update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
+    cdcf_translation_round_update($original_id, static function (?array $round) use ($lang): ?array {
+        if ($round === null) {
+            return null;
+        }
+        if (array_key_exists($lang, $round['languages'])) {
+            $round['languages'][$lang] = 'failed';
+        }
+        if (in_array($lang, (array) ($round['repeats'] ?? []), true)) {
+            $round['repeats'] = array_values(array_diff((array) $round['repeats'], [$lang]));
+        }
+        return $round;
+    });
+}
+
+/** Record that the original's round has had its success notice. */
+function cdcf_translation_round_mark_announced(int $original_id): void {
+    cdcf_translation_round_update($original_id, static function (?array $round): ?array {
+        if ($round === null) {
+            return null;
+        }
+        $round['announced'] = true;
+        return $round;
+    });
 }
 
 /**
@@ -251,8 +321,7 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
                 && in_array($lang, (array) ($round['repeats'] ?? []), true)) {
                 // A lone retry of a language the last round announced: the
                 // item was announced already, and stays so for the next retry.
-                $round['announced'] = true;
-                update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
+                cdcf_translation_round_mark_announced($original_id);
                 return;
             }
             // The notice says the item is translated into every language.
@@ -261,8 +330,7 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
                 return;
             }
             cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages]);
-            $round['announced'] = true;
-            update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
+            cdcf_translation_round_mark_announced($original_id);
         });
     } catch (\Throwable $e) {
         error_log('[cdcf-activity] settling a completed translation failed: ' . $e->getMessage());

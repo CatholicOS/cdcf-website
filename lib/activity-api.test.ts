@@ -138,13 +138,14 @@ describe('activity-api', () => {
     fetchMock.mockResolvedValue(ok({ post_id: 5, queued: 'es' }))
     const queued: { postId: number; queued: string } = await retryTranslation(
       session,
-      5
+      5,
+      3
     )
     expect(queued).toEqual({ postId: 5, queued: 'es' })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://wp.example.org/wp-json/cdcf/v1/activity/retry')
     expect(init.method).toBe('POST')
-    expect(JSON.parse(init.body)).toEqual({ post_id: 5 })
+    expect(JSON.parse(init.body)).toEqual({ post_id: 5, original_id: 3 })
   })
 
   it('lists notifications with query and maps fields', async () => {

@@ -325,10 +325,16 @@ export function useActivity(): ActivityState {
           )
         )
       const before = stateOf(current.current)
+      // WordPress refuses the retry if the language has since moved to
+      // another original than the one it is shown under.
+      const originalId = current.current?.items.find((item) =>
+        item.languages.some((l) => l.postId === postId)
+      )?.originalId
+      if (!originalId) throw new Error('retry_failed_unknown')
       const res = await fetch('/api/activity/retry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ post_id: postId }),
+        body: JSON.stringify({ post_id: postId, original_id: originalId }),
         cache: 'no-store',
       })
       // WordPress answers 2xx only once the language is queued again, and

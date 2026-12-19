@@ -34,7 +34,8 @@ emailed or pushed.
 ## Panel rules
 
 - A step that has not moved for 10 minutes shows "no progress for N minutes".
-- Rounds whose languages have all completed stay in the panel for 24 hours.
+- Rounds whose languages have all completed stay in the panel for 24 hours
+  from when the last one completed.
   A round with any language not completed (queued, under way, retried or
   failed) stays until every language completes, however long ago it started.
   A language whose translation was deleted or unlinked after it was queued is

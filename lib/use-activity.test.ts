@@ -265,7 +265,10 @@ describe('useActivity', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('/api/activity/retry')
     expect(init.method).toBe('POST')
-    expect(JSON.parse(String(init.body))).toEqual({ post_id: 12 })
+    expect(JSON.parse(String(init.body))).toEqual({
+      post_id: 12,
+      original_id: 10,
+    })
     expect(lang(current(), 12)?.status).toBe('enqueued')
   })
 

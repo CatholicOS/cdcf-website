@@ -925,7 +925,10 @@ add_action('rest_api_init', function () {
         'callback'            => 'cdcf_rest_activity_retry',
         'permission_callback' => 'cdcf_rest_activity_retry_permission',
         'args'                => [
-            'post_id' => ['required' => true, 'type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+            'post_id'     => ['required' => true, 'type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+            // The original the language was shown under; optional for callers
+            // that name the target alone.
+            'original_id' => ['type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
         ],
     ]);
 });

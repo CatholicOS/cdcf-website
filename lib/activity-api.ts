@@ -80,13 +80,14 @@ export async function fetchActivity(
 
 export async function retryTranslation(
   session: Session | null,
-  postId: number
+  postId: number,
+  originalId: number
 ): Promise<{ postId: number; queued: string }> {
   // `queued` is the language queued again; a refusal is an error status.
   const r = await wpRequest<{ post_id: number; queued: string }>(
     session,
     '/cdcf/v1/activity/retry',
-    { method: 'POST', json: { post_id: postId } }
+    { method: 'POST', json: { post_id: postId, original_id: originalId } }
   )
   return { postId: r.post_id, queued: r.queued }
 }

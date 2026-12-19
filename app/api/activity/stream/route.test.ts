@@ -262,6 +262,16 @@ describe('GET /api/activity/stream', () => {
     expect(frames[1]).toBe(`id: 2\ndata: ${JSON.stringify(notice)}`)
   })
 
+  it('drops a reader that falls too far behind, and its backlog', async () => {
+    const res = await get()
+    // Nothing is read: the browser or a proxy has stalled.
+    for (let i = 0; i < 1_002; i++) emit(translation([4], 200 + i))
+    expect(redis.listeners.size).toBe(0)
+    await expect(bodyOf(res).getReader().read()).rejects.toThrow(
+      'reader_too_slow'
+    )
+  })
+
   it('closes open streams when the subscriber disconnects', async () => {
     const res = await get()
     await readFrames(res, 1)
