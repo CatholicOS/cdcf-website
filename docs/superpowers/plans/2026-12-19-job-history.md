@@ -103,7 +103,7 @@ string, 'finished_at' => int, 'error' => string]>]`
 - [ ] **Step 1: Write the failing tests** in `JobHistoryTest.php` (Brain
       Monkey set-up like `ActivityHandlerTest`; build rows with a helper
       `row(int $id, string $type, string $status, string $created, ?array
-  $payload = null, string $error = '')`):
+$payload = null, string $error = '')`):
   - `test_a_batch_of_one_original_is_one_entry`: five translation rows of
     `source_id` 10 queued 12:54:19–12:54:21 → one entry, `original_id` 10,
     five languages, `queued_at` = earliest, `finished_at` = latest.
