@@ -267,6 +267,13 @@ function cdcf_translation_round_on_gave_up($post_id, $lang, $error = ''): void {
         }
         cdcf_translation_round_locked($original_id, function () use ($original_id, $lang, $error): void {
             cdcf_translation_round_settle($original_id, $lang, 'failed');
+            // Its failure is now the last thing reported about this language,
+            // so its next success is news: it no longer counts as announced.
+            $round = cdcf_translation_round_get($original_id);
+            if ($round !== null && in_array($lang, (array) ($round['repeats'] ?? []), true)) {
+                $round['repeats'] = array_values(array_diff((array) $round['repeats'], [$lang]));
+                update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
+            }
             cdcf_translation_notice($original_id, 'translation_failed', [
                 'lang'  => $lang,
                 'error' => mb_substr((string) $error, 0, 500),

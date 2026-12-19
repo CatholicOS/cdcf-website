@@ -246,6 +246,31 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame([], $this->noticeEvents());
     }
 
+    public function test_success_after_a_failure_of_a_lone_retranslation_is_announced(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->wpdb->inserts = [];
+        $this->conn->events  = [];
+
+        // German translated again alone, and its last attempt fails.
+        $this->queue('de');
+        $this->meta[self::TARGETS['de']]['_cdcf_translation_status'] = 'failed';
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'timeout');
+        $this->assertSame(['translation_failed', 'translation_failed'], array_column($this->notices(), 'kind'));
+        $this->wpdb->inserts = [];
+        $this->conn->events  = [];
+
+        // The failure was reported: the Retry that succeeds is news.
+        $this->queue('de');
+        $this->complete('de');
+
+        $this->assertSame(['translation_complete'], array_values(array_unique(array_column($this->notices(), 'kind'))));
+        $this->assertCount(1, $this->noticeEvents());
+    }
+
     public function test_lone_retries_of_different_languages_after_an_announced_round_send_nothing(): void
     {
         $this->queue('it', 'es', 'fr', 'pt', 'de');
