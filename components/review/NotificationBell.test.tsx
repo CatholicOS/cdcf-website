@@ -501,7 +501,6 @@ const notice = (over: Partial<Notification> = {}): Notification => ({
     link: 'https://example.org/blog/liturgy-and-code',
     post_type: 'post',
     lang: 'de',
-    error: 'timeout',
   },
   createdAt: '2026-10-16 10:00:00.000000',
   read: false,

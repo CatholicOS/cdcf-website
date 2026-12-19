@@ -169,14 +169,15 @@ final class TranslationRoundsTest extends TestCase
         cdcf_translation_round_on_status_changed(self::TARGETS['de'], 'failed');
         $this->assertSame([], $this->notices());
 
-        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'The AI did not answer');
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de');
 
         $notices = $this->notices();
         $this->assertSame([1, 9], array_column($notices, 'user_id'));
         $this->assertSame('translation_failed', $notices[0]['kind']);
         $this->assertSame(self::ORIGINAL, $notices[0]['post_id']);
         $this->assertSame('de', $notices[0]['data']['lang']);
-        $this->assertSame('The AI did not answer', $notices[0]['data']['error']);
+        // The worker's diagnostic stays on the post's own status, not in the notice.
+        $this->assertArrayNotHasKey('error', $notices[0]['data']);
         $this->assertSame('Liturgy and code', $notices[0]['data']['title']);
         $this->assertSame('failed', $this->meta[self::ORIGINAL]['_cdcf_translation_round']['languages']['de']);
         $this->assertSame([1, 9], $this->noticeEvents()[0]['recipient_ids']);
@@ -184,7 +185,7 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame('de', $this->noticeEvents()[0]['lang']);
 
         // A broken payload names no post: ignored.
-        cdcf_translation_round_on_gave_up(0, 'de', 'broken');
+        cdcf_translation_round_on_gave_up(0, 'de');
         $this->assertCount(2, $this->notices());
     }
 
@@ -194,7 +195,7 @@ final class TranslationRoundsTest extends TestCase
         foreach (['it', 'es', 'fr', 'pt'] as $lang) {
             $this->complete($lang);
         }
-        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'timeout');
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de');
         $this->wpdb->inserts = [];
 
         // The administrator's Retry queues de again: it rejoins the open round.
@@ -258,12 +259,37 @@ final class TranslationRoundsTest extends TestCase
         // German translated again alone, and its last attempt fails.
         $this->queue('de');
         $this->meta[self::TARGETS['de']]['_cdcf_translation_status'] = 'failed';
-        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'timeout');
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de');
         $this->assertSame(['translation_failed', 'translation_failed'], array_column($this->notices(), 'kind'));
         $this->wpdb->inserts = [];
         $this->conn->events  = [];
 
         // The failure was reported: the Retry that succeeds is news.
+        $this->queue('de');
+        $this->complete('de');
+
+        $this->assertSame(['translation_complete'], array_values(array_unique(array_column($this->notices(), 'kind'))));
+        $this->assertCount(1, $this->noticeEvents());
+    }
+
+    public function test_success_after_a_refused_lone_retranslation_is_announced(): void
+    {
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->wpdb->inserts = [];
+        $this->conn->events  = [];
+
+        // German translated again alone, and the queue refuses the job.
+        Functions\when('cdcf_translation_status_set_failed')->alias(function ($id): void {
+            $this->meta[(int) $id]['_cdcf_translation_status'] = 'failed';
+        });
+        $this->queue('de');
+        cdcf_activity_on_enqueue_failed(self::TARGETS['de'], self::ORIGINAL, 'de');
+        $this->assertSame('failed', $this->meta[self::ORIGINAL]['_cdcf_translation_round']['languages']['de']);
+
+        // It is shown as failed: the Retry that succeeds is news.
         $this->queue('de');
         $this->complete('de');
 
@@ -391,7 +417,7 @@ final class TranslationRoundsTest extends TestCase
         $this->translatedBefore('it', 'es', 'fr', 'pt');
         $this->queue('de');
         $this->complete('de');
-        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'timeout');
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de');
 
         $byKind = [];
         foreach ($this->notices() as $n) {
@@ -441,7 +467,7 @@ final class TranslationRoundsTest extends TestCase
         });
 
         cdcf_translation_round_on_status_changed(self::TARGETS['de'], 'completed');
-        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de', 'timeout');
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de');
 
         $this->assertSame([], $this->notices());
     }

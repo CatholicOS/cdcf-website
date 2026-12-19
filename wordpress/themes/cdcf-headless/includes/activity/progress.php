@@ -95,10 +95,10 @@ function cdcf_activity_on_enqueue_failed($post_id, $source_id, $lang): void {
         if (function_exists('cdcf_translation_status_set_failed')) {
             cdcf_translation_status_set_failed($post_id, 'The translation could not be queued.');
         }
-        if ($source_id > 0 && $lang !== '' && function_exists('cdcf_translation_round_settle')) {
+        if ($source_id > 0 && $lang !== '' && function_exists('cdcf_translation_round_settle_failed')) {
             cdcf_translation_round_locked(
                 $source_id,
-                static fn (): bool => cdcf_translation_round_settle($source_id, $lang, 'failed')
+                static fn () => cdcf_translation_round_settle_failed($source_id, $lang)
             );
         }
     } catch (\Throwable $e) {

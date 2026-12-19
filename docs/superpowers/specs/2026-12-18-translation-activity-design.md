@@ -127,7 +127,8 @@ if Redis cannot be reached the job carries on (publishing is best-effort).
 
 **Notifications table** `{prefix}cdcf_notifications`: `id`, `user_id`,
 `kind` (`translation_failed`, `translation_complete`), `post_id`, `data`
-(JSON: title, language, error), `created_at`, `read_at`. Recipients: the
+(JSON: title, link, post type, language; never the error, which stays
+on the post), `created_at`, `read_at`. Recipients: the
 author of the original, plus every administrator (`manage_options`), once
 each. Created with dbDelta behind a schema version, like the review tables.
 

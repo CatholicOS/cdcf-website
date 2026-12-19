@@ -116,6 +116,21 @@ function cdcf_translation_round_settle(int $original_id, string $lang, string $s
 }
 
 /**
+ * Record a language as failed in the original's round. A failure, whether
+ * the worker gave up or the queue refused the job, is now the last thing
+ * shown about this language, so its next success is news: it no longer
+ * counts as announced. Call it holding the round lock.
+ */
+function cdcf_translation_round_settle_failed(int $original_id, string $lang): void {
+    cdcf_translation_round_settle($original_id, $lang, 'failed');
+    $round = cdcf_translation_round_get($original_id);
+    if ($round !== null && in_array($lang, (array) ($round['repeats'] ?? []), true)) {
+        $round['repeats'] = array_values(array_diff((array) $round['repeats'], [$lang]));
+        update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
+    }
+}
+
+/**
  * Who receives a notice of `$kind` about this original. Administrators get
  * every notice; editors the success of articles and pages; an article's
  * author both notices about it. Bio owners get none. Each user once.
@@ -254,7 +269,7 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
 }
 
 /** Listener for `cdcf_translation_gave_up`: the last attempt has failed. */
-function cdcf_translation_round_on_gave_up($post_id, $lang, $error = ''): void {
+function cdcf_translation_round_on_gave_up($post_id, $lang): void {
     $post_id = (int) $post_id;
     $lang    = (string) $lang;
     if ($post_id <= 0) {
@@ -265,19 +280,11 @@ function cdcf_translation_round_on_gave_up($post_id, $lang, $error = ''): void {
         if ($original_id <= 0) {
             return;
         }
-        cdcf_translation_round_locked($original_id, function () use ($original_id, $lang, $error): void {
-            cdcf_translation_round_settle($original_id, $lang, 'failed');
-            // Its failure is now the last thing reported about this language,
-            // so its next success is news: it no longer counts as announced.
-            $round = cdcf_translation_round_get($original_id);
-            if ($round !== null && in_array($lang, (array) ($round['repeats'] ?? []), true)) {
-                $round['repeats'] = array_values(array_diff((array) $round['repeats'], [$lang]));
-                update_post_meta($original_id, CDCF_TRANSLATION_ROUND_META_KEY, $round);
-            }
-            cdcf_translation_notice($original_id, 'translation_failed', [
-                'lang'  => $lang,
-                'error' => mb_substr((string) $error, 0, 500),
-            ]);
+        cdcf_translation_round_locked($original_id, function () use ($original_id, $lang): void {
+            cdcf_translation_round_settle_failed($original_id, $lang);
+            // Only what the bell shows: the worker's diagnostic stays in the
+            // post's own status, which the next attempt overwrites.
+            cdcf_translation_notice($original_id, 'translation_failed', ['lang' => $lang]);
         });
     } catch (\Throwable $e) {
         error_log('[cdcf-activity] recording a failed translation failed: ' . $e->getMessage());
