@@ -225,6 +225,15 @@ final class JobHistoryTest extends TestCase
         $this->assertFalse($two['has_more']);
     }
 
+    public function test_the_last_page_served_never_says_there_are_more(): void
+    {
+        $this->feed(...array_chunk($this->jobRows(2526, 3000), 200));
+        $out = cdcf_job_history('', '', 100);
+        $this->assertSame(100, $out['page']);
+        $this->assertCount(25, $out['entries']);
+        $this->assertFalse($out['has_more']);
+    }
+
     public function test_a_batch_at_the_page_boundary_stays_whole(): void
     {
         $this->stubPosts([10 => ['type' => 'post', 'title' => 'A']]);

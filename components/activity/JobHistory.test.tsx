@@ -215,9 +215,10 @@ describe('JobHistory', () => {
         ],
       })
     )
-    const row = c.querySelector('li div')!
-    expect(row.querySelector('[aria-label]')).toBeNull()
-    expect(row.querySelector('[aria-hidden="true"]')?.textContent).toBe('✗')
-    expect(row.querySelector('span.sr-only')?.textContent).toBe('Failed')
+    const row = c.querySelector('li div')
+    expect(row).not.toBeNull()
+    expect(row?.querySelector('[aria-label]')).toBeNull()
+    expect(row?.querySelector('[aria-hidden="true"]')?.textContent).toBe('✗')
+    expect(row?.querySelector('span.sr-only')?.textContent).toBe('Failed')
   })
 })

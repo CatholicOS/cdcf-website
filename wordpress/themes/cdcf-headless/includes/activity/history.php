@@ -206,7 +206,7 @@ function cdcf_job_history(string $type, string $status, int $page): array {
     }
 
     $entries  = array_values(array_filter($state['entries'] ?? [], $keeps));
-    $has_more = count($entries) > $need;
+    $has_more = $page < CDCF_JOB_HISTORY_MAX_PAGE && count($entries) > $need;
     $entries  = array_slice($entries, ($page - 1) * CDCF_JOB_HISTORY_PAGE_SIZE, CDCF_JOB_HISTORY_PAGE_SIZE);
 
     return [
