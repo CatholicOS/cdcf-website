@@ -799,6 +799,26 @@ require_once __DIR__ . '/includes/review/member-emails.php';
 require_once __DIR__ . '/includes/review/decision.php';
 require_once __DIR__ . '/includes/review/attachments.php';
 require_once __DIR__ . '/includes/handlers/review.php';
+require_once __DIR__ . '/includes/activity/notifications.php';
+require_once __DIR__ . '/includes/activity/publish.php';
+add_action('cdcf_translation_status_changed', 'cdcf_activity_on_status_changed', 10, 2);
+require_once __DIR__ . '/includes/activity/progress.php';
+// Recorded before the queue plugin queues the job, and undone when no queue
+// takes it (includes/activity/progress.php).
+add_action('cdcf_translation_enqueuing', 'cdcf_activity_on_enqueued', 10, 3);
+add_action('cdcf_translation_enqueue_failed', 'cdcf_activity_on_enqueue_failed', 10, 3);
+require_once __DIR__ . '/includes/activity/rounds.php';
+add_action('cdcf_translation_status_changed', 'cdcf_translation_round_on_status_changed', 20, 2);
+add_action('cdcf_translation_gave_up', 'cdcf_translation_round_on_gave_up', 10, 2);
+require_once __DIR__ . '/includes/handlers/activity.php';
+// The queue's other jobs on the activity channel (soderlind/redis-queue
+// 2.0.1 job lifecycle actions; see includes/handlers/activity.php).
+add_action('redis_queue_job_enqueued', 'cdcf_activity_on_job_enqueued', 10, 2);
+add_action('redis_queue_job_dequeued', 'cdcf_activity_on_job_dequeued', 10, 1);
+add_action('redis_queue_job_completed', 'cdcf_activity_on_job_completed', 10, 2);
+add_action('redis_queue_job_retried', 'cdcf_activity_on_job_retried', 10, 4);
+add_action('redis_queue_job_permanently_failed', 'cdcf_activity_on_job_permanently_failed', 10, 2);
+require_once __DIR__ . '/includes/handlers/notifications.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.
 if (is_readable(__DIR__ . '/vendor/autoload.php')) {
@@ -822,6 +842,7 @@ if (class_exists('Soderlind\\RedisQueue\\Jobs\\Abstract_Base_Job')) {
 }
 
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);
+add_action('init', 'cdcf_notifications_maybe_upgrade');
 add_action('admin_init', 'cdcf_review_maybe_upgrade');
 add_action('rest_api_init', 'cdcf_review_maybe_upgrade', 5);
 add_action('admin_init', 'cdcf_push_maybe_upgrade');
@@ -864,6 +885,52 @@ add_action('rest_api_init', function () {
             'args'                => $args[$route],
         ]);
     }
+});
+
+add_action('rest_api_init', function () {
+    $signed_in = 'cdcf_rest_notifications_permission';
+    register_rest_route('cdcf/v1', '/notifications', [
+        'methods'             => 'GET',
+        'callback'            => 'cdcf_rest_notifications_list',
+        'permission_callback' => $signed_in,
+        'args'                => [
+            'unread' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+            'page'   => ['required' => false, 'type' => 'integer', 'minimum' => 1, 'default' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/notifications/count', [
+        'methods'             => 'GET',
+        'callback'            => 'cdcf_rest_notifications_count',
+        'permission_callback' => $signed_in,
+    ]);
+    register_rest_route('cdcf/v1', '/notifications/read', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_notifications_read',
+        'permission_callback' => $signed_in,
+        'args'                => [
+            'ids' => ['required' => false, 'type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 200, 'default' => [], 'sanitize_callback' => 'cdcf_review_sanitize_id_list', 'validate_callback' => 'rest_validate_request_arg'],
+            'all' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+        ],
+    ]);
+});
+
+add_action('rest_api_init', function () {
+    register_rest_route('cdcf/v1', '/activity', [
+        'methods'             => 'GET',
+        'callback'            => 'cdcf_rest_activity',
+        'permission_callback' => 'cdcf_rest_activity_permission',
+    ]);
+    register_rest_route('cdcf/v1', '/activity/retry', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_activity_retry',
+        'permission_callback' => 'cdcf_rest_activity_retry_permission',
+        'args'                => [
+            'post_id'     => ['required' => true, 'type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+            // The original the language was shown under; optional for callers
+            // that name the target alone.
+            'original_id' => ['type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+        ],
+    ]);
 });
 
 add_action('rest_api_init', function () {
@@ -2817,7 +2884,8 @@ add_filter('acf/validate_value/key=field_translation_reviewed', 'cdcf_validate_r
 add_filter('update_post_metadata', 'cdcf_refuse_review_while_translating', 10, 4);
 add_filter('rest_pre_insert_post', 'cdcf_rest_refuse_review_while_translating', 10, 2);
 require_once __DIR__ . '/includes/translation.php';
-add_action('cdcf_async_translate', 'cdcf_process_translation', 10, 3);
+// Through a wrapper, because WP-Cron runs a job once: its failure is final.
+add_action('cdcf_async_translate', 'cdcf_async_translate_once', 10, 3);
 
 // ─── REST endpoint for AI translation ────────────────────────────────
 //

@@ -388,6 +388,27 @@ abstract class CommunityHandlerTestBase extends TestCase
 
     // ─── Write-failure / unchanged branches (#109) ────────────────────
 
+    public function test_a_language_no_queue_accepted_is_reported(): void
+    {
+        $this->stubCommonFunctions();
+        $this->stubInsertingPostsFrom(100);
+        $this->stubCommunityPageHappy(50, [
+            'en' => 50, 'it' => 51, 'es' => 52, 'fr' => 53, 'pt' => 54, 'de' => 55,
+        ]);
+        Functions\when('update_field')->justReturn(true);
+        // German (105) taken by neither Redis nor WP-Cron.
+        Functions\when('cdcf_enqueue_translation')->alias(
+            static fn(int $tid): string => $tid === 105 ? '' : 'redis'
+        );
+        $this->allowAllFunctionsToExist();
+
+        $data = $this->invokeHandler($this->makeRequest())->get_data();
+
+        $this->assertFalse($data['success']);
+        $this->assertSame('redis', $data['queue']);
+        $this->assertSame(['de: Could not queue the translation.'], $data['errors']);
+    }
+
     public function test_happy_path_populates_updated_posts_with_every_community_page(): void
     {
         // Pins the new updated/unchanged/failed partition on the happy

@@ -223,18 +223,19 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
         }
     }
 
-    // Enqueue: Redis Queue if available, WP-Cron fallback.
+    // Enqueue: Redis Queue if available, WP-Cron fallback. The queue plugin
+    // fires cdcf_translation_enqueuing before either of its queues, and that
+    // listener records the status the meta-box UI polls; writing it again
+    // here could wipe the progress of a worker that has already started.
+    // Without the plugin nothing announces the job, so the WP-Cron helper
+    // records what the plugin's listener would (source, status, round).
     if (function_exists('cdcf_enqueue_translation')) {
         $queue = cdcf_enqueue_translation($post_id, $source_id, $target_lang);
     } else {
-        wp_schedule_single_event(time(), 'cdcf_async_translate', [$post_id, $source_id, $target_lang]);
-        spawn_cron();
-        $queue = 'wp-cron';
+        $queue = cdcf_translation_queue_on_cron((int) $post_id, (int) $source_id, (string) $target_lang) ? 'wp-cron' : '';
     }
-
-    // Status meta the meta-box UI polls to flip "Queued" → "Done"/"Failed".
-    if (function_exists('cdcf_translation_status_set_enqueued')) {
-        cdcf_translation_status_set_enqueued((int) $post_id);
+    if ($queue === '') {
+        return new WP_Error('not_queued', 'The translation could not be queued.', ['status' => 503]);
     }
 
     return ['post_id' => (int) $post_id, 'queue' => $queue, 'errors' => $errors];

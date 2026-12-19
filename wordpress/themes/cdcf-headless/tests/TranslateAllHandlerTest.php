@@ -24,12 +24,20 @@ final class TranslateAllHandlerTest extends TestCase
     /** @var array<string, mixed> */
     private array $metaStore = [];
 
+    /** @var list<int> Targets handed to cdcf_enqueue_translation(). */
+    private array $enqueued = [];
+
+    /** @var list<int> Targets the handler itself marked queued. */
+    private array $statusSet = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         Monkey\setUp();
         $this->saveCalls = [];
         $this->metaStore = [];
+        $this->enqueued  = [];
+        $this->statusSet = [];
 
         // Capture every pll_save_post_translations call so we can assert the
         // single-call invariant and inspect the payload it was given.
@@ -47,10 +55,15 @@ final class TranslateAllHandlerTest extends TestCase
         Functions\when('pll_set_post_language')->justReturn(true);
         Functions\when('pll_default_language')->justReturn('en');
         Functions\when('pll_languages_list')->justReturn(['en', 'it', 'es', 'fr', 'pt', 'de']);
-        Functions\when('cdcf_enqueue_translation')->justReturn('redis');
+        Functions\when('cdcf_enqueue_translation')->alias(function (int $pid): string {
+            $this->enqueued[] = $pid;
+            return 'redis';
+        });
         Functions\when('wp_schedule_single_event')->justReturn(true);
         Functions\when('spawn_cron')->justReturn(null);
-        Functions\when('cdcf_translation_status_set_enqueued')->justReturn(null);
+        Functions\when('cdcf_translation_status_set_enqueued')->alias(function (int $pid): void {
+            $this->statusSet[] = $pid;
+        });
         Functions\when('get_post_meta')->justReturn('');
         Functions\when('update_post_meta')->alias(
             function (int $post_id, string $key, $value): bool {
@@ -478,6 +491,106 @@ final class TranslateAllHandlerTest extends TestCase
         foreach ($scheduled as [$hook, $_]) {
             $this->assertSame('cdcf_async_translate', $hook);
         }
+    }
+
+    public function test_wp_cron_fallback_records_each_queued_status_itself(): void
+    {
+        Functions\when('get_post')->justReturn($this->makeSource());
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('pll_get_post')->justReturn(0);
+        $nextId = 9100;
+        Functions\when('wp_insert_post')->alias(function () use (&$nextId): int {
+            return $nextId++;
+        });
+        // Without the queue plugin nothing announces the job, so the handler
+        // records what the plugin's listener would: source, queued status
+        // and round.
+        Functions\when('function_exists')->alias(
+            static fn(string $name): bool => $name !== 'cdcf_enqueue_translation'
+        );
+        $recorded = [];
+        Functions\when('cdcf_activity_on_enqueued')->alias(
+            function (int $pid, int $source, string $lang, ...$extra) use (&$recorded): void {
+                $recorded[] = [$pid, $source, $lang, ...$extra];
+            }
+        );
+
+        cdcf_enqueue_all_translations(1409);
+
+        $this->assertSame([
+            [9100, 1409, 'it'],
+            [9101, 1409, 'es'],
+            [9102, 1409, 'fr'],
+            [9103, 1409, 'pt'],
+            [9104, 1409, 'de'],
+        ], $recorded);
+    }
+
+    public function test_wp_cron_fallback_leaves_out_a_language_cron_refused(): void
+    {
+        Functions\when('get_post')->justReturn($this->makeSource());
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('pll_get_post')->justReturn(0);
+        $nextId = 9100;
+        Functions\when('wp_insert_post')->alias(function () use (&$nextId): int {
+            return $nextId++;
+        });
+        Functions\when('function_exists')->alias(
+            static fn(string $name): bool => $name !== 'cdcf_enqueue_translation'
+        );
+        Functions\when('cdcf_translation_queue_on_cron')->alias(
+            static fn(int $pid): bool => $pid !== 9101
+        );
+
+        $result = cdcf_enqueue_all_translations(1409);
+
+        $this->assertSame(['it', 'fr', 'pt', 'de'], $result['queued']);
+        $this->assertNotEmpty(array_filter($result['errors'], static fn(string $e): bool => str_contains($e, 'es')));
+    }
+
+    public function test_queue_plugin_that_could_not_queue_a_language_is_reported(): void
+    {
+        Functions\when('get_post')->justReturn($this->makeSource());
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('pll_get_post')->justReturn(0);
+        $nextId = 9100;
+        Functions\when('wp_insert_post')->alias(function () use (&$nextId): int {
+            return $nextId++;
+        });
+        $this->allowAllFunctionsToExist();
+        Functions\when('cdcf_enqueue_translation')->alias(
+            static fn(int $pid): string => $pid === 9101 ? '' : 'redis'
+        );
+
+        $result = cdcf_enqueue_all_translations(1409);
+
+        $this->assertSame(['it', 'fr', 'pt', 'de'], $result['queued']);
+    }
+
+    public function test_queue_plugin_path_leaves_the_queued_status_to_its_listener(): void
+    {
+        Functions\when('get_post')->justReturn($this->makeSource());
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('pll_get_post')->justReturn(0);
+        $nextId = 9100;
+        Functions\when('wp_insert_post')->alias(function () use (&$nextId): int {
+            return $nextId++;
+        });
+        $this->allowAllFunctionsToExist();
+        // cdcf_enqueue_translation() fires cdcf_translation_enqueued, whose
+        // listener writes the status; a second write after it could wipe the
+        // progress of a worker that has already started.
+
+        Functions\expect('cdcf_activity_on_enqueued')->never();
+
+        cdcf_enqueue_all_translations(1409);
+
+        $this->assertSame([9100, 9101, 9102, 9103, 9104], $this->enqueued);
+        $this->assertSame([], $this->statusSet);
     }
 
     // ─── Admin-ajax wrapper ──────────────────────────────────────────

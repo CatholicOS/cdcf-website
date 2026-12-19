@@ -7,7 +7,9 @@ import { ChevronDownIcon, UserIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
 import { Link } from '@/src/i18n/navigation'
 import { NotificationBell } from '@/components/review/NotificationBell'
+import { ActivityIndicator } from '@/components/activity/ActivityIndicator'
 import { removeThisDevice } from '@/lib/push-client'
+import type { ActivityRole } from '@/lib/activity'
 
 /**
  * Header sign-in / sign-out control.
@@ -15,8 +17,11 @@ import { removeThisDevice } from '@/lib/push-client'
  * Unauthenticated → "Sign in" button kicking off the Zitadel OIDC flow.
  * Authenticated   → user dropdown with email + sign-out, plus an "Edit
  * my bio" entry when the caller is linked to a team_member post (resolved
- * via the /api/my-bio/check route), plus, for council and Board members,
- * the notification bell.
+ * via the /api/my-bio/check route), plus the translation-activity
+ * indicator (it renders nothing for users with nothing to see) and the
+ * notification bell: for council and Board members (review notices) and
+ * for users whose activity role is not `none` (general notices). The role
+ * comes from the indicator, so the bell costs no extra request.
  */
 export default function AuthButton() {
   const { data: session, status } = useSession()
@@ -24,6 +29,8 @@ export default function AuthButton() {
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
   const [hasReviewAccess, setHasReviewAccess] = useState(false)
+  const [activityRole, setActivityRole] = useState<ActivityRole | null>(null)
+  const hasNotices = activityRole !== null && activityRole !== 'none'
   const signingOut = useRef(false)
   const closeTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -126,9 +133,12 @@ export default function AuthButton() {
 
   return (
     <div className="flex items-center gap-1">
-      {hasReviewAccess && (
+      <ActivityIndicator onRole={setActivityRole} />
+      {(hasReviewAccess || hasNotices) && (
         <NotificationBell
           userKey={session.user.email ?? session.user.name ?? undefined}
+          review={hasReviewAccess}
+          notices={hasNotices}
         />
       )}
       <div className="relative">

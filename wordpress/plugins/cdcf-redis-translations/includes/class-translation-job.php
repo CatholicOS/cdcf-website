@@ -21,7 +21,23 @@ class CDCF_Translation_Job extends Abstract_Base_Job {
     public function should_retry($exception, $attempt) {
         $attempt = max((int) $attempt, (int) ($this->payload['_cdcf_attempt'] ?? 0) + 1);
         $this->payload['_cdcf_attempt'] = $attempt;
-        return parent::should_retry($exception, $attempt);
+        $retry = parent::should_retry($exception, $attempt);
+        if (!$retry) {
+            // The last automatic attempt has failed: only now is the
+            // failure final, so a passing AI timeout notifies nobody.
+            // A listener's error must not reach the queue's failure handling.
+            try {
+                do_action(
+                    'cdcf_translation_gave_up',
+                    (int) $this->get_payload_value('post_id'),
+                    (string) $this->get_payload_value('target_lang'),
+                    $exception instanceof \Throwable ? $exception->getMessage() : ''
+                );
+            } catch (\Throwable $e) {
+                error_log('CDCF_Translation_Job: a cdcf_translation_gave_up listener failed – ' . $e->getMessage());
+            }
+        }
+        return $retry;
     }
 
     public function get_retry_delay($attempt) {
@@ -40,6 +56,10 @@ class CDCF_Translation_Job extends Abstract_Base_Job {
         if (!function_exists('cdcf_process_translation')) {
             throw new \RuntimeException('cdcf_process_translation() not available — is cdcf-headless theme active?');
         }
+
+        // Which attempt this is, so the activity panel can tell a failure
+        // that will be retried from the last one.
+        update_post_meta((int) $post_id, '_cdcf_translation_attempt', (int) ($this->payload['_cdcf_attempt'] ?? 0) + 1);
 
         $result = cdcf_process_translation($post_id, $source_id, $target_lang);
 

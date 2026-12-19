@@ -94,15 +94,17 @@ function assertId(id: number): void {
   }
 }
 
-interface WpRequestInit {
+export interface WpRequestInit {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   json?: unknown
   body?: FormData
   /** Public route: send no Authorization header and need no session. */
   anonymous?: boolean
+  /** Abandons the request when the caller goes away. */
+  signal?: AbortSignal
 }
 
-async function wpRequest<T>(
+export async function wpRequest<T>(
   session: Session | null,
   path: string,
   init: WpRequestInit = {}
@@ -122,6 +124,7 @@ async function wpRequest<T>(
     headers,
     body,
     cache: 'no-store',
+    ...(init.signal ? { signal: init.signal } : {}),
   })
   const data = await readJson(response)
   if (!response.ok) {

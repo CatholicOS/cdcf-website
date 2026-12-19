@@ -662,5 +662,41 @@
     "statusRescheduledNoDate": "Riprogrammato",
     "showMorePast": "Mostra altri eventi passati",
     "seriesEvents": "Eventi di questa serie"
+  },
+  "Activity": {
+    "title": "Traduzioni e processi",
+    "labelRunning": "Traduzioni e processi, {count} in corso",
+    "labelFailed": "Traduzioni e processi, qualcosa non è riuscito",
+    "running": "{count} in corso",
+    "languagesDone": "{done} lingue su {total} completate",
+    "queued": "in coda",
+    "failed": "non riuscita",
+    "failedLanguages": "non riuscite: {languages}",
+    "retrying": "non riuscita, nuovo tentativo",
+    "stalled": "nessun progresso da {minutes} minuti",
+    "progress": "Passo {step} di {steps}",
+    "stepCount": "{step}/{steps}",
+    "retry": "Riprova",
+    "retryFailed": "Impossibile rimetterla in coda",
+    "empty": "Niente in corso",
+    "job": {
+      "completed": "terminato",
+      "failed": "non riuscito",
+      "queued": "in coda",
+      "processing": "in corso"
+    }
+  },
+  "Notices": {
+    "title": "Notifiche",
+    "intro": "Le traduzioni dei tuoi contenuti e, per i membri dei consigli, l’attività sulle proposte in revisione.",
+    "failed": "Non è stato possibile tradurre «{title}» in {language}",
+    "complete": "{count, plural, one {«{title}» è ora tradotto in {count} lingua} other {«{title}» è ora tradotto in tutte le {count} lingue}}",
+    "untitled": "(senza titolo)",
+    "unreadMarker": "Non letta",
+    "empty": "Nessuna notifica.",
+    "markAllRead": "Segna tutte come lette",
+    "pagination": "Pagine",
+    "newer": "Più recenti",
+    "older": "Meno recenti"
   }
 }

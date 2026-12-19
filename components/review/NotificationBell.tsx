@@ -12,6 +12,15 @@ import {
   type ReviewTargetDetail,
 } from '@/lib/review-inbox'
 import type { InboxCount, InboxItem, InboxPage } from '@/lib/review-types'
+import type { NotificationPage } from '@/lib/activity-api'
+import { NOTICE_EVENT } from '@/lib/activity-client'
+import {
+  noticeEntry,
+  reviewEntry,
+  sortEntries,
+  type NoticeEntry,
+} from '@/lib/notices'
+import { NoticeItem } from '@/components/notifications/NoticeItem'
 import { InboxItemSummary } from './InboxItemSummary'
 import { PushToggle } from './PushToggle'
 import { refreshPushSubscription } from '@/lib/push-client'
@@ -25,33 +34,71 @@ const isCount = (d: unknown): d is InboxCount =>
   !!d && typeof (d as InboxCount).unread === 'number'
 const isPage = (d: unknown): d is InboxPage =>
   isCount(d) && Array.isArray((d as InboxPage).items)
+const isNoticePage = (d: unknown): d is NotificationPage =>
+  isCount(d) && Array.isArray((d as NotificationPage).items)
 
 /**
- * Header bell for council and Board members. Polls the unread count about
- * once a minute while the tab is visible, and again on navigation (opening
- * a workspace marks its notifications read) or when the inbox page marks
- * them read. The dropdown shows the latest notifications. Every failure
- * keeps the last known state.
+ * Header bell: review notices for council and Board members (`review`) and
+ * general notices, such as translations, for users who receive them
+ * (`notices`), in one count and one list, newest first. Polls the unread
+ * counts about once a minute while the tab is visible, and again on
+ * navigation (opening a workspace marks its notifications read), when the
+ * inbox page marks them read, or when a notice arrives on the activity
+ * stream. Every failure keeps the last known state.
  */
-export function NotificationBell({ userKey }: { userKey?: string }) {
+export function NotificationBell({
+  userKey,
+  review = true,
+  notices = false,
+}: {
+  userKey?: string
+  review?: boolean
+  notices?: boolean
+}) {
   const t = useTranslations('Review.inbox')
   const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
-  const [unread, setUnread] = useState(0)
+  const [reviewUnread, setReviewUnread] = useState(0)
+  const [noticeUnread, setNoticeUnread] = useState(0)
+  const unread = (review ? reviewUnread : 0) + (notices ? noticeUnread : 0)
   const [open, setOpen] = useState(false)
-  const [items, setItems] = useState<InboxItem[] | null>(null)
+  const [items, setItems] = useState<NoticeEntry[] | null>(null)
   const [failed, setFailed] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
   const request = useRef(0)
+  const isOpen = useRef(false)
+  // Counts come from the count routes and the lists, never from a read
+  // response: after a read the count is asked for again. Only the latest
+  // request's counts are kept, so an earlier one answering late is ignored.
+  const countRequest = useRef(0)
   const panelId = useId()
 
   const refreshCount = useCallback(async () => {
-    const result = await reviewFetch<InboxCount>('/api/review/inbox/count')
-    if (result.ok && isCount(result.data)) setUnread(result.data.unread)
-  }, [])
+    const mine = ++countRequest.current
+    await Promise.all([
+      review &&
+        reviewFetch<InboxCount>('/api/review/inbox/count').then((result) => {
+          if (
+            mine === countRequest.current &&
+            result.ok &&
+            isCount(result.data)
+          )
+            setReviewUnread(result.data.unread)
+        }),
+      notices &&
+        reviewFetch<InboxCount>('/api/notifications/count').then((result) => {
+          if (
+            mine === countRequest.current &&
+            result.ok &&
+            isCount(result.data)
+          )
+            setNoticeUnread(result.data.unread)
+        }),
+    ])
+  }, [review, notices])
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null
@@ -81,20 +128,26 @@ export function NotificationBell({ userKey }: { userKey?: string }) {
     void refreshCount()
   }, [pathname, refreshCount])
 
-  // Keep this device's subscription row alive (at most once a day).
+  // Keep this device's subscription row alive (at most once a day). Push
+  // carries review notices only.
   useEffect(() => {
-    void refreshPushSubscription(locale, userKey)
-  }, [locale, userKey])
+    if (review) void refreshPushSubscription(locale, userKey)
+  }, [review, locale, userKey])
 
   useEffect(() => {
     const onChanged = () => void refreshCount()
     window.addEventListener(INBOX_CHANGED_EVENT, onChanged)
-    return () => window.removeEventListener(INBOX_CHANGED_EVENT, onChanged)
-  }, [refreshCount])
+    if (notices) window.addEventListener(NOTICE_EVENT, onChanged)
+    return () => {
+      window.removeEventListener(INBOX_CHANGED_EVENT, onChanged)
+      window.removeEventListener(NOTICE_EVENT, onChanged)
+    }
+  }, [refreshCount, notices])
 
   /** Close the panel; a list request still in flight is then ignored. */
   const close = useCallback((returnFocus = false) => {
     request.current++
+    isOpen.current = false
     setOpen(false)
     if (returnFocus) button.current?.focus()
   }, [])
@@ -126,19 +179,39 @@ export function NotificationBell({ userKey }: { userKey?: string }) {
     }
   }, [open, close])
 
+  /** Read both lists; an answer to an earlier request is ignored. */
+  const load = async () => {
+    const mine = ++request.current
+    const counting = ++countRequest.current
+    setFailed(false)
+    const [fromReview, fromNotices] = await Promise.all([
+      review ? reviewFetch<InboxPage>('/api/review/inbox') : null,
+      notices ? reviewFetch<NotificationPage>('/api/notifications') : null,
+    ])
+    if (mine !== request.current) return
+    const counts = counting === countRequest.current
+    // Each list that loads is shown; the panel fails only when none does.
+    const entries: NoticeEntry[] = []
+    let loaded = false
+    if (fromReview?.ok && isPage(fromReview.data)) {
+      loaded = true
+      entries.push(...fromReview.data.items.map(reviewEntry))
+      if (counts) setReviewUnread(fromReview.data.unread)
+    }
+    if (fromNotices?.ok && isNoticePage(fromNotices.data)) {
+      loaded = true
+      entries.push(...fromNotices.data.items.map(noticeEntry))
+      if (counts) setNoticeUnread(fromNotices.data.unread)
+    }
+    if (loaded) setItems(sortEntries(entries).slice(0, BELL_ITEMS))
+    else setFailed(true)
+  }
+
   const toggle = async () => {
     if (open) return close()
-    const mine = ++request.current
+    isOpen.current = true
     setOpen(true)
-    setFailed(false)
-    const result = await reviewFetch<InboxPage>('/api/review/inbox')
-    if (mine !== request.current) return
-    if (result.ok && isPage(result.data)) {
-      setItems(result.data.items.slice(0, BELL_ITEMS))
-      setUnread(result.data.unread)
-    } else {
-      setFailed(true)
-    }
+    await load()
   }
 
   const follow = async (item: InboxItem) => {
@@ -154,22 +227,49 @@ export function NotificationBell({ userKey }: { userKey?: string }) {
       )
     }
     if (!item.read) {
-      const result = await reviewFetch<InboxCount>(
+      await reviewFetch<InboxCount>(
         '/api/review/inbox/read',
         jsonInit('POST', { event_ids: [item.event_id] })
       )
-      if (result.ok && isCount(result.data)) setUnread(result.data.unread)
+      void refreshCount()
     }
   }
 
   const markAll = async () => {
-    const result = await reviewFetch<InboxCount>(
-      '/api/review/inbox/read',
-      jsonInit('POST', { all: true })
+    const [fromReview, fromNotices] = await Promise.all([
+      review
+        ? reviewFetch<InboxCount>(
+            '/api/review/inbox/read',
+            jsonInit('POST', { all: true })
+          )
+        : null,
+      notices
+        ? reviewFetch<InboxCount>(
+            '/api/notifications/read',
+            jsonInit('POST', { all: true })
+          )
+        : null,
+    ])
+    if (!fromReview?.ok && !fromNotices?.ok) return
+    // Whatever list is open now, opened before or during the marking, is
+    // read again: WordPress says which rows are read, never a guess here.
+    // The count is asked for last, on its own: it is then the latest count
+    // request, and it lands even if the panel closes before the list does.
+    if (isOpen.current) void load()
+    void refreshCount()
+  }
+
+  /** The notice followed or clicked is read; the count is asked again. */
+  const noticeRead = (id: number) => {
+    void refreshCount()
+    setItems(
+      (prev) =>
+        prev?.map((e) =>
+          e.source === 'notice' && e.notice.id === id
+            ? { ...e, notice: { ...e.notice, read: true } }
+            : e
+        ) ?? prev
     )
-    if (!result.ok || !isCount(result.data)) return
-    setUnread(result.data.unread)
-    setItems((prev) => prev?.map((i) => ({ ...i, read: true })) ?? prev)
   }
 
   const now = new Date()
@@ -226,42 +326,73 @@ export function NotificationBell({ userKey }: { userKey?: string }) {
             <p className="px-4 py-3 text-sm text-gray-500">{t('empty')}</p>
           ) : (
             <ul className="max-h-96 divide-y divide-gray-100 overflow-y-auto">
-              {items.map((item) => (
-                <li key={item.event_id}>
-                  <button
-                    type="button"
-                    onClick={() => void follow(item)}
-                    className="flex w-full items-start gap-2 px-4 py-2 text-left text-sm hover:bg-gray-50"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={
-                        item.read
-                          ? 'mt-1.5 h-2 w-2 shrink-0'
-                          : 'mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cdcf-navy'
-                      }
+              {items.map((entry) =>
+                entry.source === 'notice' ? (
+                  <li key={`n${entry.notice.id}`}>
+                    <NoticeItem
+                      notice={entry.notice}
+                      now={now}
+                      onFollow={() => close()}
+                      onRead={() => noticeRead(entry.notice.id)}
+                      className="px-4 py-2 text-sm hover:bg-gray-50"
                     />
-                    {!item.read && (
-                      <span className="sr-only">{t('unreadMarker')}</span>
-                    )}
-                    <InboxItemSummary item={item} now={now} />
-                  </button>
-                </li>
-              ))}
+                  </li>
+                ) : (
+                  <li key={`r${entry.item.event_id}`}>
+                    <ReviewRow
+                      item={entry.item}
+                      now={now}
+                      unreadMarker={t('unreadMarker')}
+                      onFollow={() => void follow(entry.item)}
+                    />
+                  </li>
+                )
+              )}
             </ul>
           )}
           <div className="border-t border-gray-100 px-4 py-2 text-right">
             <Link
-              href="/review/inbox"
+              href={notices ? '/notifications' : '/review/inbox'}
               onClick={() => close()}
               className="text-sm text-cdcf-navy hover:underline"
             >
               {t('viewAll')}
             </Link>
           </div>
-          <PushToggle userKey={userKey} />
+          {review && <PushToggle userKey={userKey} />}
         </section>
       )}
     </div>
+  )
+}
+
+function ReviewRow({
+  item,
+  now,
+  unreadMarker,
+  onFollow,
+}: {
+  item: InboxItem
+  now: Date
+  unreadMarker: string
+  onFollow: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onFollow}
+      className="flex w-full items-start gap-2 px-4 py-2 text-left text-sm hover:bg-gray-50"
+    >
+      <span
+        aria-hidden="true"
+        className={
+          item.read
+            ? 'mt-1.5 h-2 w-2 shrink-0'
+            : 'mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cdcf-navy'
+        }
+      />
+      {!item.read && <span className="sr-only">{unreadMarker}</span>}
+      <InboxItemSummary item={item} now={now} />
+    </button>
   )
 }

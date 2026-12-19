@@ -662,5 +662,41 @@
     "statusRescheduledNoDate": "Reagendado",
     "showMorePast": "Mostrar mais eventos passados",
     "seriesEvents": "Eventos desta série"
+  },
+  "Activity": {
+    "title": "Traduções e tarefas",
+    "labelRunning": "Traduções e tarefas, {count} em andamento",
+    "labelFailed": "Traduções e tarefas, algo falhou",
+    "running": "{count} em andamento",
+    "languagesDone": "{done} de {total} idiomas concluídos",
+    "queued": "na fila",
+    "failed": "falhou",
+    "failedLanguages": "falharam: {languages}",
+    "retrying": "falhou, tentando de novo",
+    "stalled": "sem progresso há {minutes} minutos",
+    "progress": "Etapa {step} de {steps}",
+    "stepCount": "{step}/{steps}",
+    "retry": "Tentar de novo",
+    "retryFailed": "Não foi possível colocá-la na fila de novo",
+    "empty": "Nada em andamento",
+    "job": {
+      "completed": "concluída",
+      "failed": "falhou",
+      "queued": "na fila",
+      "processing": "em andamento"
+    }
+  },
+  "Notices": {
+    "title": "Notificações",
+    "intro": "As traduções do seu conteúdo e, para os membros dos conselhos, a atividade das propostas em revisão.",
+    "failed": "Não foi possível traduzir «{title}» para o {language}",
+    "complete": "{count, plural, one {«{title}» agora está traduzido para {count} idioma} other {«{title}» agora está traduzido para todos os {count} idiomas}}",
+    "untitled": "(sem título)",
+    "unreadMarker": "Não lida",
+    "empty": "Nenhuma notificação.",
+    "markAllRead": "Marcar todas como lidas",
+    "pagination": "Páginas",
+    "newer": "Mais recentes",
+    "older": "Mais antigas"
   }
 }

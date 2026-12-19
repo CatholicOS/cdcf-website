@@ -1,0 +1,117 @@
+# Translation activity
+
+The navbar indicator next to the bell shows the AI translations (and, for
+administrators, the queue's other jobs) as they run. The bell also carries
+translation notices. Design:
+[the spec](superpowers/specs/2026-12-18-translation-activity-design.md).
+
+## Who sees what
+
+| Role                                 | Indicator and panel                                       | Failure notices       | Success notices              |
+| ------------------------------------ | --------------------------------------------------------- | --------------------- | ---------------------------- |
+| Administrator (`manage_options`)     | Every translation of every kind of content, and every job | every kind of content | every kind of content        |
+| Editor (`edit_others_posts`)         | Translations of every article, and of their own bio       | none                  | every article and every page |
+| Author                               | Translations of their own articles                        | their own articles    | their own articles           |
+| Bio owner (`author_team_member` set) | Translations of their own bio                             | none                  | none                         |
+
+A person who fits several rows gets each notice once. Only administrators get a
+Retry button, and only administrators see why a translation failed: the error
+comes from the model or its provider and may quote what the model wrote. Other jobs (member emails, the blocklist update, ...) show state
+only, never their payload.
+
+## Notices
+
+Notices are stored in `{prefix}cdcf_notifications` and shown in the bell, which
+lists them together with review notices, and on `/notifications`. They are not
+emailed or pushed.
+
+- **Failure:** one per failed language, written only when the last automatic
+  attempt has failed, so a passing AI timeout notifies nobody. A Retry that fails
+  again writes a new one.
+- **Success:** one per item, when every language of a translation round has
+  completed. A round with a failure stays open until a Retry completes it.
+
+## Panel rules
+
+- A step that has not moved for 10 minutes shows "no progress for N minutes".
+- Rounds whose languages have all completed stay in the panel for 24 hours
+  from when the last one completed.
+  A round with any language not completed (queued, under way, retried or
+  failed) stays until every language completes, however long ago it started.
+  A language whose translation was deleted or unlinked after it was queued is
+  left out, so it does not hold its round open.
+  The same 24 hours bound the jobs listed for administrators.
+
+## How live updates work
+
+WordPress publishes every status change, step and notice as JSON to the Redis
+channel `cdcf:activity`. The website server holds one subscriber per process
+(`lib/redis.ts`) and streams to each signed-in browser as Server-Sent Events at
+`/api/activity/stream`, after deciding what that user may see. Changes reach an
+open page within about a second. If the stream is lost, or `REDIS_URL` is unset,
+the indicator fetches the state once a minute (60 s) and retries the stream.
+Events missed while disconnected are not replayed: a reconnect sends a fresh
+snapshot. Publishing is best-effort, so Redis being down never fails a job;
+after one failed publish, the rest of that request publishes nothing. To repair
+an event lost that way, an open page also reads the state again every 5 minutes
+while its tab is visible.
+
+## Server setup
+
+Done once per environment by an operator with Redis access.
+
+1. Redis must listen on localhost (or a private socket) only, never on a public
+   address.
+2. Create the ACL user (ACL users need Redis 6 or later), which can subscribe to the one channel and do nothing
+   else (no keys, no jobs, no publishing). Use a long random password in place
+   of `PASSWORD`, without characters that are special in URLs (hex is
+   fine) or percent-encoded in `REDIS_URL`:
+
+   ```text
+   ACL SETUSER cdcf-web on >PASSWORD resetchannels &cdcf:activity -@all +subscribe +ping
+   ```
+
+3. Persist it. `ACL SAVE` works only when Redis is configured with an
+   `aclfile`; otherwise add the same rule as a `user` line in `redis.conf` and
+   run `CONFIG REWRITE`.
+4. Set `REDIS_URL=redis://cdcf-web:PASSWORD@127.0.0.1:6379` in the deployed
+   frontend's environment for production, and for staging if it should be live.
+   It is read by the server only and must not have a `NEXT_PUBLIC_` prefix.
+5. Restart the app.
+6. Verify, signed in (using the session cookie of a user with an activity role):
+
+   ```bash
+   curl -N -H "Cookie: SESSION_COOKIE" https://SITE/api/activity/stream
+   ```
+
+   The snapshot and then a `: ping` comment every 25 seconds must arrive as they
+   happen. If nothing shows until the connection closes, nginx or Passenger is
+   buffering the stream; `X-Accel-Buffering: no` is sent, so check the proxy
+   configuration for the site.
+
+Without `REDIS_URL`, or while Redis is down, the stream route answers `503`
+and the indicator uses its one-minute refresh. This check comes before the role
+check, so even a user without an activity role gets `503` then. When Redis is
+available, a user with no activity role gets `204` and the browser does not
+retry.
+
+## Rolling back the theme
+
+Translation jobs already queued run with whichever theme is installed when the
+worker takes them. A theme from before this feature still translates, but it
+does not settle the rounds or write the notices, so after reinstalling this
+version an article can stay listed with a language shown as queued or retrying
+although its job is gone, and no one gets the notice of a language that failed
+for good. Before rolling back, let the queue drain: queue no new translations,
+and wait until the indicator shows none queued or under way. A round left open
+anyway is closed by queuing again each language it still lists, as an
+administrator (the panel's Retry button appears only for a failed language).
+Give the original the round belongs to as well as the translation, so that
+WordPress refuses (`409 moved`) a translation that now belongs to another
+original instead of queuing it for that one:
+
+```bash
+scripts/.venv/bin/python scripts/cdcf_api.py --target production \
+  rest-post cdcf/v1/activity/retry \
+  --data '{"post_id": TARGET_ID, "original_id": ORIGINAL_ID}'
+```

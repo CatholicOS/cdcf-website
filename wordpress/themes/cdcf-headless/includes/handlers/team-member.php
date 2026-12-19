@@ -104,12 +104,14 @@ function cdcf_rest_create_team_member(WP_REST_Request $request) {
         pll_save_post_translations($translations);
 
         // Enqueue background translation.
-        if (function_exists('cdcf_enqueue_translation')) {
-            $queue = cdcf_enqueue_translation($trans_id, $en_post_id, $lang);
+        // '' when no queue accepted the job: reported, the others kept.
+        $queued_on = function_exists('cdcf_enqueue_translation')
+            ? cdcf_enqueue_translation($trans_id, $en_post_id, $lang)
+            : (cdcf_translation_queue_on_cron((int) $trans_id, (int) $en_post_id, (string) $lang) ? 'wp-cron' : '');
+        if ($queued_on === '') {
+            $errors[] = "{$lang}: Could not queue the translation.";
         } else {
-            wp_schedule_single_event(time(), 'cdcf_async_translate', [$trans_id, $en_post_id, $lang]);
-            spawn_cron();
-            $queue = 'wp-cron';
+            $queue = $queued_on;
         }
     }
 

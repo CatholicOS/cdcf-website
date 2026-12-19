@@ -522,6 +522,25 @@ final class CallbacksTest extends TestCase
         $this->assertStringContainsString('id="fn:manifesto"', $captured['post_content']);
     }
 
+    public function test_update_content_lists_only_the_translations_queued(): void
+    {
+        Functions\when('absint')->alias(static fn($v) => abs((int) $v));
+        Functions\when('get_post')->justReturn((object) ['post_type' => 'project', 'ID' => 8]);
+        Functions\when('wp_kses_post')->returnArg();
+        Functions\when('sanitize_text_field')->returnArg();
+        Functions\when('is_wp_error')->alias(static fn($t) => $t instanceof WP_Error);
+        Functions\when('wp_update_post')->justReturn(8);
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 8, 'it' => 9, 'de' => 10]);
+        // '' when neither Redis nor WP-Cron accepted the job.
+        Functions\when('cdcf_enqueue_translation')->alias(
+            static fn(int $tid): string => $tid === 10 ? '' : 'redis'
+        );
+
+        $out = cdcf_mcp_cb_update_project_description(['post_id' => 8, 'content' => 'x', 'retranslate' => true]);
+
+        $this->assertSame(['it' => 9], $out['retranslated']);
+    }
+
     // ─── fragment-anchor protection (footnote colon fix) ───────────
 
     public function test_protect_fragment_anchors_encodes_colons_in_fragment_hrefs(): void

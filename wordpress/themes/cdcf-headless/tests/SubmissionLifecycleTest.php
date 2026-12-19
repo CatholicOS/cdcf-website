@@ -324,6 +324,8 @@ final class SubmissionLifecycleTest extends TestCase
         Functions\when('get_post_thumbnail_id')->justReturn(0);
         Functions\expect('wp_schedule_single_event')->times(5)->andReturn(true);
         Functions\expect('spawn_cron')->times(5)->andReturnNull();
+        // What the queue plugin's listener would record, for each language.
+        Functions\expect('cdcf_activity_on_enqueued')->times(5);
         // Deliberately do NOT stub cdcf_enqueue_translation — it must
         // remain undeclared so function_exists returns false and the
         // handler takes the wp-cron branch.

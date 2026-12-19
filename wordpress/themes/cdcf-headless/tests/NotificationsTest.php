@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+use Brain\Monkey;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Tests for includes/activity/notifications.php and its REST handlers.
+ */
+final class NotificationsTest extends TestCase
+{
+    private FakeWpdb $wpdb;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Monkey\setUp();
+        $this->wpdb = new FakeWpdb();
+        $GLOBALS['wpdb'] = $this->wpdb;
+        Functions\when('rest_ensure_response')->returnArg(1);
+        Functions\when('get_current_user_id')->justReturn(3);
+    }
+
+    protected function tearDown(): void
+    {
+        unset($GLOBALS['wpdb']);
+        Monkey\tearDown();
+        parent::tearDown();
+    }
+
+    private function request(array $params): WP_REST_Request
+    {
+        $r = new WP_REST_Request();
+        foreach ($params as $k => $v) {
+            $r->set_param($k, $v);
+        }
+        return $r;
+    }
+
+    private function row(int $id, ?string $read = null): array
+    {
+        return [
+            'id' => (string) $id, 'kind' => 'translation_failed', 'post_id' => '20',
+            'data' => '{"lang":"de"}', 'created_at' => '2026-12-18 09:00:00.000000', 'read_at' => $read,
+        ];
+    }
+
+    public function test_notify_writes_one_row_per_distinct_user(): void
+    {
+        Monkey\Actions\expectDone('cdcf_notification_written')->once()->with('translation_failed', 20, [3, 5, 3]);
+
+        $written = cdcf_notify([3, 5, 3], 'translation_failed', 20, ['lang' => 'de']);
+
+        $this->assertSame(2, $written);
+        $this->assertCount(2, $this->wpdb->inserts);
+        $this->assertSame('wp_cdcf_notifications', $this->wpdb->inserts[0]['table']);
+        $this->assertSame([3, 5], array_column(array_column($this->wpdb->inserts, 'data'), 'user_id'));
+        $this->assertSame('{"lang":"de"}', $this->wpdb->inserts[0]['data']['data']);
+    }
+
+    public function test_list_is_newest_first_and_counts_unread(): void
+    {
+        $this->wpdb->results[] = [$this->row(9), $this->row(8, '2026-12-18 10:00:00.000000')];
+        $this->wpdb->results[] = '1';
+
+        $out = cdcf_notifications_list(3, 1, false);
+
+        $this->assertStringContainsString('user_id = 3', $this->wpdb->queries[0]);
+        // By time, as the bell merges it with the review inbox; the id breaks
+        // ties (rows written together share their time).
+        $this->assertStringContainsString('ORDER BY created_at DESC, id DESC LIMIT 21 OFFSET 0', $this->wpdb->queries[0]);
+        $this->assertSame([9, 8], array_column($out['items'], 'id'));
+        $this->assertFalse($out['items'][0]['read']);
+        $this->assertTrue($out['items'][1]['read']);
+        $this->assertSame(['lang' => 'de'], $out['items'][0]['data']);
+        $this->assertSame(1, $out['unread']);
+        $this->assertFalse($out['has_more']);
+    }
+
+    public function test_list_reports_more_than_one_page(): void
+    {
+        $this->wpdb->results[] = array_map(fn(int $i) => $this->row(100 - $i), range(0, 20));
+        $this->wpdb->results[] = '21';
+
+        $out = cdcf_notifications_list(3, 2, true);
+
+        $this->assertCount(20, $out['items']);
+        $this->assertTrue($out['has_more']);
+        $this->assertStringContainsString('read_at IS NULL', $this->wpdb->queries[0]);
+        $this->assertStringContainsString('OFFSET 20', $this->wpdb->queries[0]);
+    }
+
+    public function test_mark_read_touches_only_the_callers_rows(): void
+    {
+        $this->wpdb->results[] = 0;
+
+        $changed = cdcf_notifications_mark_read(3, [41, 42], false);
+
+        $this->assertSame(0, $changed);
+        $sql = $this->wpdb->queries[0];
+        $this->assertStringContainsString('user_id = 3', $sql);
+        $this->assertStringContainsString('id IN (41,42)', $sql);
+        $this->assertStringContainsString('read_at IS NULL', $sql);
+    }
+
+    public function test_mark_all_read_has_no_id_filter_and_empty_ids_do_nothing(): void
+    {
+        $this->assertSame(0, cdcf_notifications_mark_read(3, [], false));
+        $this->assertSame([], $this->wpdb->queries);
+
+        cdcf_notifications_mark_read(3, [], true);
+        $this->assertStringNotContainsString('id IN', $this->wpdb->queries[0]);
+    }
+
+    public function test_read_route_refuses_more_than_200_ids(): void
+    {
+        $out = cdcf_rest_notifications_read($this->request(['ids' => range(1, 201), 'all' => false]));
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame(400, $out->get_error_data()['status']);
+        $this->assertSame([], $this->wpdb->queries);
+    }
+
+    public function test_read_route_needs_ids_or_all(): void
+    {
+        $out = cdcf_rest_notifications_read($this->request(['ids' => [], 'all' => false]));
+
+        $this->assertSame(400, $out->get_error_data()['status']);
+    }
+
+    public function test_read_route_marks_and_returns_the_unread_total(): void
+    {
+        $this->wpdb->results[] = 2;
+        $this->wpdb->results[] = '4';
+
+        $out = cdcf_rest_notifications_read($this->request(['ids' => [1, 2], 'all' => false]));
+
+        $this->assertSame(['unread' => 4], $out);
+    }
+
+    public function test_mark_read_reports_a_failed_query(): void
+    {
+        $this->wpdb->results[] = false;
+
+        $this->assertFalse(cdcf_notifications_mark_read(3, [41], false));
+    }
+
+    public function test_read_route_answers_an_error_when_the_update_fails(): void
+    {
+        $this->wpdb->results[] = false;
+
+        $out = cdcf_rest_notifications_read($this->request(['ids' => [1], 'all' => false]));
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame(500, $out->get_error_data()['status']);
+    }
+
+    public function test_read_route_succeeds_when_nothing_was_left_to_mark(): void
+    {
+        $this->wpdb->results[] = 0;
+        $this->wpdb->results[] = '0';
+
+        $out = cdcf_rest_notifications_read($this->request(['all' => true, 'ids' => []]));
+
+        $this->assertSame(['unread' => 0], $out);
+    }
+
+    public function test_routes_refuse_anonymous_callers(): void
+    {
+        Functions\when('is_user_logged_in')->justReturn(false);
+        $this->assertFalse(cdcf_rest_notifications_permission());
+
+        Functions\when('is_user_logged_in')->justReturn(true);
+        $this->assertTrue(cdcf_rest_notifications_permission());
+    }
+
+    public function test_list_and_count_routes(): void
+    {
+        $this->wpdb->results[] = [$this->row(9)];
+        $this->wpdb->results[] = '1';
+        $out = cdcf_rest_notifications_list($this->request(['page' => 1, 'unread' => false]));
+        $this->assertSame(1, $out['page']);
+        $this->assertSame(1, $out['unread']);
+
+        $this->wpdb->results[] = '5';
+        $this->assertSame(['unread' => 5], cdcf_rest_notifications_count($this->request([])));
+    }
+}

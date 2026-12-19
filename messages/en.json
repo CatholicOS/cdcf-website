@@ -662,5 +662,41 @@
     "statusRescheduledNoDate": "Rescheduled",
     "showMorePast": "Show more past events",
     "seriesEvents": "Events in this series"
+  },
+  "Activity": {
+    "title": "Translations and jobs",
+    "labelRunning": "Translations and jobs, {count} running",
+    "labelFailed": "Translations and jobs, something failed",
+    "running": "{count} running",
+    "languagesDone": "{done} of {total} languages done",
+    "queued": "queued",
+    "failed": "failed",
+    "failedLanguages": "failed: {languages}",
+    "retrying": "failed, retrying",
+    "stalled": "no progress for {minutes} minutes",
+    "progress": "Step {step} of {steps}",
+    "stepCount": "{step}/{steps}",
+    "retry": "Retry",
+    "retryFailed": "Could not queue it again",
+    "empty": "Nothing in progress",
+    "job": {
+      "completed": "finished",
+      "failed": "failed",
+      "queued": "queued",
+      "processing": "running"
+    }
+  },
+  "Notices": {
+    "title": "Notifications",
+    "intro": "Translations of your content and, for council members, activity on the submissions under review.",
+    "failed": "\"{title}\" could not be translated into {language}",
+    "complete": "{count, plural, one {\"{title}\" is now translated into {count} language} other {\"{title}\" is now translated into all {count} languages}}",
+    "untitled": "(untitled)",
+    "unreadMarker": "Unread",
+    "empty": "No notifications.",
+    "markAllRead": "Mark all read",
+    "pagination": "Pages",
+    "newer": "Newer",
+    "older": "Older"
   }
 }

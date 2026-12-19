@@ -662,5 +662,41 @@
     "statusRescheduledNoDate": "Neu angesetzt",
     "showMorePast": "Weitere vergangene Veranstaltungen anzeigen",
     "seriesEvents": "Veranstaltungen dieser Serie"
+  },
+  "Activity": {
+    "title": "Übersetzungen und Aufgaben",
+    "labelRunning": "Übersetzungen und Aufgaben, {count} laufen",
+    "labelFailed": "Übersetzungen und Aufgaben, etwas ist fehlgeschlagen",
+    "running": "{count} laufen",
+    "languagesDone": "{done} von {total} Sprachen fertig",
+    "queued": "in der Warteschlange",
+    "failed": "fehlgeschlagen",
+    "failedLanguages": "fehlgeschlagen: {languages}",
+    "retrying": "fehlgeschlagen, neuer Versuch",
+    "stalled": "seit {minutes} Minuten kein Fortschritt",
+    "progress": "Schritt {step} von {steps}",
+    "stepCount": "{step}/{steps}",
+    "retry": "Erneut versuchen",
+    "retryFailed": "Konnte nicht erneut eingereiht werden",
+    "empty": "Nichts in Bearbeitung",
+    "job": {
+      "completed": "fertig",
+      "failed": "fehlgeschlagen",
+      "queued": "in der Warteschlange",
+      "processing": "läuft"
+    }
+  },
+  "Notices": {
+    "title": "Benachrichtigungen",
+    "intro": "Die Übersetzungen Ihrer Inhalte und, für Mitglieder der Räte, die Aktivität zu den Einreichungen in Prüfung.",
+    "failed": "Übersetzung von „{title}“ ({language}) fehlgeschlagen",
+    "complete": "{count, plural, one {„{title}“ ist jetzt in {count} Sprache übersetzt} other {„{title}“ ist jetzt in alle {count} Sprachen übersetzt}}",
+    "untitled": "(ohne Titel)",
+    "unreadMarker": "Ungelesen",
+    "empty": "Keine Benachrichtigungen.",
+    "markAllRead": "Alle als gelesen markieren",
+    "pagination": "Seiten",
+    "newer": "Neuere",
+    "older": "Ältere"
   }
 }
