@@ -21,6 +21,7 @@ export function useNoticeText(): (notice: Notification) => string {
       typeof data.title === 'string' && data.title !== ''
         ? data.title
         : t('untitled')
+    if (notice.kind === 'new_article') return t('newArticle', { title })
     if (notice.kind === 'translation_complete') {
       return t('complete', { title, count: noticeCount(data) })
     }
@@ -33,7 +34,7 @@ export function useNoticeText(): (notice: Notification) => string {
 }
 
 /**
- * One general notice (a translation that failed or completed): its
+ * One general notice (a translation that failed or completed, or a new article): its
  * sentence and age, linking to the item on the site. Following it marks it
  * read; the request outlives the navigation (`keepalive`) and its failure
  * is not shown. A notice without a web address renders without a link.

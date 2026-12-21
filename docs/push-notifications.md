@@ -22,6 +22,14 @@ payload) and runs inline when the queue is unavailable, never through
 WP-Cron. A push failure never affects the email and a push job is never
 retried.
 
+## Notices for every signed-in reader
+
+Any signed-in user can turn notifications on at the bottom of the bell, not
+only council and Board members. Their devices receive the general notices
+(`new_article`, `translation_complete`, `translation_failed`), and the
+website refreshes the device's subscription for them too. Review events keep
+their own recipients and path.
+
 ## Configuration
 
 Generate a VAPID key pair once, in the theme directory (after

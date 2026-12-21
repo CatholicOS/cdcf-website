@@ -11,7 +11,6 @@ import { ActivityIndicator } from '@/components/activity/ActivityIndicator'
 import { removeThisDevice } from '@/lib/push-client'
 import { recordBrowsingLanguage } from '@/lib/reader-language'
 import ReaderLanguageChoice from '@/components/ReaderLanguageChoice'
-import type { ActivityRole } from '@/lib/activity'
 
 /**
  * Header sign-in / sign-out control.
@@ -21,9 +20,9 @@ import type { ActivityRole } from '@/lib/activity'
  * my bio" entry when the caller is linked to a team_member post (resolved
  * via the /api/my-bio/check route), plus the translation-activity
  * indicator (it renders nothing for users with nothing to see) and the
- * notification bell: for council and Board members (review notices) and
- * for users whose activity role is not `none` (general notices). The role
- * comes from the indicator, so the bell costs no extra request.
+ * notification bell, for every signed-in user (general notices, such as new
+ * articles in their language) with review notices added for council and
+ * Board members.
  */
 export default function AuthButton() {
   const { data: session, status } = useSession()
@@ -32,8 +31,6 @@ export default function AuthButton() {
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
   const [hasReviewAccess, setHasReviewAccess] = useState(false)
-  const [activityRole, setActivityRole] = useState<ActivityRole | null>(null)
-  const hasNotices = activityRole !== null && activityRole !== 'none'
   const signingOut = useRef(false)
   const closeTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -149,14 +146,12 @@ export default function AuthButton() {
 
   return (
     <div className="flex items-center gap-1">
-      <ActivityIndicator onRole={setActivityRole} />
-      {(hasReviewAccess || hasNotices) && (
-        <NotificationBell
-          userKey={session.user.email ?? session.user.name ?? undefined}
-          review={hasReviewAccess}
-          notices={hasNotices}
-        />
-      )}
+      <ActivityIndicator />
+      <NotificationBell
+        userKey={session.user.email ?? session.user.name ?? undefined}
+        review={hasReviewAccess}
+        notices
+      />
       <div className="relative">
         <button
           type="button"

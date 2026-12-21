@@ -24,6 +24,12 @@ vi.mock('@/src/i18n/navigation', () => ({
   ),
 }))
 
+const refreshPushSubscription = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('@/lib/push-client', () => ({ refreshPushSubscription }))
+vi.mock('./PushToggle', () => ({
+  PushToggle: () => <div data-testid="push-toggle" />,
+}))
+
 import { BELL_POLL_MS, NotificationBell } from './NotificationBell'
 import { INBOX_CHANGED_EVENT } from '@/lib/review-inbox'
 import { NOTICE_EVENT } from '@/lib/activity-client'
@@ -527,6 +533,16 @@ async function mountWith(props: { review?: boolean; notices?: boolean }) {
 }
 
 describe('NotificationBell with general notices', () => {
+  it('keeps this device subscribed and offers the phone switch to a reader who is not a review member', async () => {
+    refreshPushSubscription.mockClear()
+    routes({ '/api/notifications/count': { unread: 0 } })
+    const c = await mountWith({ review: false, notices: true })
+    expect(refreshPushSubscription).toHaveBeenCalled()
+    await act(async () => click(bell(c)))
+    await flush()
+    expect(c.querySelector('[data-testid="push-toggle"]')).toBeTruthy()
+  })
+
   it('counts only notices for a user who is not a review member', async () => {
     routes({ '/api/notifications/count': { unread: 2 } })
     const c = await mountWith({ review: false, notices: true })

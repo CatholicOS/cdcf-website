@@ -153,12 +153,12 @@ describe('AuthButton bell', () => {
     expect(bellOf(container)).toBeTruthy()
   })
 
-  it('shows no bell to a non-member without notices', async () => {
+  it('shows the bell to a subscriber with no role and no review access', async () => {
     stub('none', false)
     const { container } = renderDom(<AuthButton />)
     await act(async () => {})
     await act(async () => {})
-    expect(bellOf(container)).toBeNull()
+    expect(bellOf(container)).toBeTruthy()
   })
 
   it('shows the bell to a member without notices', async () => {

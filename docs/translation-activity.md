@@ -23,13 +23,19 @@ only, never their payload.
 
 Notices are stored in `{prefix}cdcf_notifications` and shown in the bell, which
 lists them together with review notices, and on `/notifications`. They are not
-emailed or pushed.
+emailed. Devices that turned notifications on also receive them as push.
 
 - **Failure:** one per failed language, written only when the last automatic
   attempt has failed, so a passing AI timeout notifies nobody. A Retry that fails
   again writes a new one.
 - **Success:** one per item, when every language of a translation round has
   completed. A round with a failure stays open until a Retry completes it.
+
+- **New article:** one per signed-in reader whose reader language is the
+  article's, when it is published; the author is not told. Articles published
+  before the launch cutoff (option `cdcf_new_article_notices_since`) stay
+  silent. Every signed-in user has the bell, not only those with an activity
+  role.
 
 ## Panel rules
 

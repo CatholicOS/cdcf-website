@@ -719,7 +719,8 @@
   },
   "Notices": {
     "title": "Notifiche",
-    "intro": "Le traduzioni dei tuoi contenuti e, per i membri dei consigli, l’attività sulle proposte in revisione.",
+    "intro": "I nuovi articoli nella tua lingua, le traduzioni dei tuoi contenuti e, per i membri dei consigli, l’attività sulle proposte in revisione.",
+    "newArticle": "Nuovo articolo: «{title}»",
     "failed": "Non è stato possibile tradurre «{title}» in {language}",
     "complete": "{count, plural, one {«{title}» è ora tradotto in {count} lingua} other {«{title}» è ora tradotto in tutte le {count} lingue}}",
     "untitled": "(senza titolo)",
