@@ -14,6 +14,8 @@ final class FakeWpdb
     public string $prefix = 'wp_';
     public string $postmeta = 'wp_postmeta';
     public string $posts = 'wp_posts';
+    public string $users = 'wp_users';
+    public string $usermeta = 'wp_usermeta';
     public int $insert_id = 0;
     public string $last_error = '';
     /** @var list<array{table: string, data: array<string, mixed>}> */
@@ -104,6 +106,12 @@ final class FakeWpdb
     {
         $this->queries[] = $sql;
         return array_shift($this->results);
+    }
+
+    public function get_col(string $sql): array
+    {
+        $this->queries[] = $sql;
+        return array_shift($this->results) ?? [];
     }
 
     public function get_var(string $sql): mixed

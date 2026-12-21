@@ -821,6 +821,7 @@ add_action('redis_queue_job_retried', 'cdcf_activity_on_job_retried', 10, 4);
 add_action('redis_queue_job_permanently_failed', 'cdcf_activity_on_job_permanently_failed', 10, 2);
 require_once __DIR__ . '/includes/handlers/notifications.php';
 require_once __DIR__ . '/includes/notices/reader-language.php';
+require_once __DIR__ . '/includes/notices/new-article.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.
 if (is_readable(__DIR__ . '/vendor/autoload.php')) {
@@ -841,7 +842,11 @@ require_once __DIR__ . '/includes/admin/review-access.php';
 if (class_exists('Soderlind\\RedisQueue\\Jobs\\Abstract_Base_Job')) {
     require_once __DIR__ . '/includes/review/email-job.php';
     add_filter('redis_queue_create_job', 'cdcf_review_create_email_job', 10, 3);
+    require_once __DIR__ . '/includes/notices/notice-job.php';
+    add_filter('redis_queue_create_job', 'cdcf_notice_create_job', 10, 3);
 }
+add_action('init', 'cdcf_new_article_maybe_upgrade');
+add_action('transition_post_status', 'cdcf_new_article_on_publish', 20, 3);
 
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);
 add_action('init', 'cdcf_notifications_maybe_upgrade');
