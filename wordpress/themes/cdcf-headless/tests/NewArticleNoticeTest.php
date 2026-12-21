@@ -156,6 +156,20 @@ final class NewArticleNoticeTest extends TestCase
         $this->assertSame([3], $this->notified['users']);
     }
 
+    public function test_a_throw_during_inline_delivery_does_not_escape_the_publish_hook(): void
+    {
+        Functions\when('cdcf_notice_enqueue')->justReturn(false);
+        Functions\when('cdcf_notify')->alias(static function () {
+            throw new RuntimeException('connection details');
+        });
+        Functions\when('error_log')->justReturn(true);
+        $this->wpdb->results = [[3]];
+
+        cdcf_new_article_on_publish('publish', 'draft', $this->post());
+
+        $this->addToAssertionCount(1);
+    }
+
     public function test_readers_of_the_language_are_told(): void
     {
         $this->wpdb->results = [['2', '4']];

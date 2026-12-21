@@ -243,7 +243,7 @@ final class PushSendTest extends TestCase
         $GLOBALS['wpdb'] = $this->noticeDb;
         $this->noticeDb->results[] = $row + [
             'id' => 11, 'user_id' => 3, 'kind' => 'new_article', 'post_id' => 77,
-            'data' => json_encode(['title' => 'Hello <b>', 'link' => 'https://example.org/it/x', 'lang' => $lang]),
+            'data' => json_encode(['title' => 'Hello <b>', 'link' => 'http://localhost:3000/it/x', 'lang' => $lang]),
         ];
         Functions\when('cdcf_reader_language')->justReturn($lang);
         Functions\when('wp_json_encode')->alias(static fn($v) => json_encode($v));
@@ -312,8 +312,8 @@ final class PushSendTest extends TestCase
 
         $this->assertSame('Nuovo articolo', $p['title']);
         $this->assertSame('Hello <b>', $p['body']);
-        $this->assertSame('https://example.org/it/x', $p['url']);
-        $this->assertSame('notice-77', $p['tag']);
+        $this->assertSame('http://localhost:3000/it/x', $p['url']);
+        $this->assertSame('notice-new_article-77', $p['tag']);
         $this->assertSame(['title', 'body', 'url', 'tag'], array_keys($p));
         unset($GLOBALS['wpdb']);
     }
@@ -326,6 +326,45 @@ final class PushSendTest extends TestCase
 
         $this->noticeSetup('en', $row);
         $this->assertSame('/notifications', cdcf_push_notice_payload(3, 11)['url']);
+        unset($GLOBALS['wpdb']);
+    }
+
+    public function test_a_link_off_the_websites_host_opens_the_notifications_page(): void
+    {
+        foreach (['https://cms.catholicdigitalcommons.org/team_member/x/', 'https://blog.example.com/p/x'] as $link) {
+            $this->noticeSetup('it', ['data' => json_encode(['title' => 'T', 'link' => $link])]);
+            $this->assertSame('/it/notifications', cdcf_push_notice_payload(3, 11)['url'], $link);
+        }
+        unset($GLOBALS['wpdb']);
+    }
+
+    public function test_a_website_link_is_kept(): void
+    {
+        $this->noticeSetup('en', ['data' => json_encode(['title' => 'T', 'link' => 'http://LOCALHOST:3000/blog/x'])]);
+        $this->assertSame('http://LOCALHOST:3000/blog/x', cdcf_push_notice_payload(3, 11)['url']);
+        unset($GLOBALS['wpdb']);
+    }
+
+    public function test_the_tag_differs_by_kind(): void
+    {
+        $this->noticeSetup('en', ['kind' => 'translation_complete']);
+        $this->assertSame('notice-translation_complete-77', cdcf_push_notice_payload(3, 11)['tag']);
+        unset($GLOBALS['wpdb']);
+    }
+
+    public function test_a_throw_during_inline_push_does_not_escape(): void
+    {
+        $this->noticeQueued = false;
+        $this->subs = [$this->sub(1)];
+        $this->noticeSetup();
+        Functions\when('cdcf_push_transmit')->alias(static function (): int {
+            throw new RuntimeException('endpoint https://secret');
+        });
+        Functions\when('error_log')->justReturn(true);
+
+        cdcf_push_send_notices('new_article', 77, [3], [3 => 11]);
+
+        $this->addToAssertionCount(1);
         unset($GLOBALS['wpdb']);
     }
 

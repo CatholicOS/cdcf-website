@@ -17,6 +17,8 @@ defined('ABSPATH') || exit;
 const CDCF_PUSH_DB_VERSION  = '1';
 const CDCF_PUSH_STALE_DAYS  = 60;
 const CDCF_PUSH_MAX_FAILURES = 5;
+/** Devices kept per user; saving one more removes the oldest by refresh time. */
+const CDCF_PUSH_MAX_DEVICES_PER_USER = 10;
 
 /**
  * Hosts of the browsers' push services: exact names, or (with a leading
@@ -145,7 +147,20 @@ function cdcf_push_save_subscription(int $user_id, string $endpoint, string $p25
         $now,
         $now
     );
-    return $wpdb->query($sql) !== false;
+    if ($wpdb->query($sql) === false) {
+        return false;
+    }
+    // An existing endpoint was only refreshed, so it never adds a device.
+    // The derived table is needed: MariaDB has no LIMIT inside IN (...).
+    $wpdb->query($wpdb->prepare(
+        "DELETE FROM {$table} WHERE user_id = %d AND id NOT IN (
+           SELECT id FROM (SELECT id FROM {$table} WHERE user_id = %d ORDER BY refreshed_at DESC, id DESC LIMIT %d) keep
+         )",
+        $user_id,
+        $user_id,
+        CDCF_PUSH_MAX_DEVICES_PER_USER
+    ));
+    return true;
 }
 
 /**

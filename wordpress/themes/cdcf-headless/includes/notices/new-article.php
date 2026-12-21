@@ -18,11 +18,25 @@ function cdcf_new_article_maybe_upgrade(): void {
     add_option('cdcf_new_article_notices_since', gmdate('Y-m-d H:i:s'));
 }
 
+/** Whether an enqueue failed in this request; pass a value to set it. */
+function cdcf_notice_enqueue_failed(?bool $set = null): bool {
+    static $failed = false;
+    if ($set !== null) {
+        $failed = $set;
+    }
+    return $failed;
+}
+
 /**
  * Hand a job payload to the redis queue. False when the queue is
  * unavailable or refuses the job, so the caller delivers inline instead.
  */
 function cdcf_notice_enqueue(array $payload): bool {
+    // After one failure the queue is skipped for the rest of the request, so
+    // an outage costs one attempt and one log line, not one per recipient.
+    if (cdcf_notice_enqueue_failed()) {
+        return false;
+    }
     if (!function_exists('redis_queue') || !class_exists('CDCF_Notice_Job')) {
         return false;
     }
@@ -32,6 +46,7 @@ function cdcf_notice_enqueue(array $payload): bool {
         $queued = false;
     }
     if (!$queued) {
+        cdcf_notice_enqueue_failed(true);
         // A fixed message: exception text could carry connection details.
         error_log('[cdcf-notice] enqueue failed, delivering inline');
     }
@@ -78,7 +93,12 @@ function cdcf_new_article_on_publish(string $new, string $old, WP_Post $post): v
     update_post_meta($post_id, '_cdcf_new_article_noticed', '1');
     $payload = ['article' => ['post_id' => $post_id]];
     if (!cdcf_notice_enqueue($payload)) {
-        cdcf_new_article_deliver($post_id);
+        try {
+            cdcf_new_article_deliver($post_id);
+        } catch (\Throwable $e) {
+            // Never break publishing; a fixed message, as exception text could carry details.
+            error_log('[cdcf-notice] inline delivery raised an error');
+        }
     }
 }
 

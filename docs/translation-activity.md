@@ -35,7 +35,8 @@ emailed. Devices that turned notifications on also receive them as push.
   article's, when it is published; the author is not told. Articles published
   before the launch cutoff (option `cdcf_new_article_notices_since`) stay
   silent. Every signed-in user has the bell, not only those with an activity
-  role.
+  role. The job that writes them is not retried, so a failed broadcast is never
+  written twice.
 
 ## Panel rules
 

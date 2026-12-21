@@ -188,16 +188,20 @@ function cdcf_push_notice_payload(int $user_id, int $notice_id): ?array {
     $data = is_array($data) ? $data : [];
     $link = (string) ($data['link'] ?? '');
     $host = strtolower((string) parse_url($link, PHP_URL_HOST));
-    $outside = $host === 'substack.com' || str_ends_with($host, '.substack.com');
-    if ($outside || !preg_match('~^https?://~i', $link)) {
-        // The service worker opens only the site's own addresses.
+    $site = strtolower((string) parse_url(
+        defined('CDCF_FRONTEND_URL') ? (string) CDCF_FRONTEND_URL : 'http://localhost:3000',
+        PHP_URL_HOST
+    ));
+    if ($host === '' || $host !== $site || !preg_match('~^https?://~i', $link)) {
+        // The service worker puts only the path on the website's own origin,
+        // so a link to the CMS, Substack or any other host would 404.
         $link = ($lang === 'en' ? '' : '/' . $lang) . '/notifications';
     }
     return [
         'title' => $title,
         'body'  => (string) ($data['title'] ?? ''),
         'url'   => $link,
-        'tag'   => 'notice-' . (int) $row['post_id'],
+        'tag'   => 'notice-' . $kind . '-' . (int) $row['post_id'],
     ];
 }
 
@@ -235,7 +239,12 @@ function cdcf_push_send_notices(string $kind, int $post_id, array $user_ids, arr
             continue;
         }
         if (!cdcf_notice_enqueue(['push' => ['user_id' => $user_id, 'notice_id' => $notice_id]])) {
-            cdcf_push_deliver_notice($user_id, $notice_id);
+            try {
+                cdcf_push_deliver_notice($user_id, $notice_id);
+            } catch (\Throwable $e) {
+                // Fixed message: exception text can carry the endpoint.
+                error_log('[cdcf-push] inline notice raised an error');
+            }
         }
     }
 }

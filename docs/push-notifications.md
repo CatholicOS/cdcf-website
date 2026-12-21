@@ -30,6 +30,17 @@ only council and Board members. Their devices receive the general notices
 website refreshes the device's subscription for them too. Review events keep
 their own recipients and path.
 
+A phone notice opens the website only when its link is on the website's own
+host (`CDCF_FRONTEND_URL`); a link to the CMS, Substack or any other host opens
+`/notifications` instead. Its tag is `notice-<kind>-<post id>`, so a notice of
+one kind never replaces another's. Notice jobs are not retried, and after one
+failed enqueue the rest of the request delivers inline without trying the queue
+again.
+
+Each user keeps at most 10 devices (`CDCF_PUSH_MAX_DEVICES_PER_USER`). Saving
+another removes the user's devices refreshed longest ago; registering an
+endpoint already stored only refreshes it.
+
 ## Configuration
 
 Generate a VAPID key pair once, in the theme directory (after

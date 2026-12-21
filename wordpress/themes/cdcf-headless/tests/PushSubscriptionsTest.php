@@ -51,6 +51,28 @@ final class PushSubscriptionsTest extends TestCase
         $this->assertStringContainsString('last_success_at = NULL', $sql);
     }
 
+    public function test_an_eleventh_device_removes_the_oldest_ones(): void
+    {
+        $this->assertSame(10, CDCF_PUSH_MAX_DEVICES_PER_USER);
+        $this->assertTrue(cdcf_push_save_subscription(9, 'https://x/eleven', 'P', 'A', 'en'));
+
+        $this->assertCount(2, $this->wpdb->queries);
+        $sql = $this->wpdb->queries[1];
+        $this->assertStringContainsString('DELETE FROM wp_cdcf_push_subscriptions', $sql);
+        $this->assertStringContainsString('user_id = 9', $sql);
+        // Keeps the ten most recently refreshed; the oldest go.
+        $this->assertStringContainsString('ORDER BY refreshed_at DESC', $sql);
+        $this->assertStringContainsString('LIMIT 10', $sql);
+        $this->assertStringContainsString('NOT IN', $sql);
+    }
+
+    public function test_a_failed_save_prunes_nothing(): void
+    {
+        $this->wpdb->results[] = false;
+        cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en');
+        $this->assertCount(1, $this->wpdb->queries);
+    }
+
     public function test_save_reports_a_failed_query(): void
     {
         $this->wpdb->results[] = false;

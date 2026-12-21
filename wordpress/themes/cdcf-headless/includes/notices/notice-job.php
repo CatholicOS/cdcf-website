@@ -8,7 +8,8 @@ defined('ABSPATH') || exit;
 class CDCF_Notice_Job extends \Soderlind\RedisQueue\Jobs\Abstract_Base_Job
 {
     protected int $timeout = 120;
-    protected int $retry_attempts = 3;
+    // No retries: a retry after a partly delivered broadcast would write its notices twice.
+    protected int $retry_attempts = 0;
     protected array $retry_backoff = [60, 300, 900];
 
     public function get_job_type()
