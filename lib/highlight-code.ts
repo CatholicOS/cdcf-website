@@ -30,10 +30,33 @@ const GUESSES = [
 /** Below this, a guess is too unsure to colour: the block stays plain. */
 const MIN_RELEVANCE = 5
 
-const BLOCK = /<pre(\s[^>]*)?>\s*<code(\s[^>]*)?>([\s\S]*?)<\/code>\s*<\/pre>/gi
+/**
+ * One attribute: whitespace, a name, and optionally `=` with a double-quoted,
+ * single-quoted or bare value. The name and the bare value exclude whitespace
+ * and quotes, and the next attribute must start with whitespace, so each
+ * piece of text can be matched in only one way and the match is linear.
+ */
+const ATTR = String.raw`\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?`
+
+// A tag whose attributes cannot be read this way does not match: untouched.
+const BLOCK = new RegExp(
+  `<pre((?:${ATTR})*)\\s*>\\s*<code((?:${ATTR})*)\\s*>([\\s\\S]*?)</code>\\s*</pre>`,
+  'gi'
+)
+
+/** Each attribute of a tag matched by ATTR: name and quoted or bare value. */
+const ATTR_TOKEN =
+  /(\s+)([^\s"'<>/=]+)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+
+function attributes(attrs: string) {
+  return [...attrs.matchAll(ATTR_TOKEN)].map((m) => ({
+    name: m[2].toLowerCase(),
+    value: m[4] ?? m[5] ?? m[6] ?? '',
+  }))
+}
 
 function namedLanguage(attrs: string): string | null {
-  const cls = /\bclass\s*=\s*(["'])(.*?)\1/i.exec(attrs)?.[2] ?? ''
+  const cls = attributes(attrs).find((a) => a.name === 'class')?.value ?? ''
   const name = /(?:^|\s)lang(?:uage)?-([\w+#-]+)/i.exec(cls)?.[1]
   return name && hljs.getLanguage(name) ? name.toLowerCase() : null
 }
@@ -41,15 +64,19 @@ function namedLanguage(attrs: string): string | null {
 /** The code element's attributes, its class list merged with the highlighting classes. */
 function withHighlightClasses(attrs: string, language: string): string {
   const added = ['hljs', `language-${language}`]
-  const CLASS = /(\sclass\s*=\s*)(["'])(.*?)\2/i
-  if (CLASS.test(attrs)) {
-    return attrs.replace(CLASS, (_, eq, quote, value) => {
-      const kept = value.split(/\s+/).filter(Boolean)
+  let found = false
+  const out = attrs.replace(
+    ATTR_TOKEN,
+    (whole, space, name, eq, dq, sq, bare) => {
+      if (found || name.toLowerCase() !== 'class' || eq === undefined)
+        return whole
+      found = true
+      const kept = (dq ?? sq ?? bare).split(/\s+/).filter(Boolean)
       const all = [...kept, ...added.filter((c) => !kept.includes(c))]
-      return `${eq}${quote}${all.join(' ')}${quote}`
-    })
-  }
-  return `${attrs} class="${added.join(' ')}"`
+      return `${space}${name}${eq}"${all.join(' ').replaceAll('"', '')}"`
+    }
+  )
+  return found ? out : `${attrs} class="${added.join(' ')}"`
 }
 
 function isJson(text: string): boolean {

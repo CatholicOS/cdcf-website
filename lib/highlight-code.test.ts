@@ -159,10 +159,44 @@ describe('highlightCode', () => {
     expect(cls?.filter((c) => c === 'language-python')).toHaveLength(1)
   })
 
+  it.each([
+    ['double', '"'],
+    ['single', "'"],
+  ])('keeps a %s-quoted attribute holding ">"', (_, q) => {
+    const html = `<pre><code class=${q}language-javascript${q} title=${q}a > b${q}>const x = 1</code></pre><p>After</p>`
+    const out = highlightCode(html)
+    expect(out).toContain(`title=${q}a > b${q}`)
+    expect(out).toContain('<span class="hljs-')
+    expect(out.endsWith('</code></pre><p>After</p>')).toBe(true)
+    expect(out.match(/<p>After<\/p>/g)).toHaveLength(1)
+    expect(out).not.toMatch(/<code[^>]*title=[^>]*$/)
+  })
+
+  it('does not mistake a class inside another attribute for the class', () => {
+    const out = highlightCode(
+      block('const x = 1', ` title="a class='b'" class="language-javascript"`)
+    )
+    expect(out).toContain(`title="a class='b'"`)
+    expect(out).toContain('class="language-javascript hljs"')
+  })
+
+  it('leaves the reviewer example intact', () => {
+    const html = '<pre><code title="a > b">hello</code></pre><p>After</p>'
+    expect(highlightCode(html)).toBe(html)
+  })
+
+  it('leaves a block with an unparseable tag unchanged', () => {
+    const html = '<pre><code title="a>const x = 1</code></pre><p>After</p>'
+    expect(highlightCode(html)).toBe(html)
+  })
+
   it('handles a long hostile input quickly', () => {
     const start = Date.now()
-    highlightCode(block(' '.repeat(200000) + 'x'))
+    highlightCode(block(`${' '.repeat(200000)}x`))
     highlightCode('<pre><code>'.repeat(3000))
+    highlightCode(`<pre><code ${'a='.repeat(50000)}>x</code></pre>`)
+    highlightCode(`<pre><code ${'a="'.repeat(50000)}`)
+    highlightCode(`<pre><code ${"a='b' ".repeat(50000)}`)
     expect(Date.now() - start).toBeLessThan(2000)
   })
 })
