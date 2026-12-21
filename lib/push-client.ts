@@ -16,6 +16,19 @@ let generation = 0
 /** Fired on window when this device was subscribed again without a tap. */
 export const PUSH_CHANGED_EVENT = 'cdcf-push-changed'
 
+/**
+ * Tells the other tabs of this site that the device was removed (sign-out
+ * or Off): each bumps its generation, so an enable or restoration under way
+ * there removes what it subscribes instead of keeping it.
+ */
+const tabs: BroadcastChannel | null =
+  typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('cdcf-push')
+    : null
+tabs?.addEventListener('message', (event) => {
+  if (event.data === 'removed') generation += 1
+})
+
 export function urlBase64ToUint8Array(base64: string): Uint8Array {
   const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
   const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
@@ -242,16 +255,32 @@ async function deleteOnServer(endpoint: string): Promise<void> {
   }
 }
 
-async function removeDevice(): Promise<void> {
+/** Unsubscribes this browser (local, fast), then deletes the server row. */
+async function unsubscribeHere(): Promise<void> {
+  const sub = await currentSubscription()
+  if (!sub) return
+  const endpoint = sub.endpoint
+  await sub.unsubscribe().catch(() => false)
+  await deleteOnServer(endpoint)
+}
+
+/**
+ * Removes this device at once, without waiting for another tab, then once
+ * more under the push lock, in the background, so that an enable or
+ * restoration another tab finishes meanwhile is removed too. `forget` (the
+ * switch's Off) also clears the member marker; sign-out keeps it.
+ */
+async function removeDevice(forget: boolean): Promise<void> {
   generation += 1
+  tabs?.postMessage('removed')
+  if (forget) setWantedBy('')
   try {
     if (!supported()) return
-    const sub = await currentSubscription()
-    if (!sub) return
-    const endpoint = sub.endpoint
-    // Stop this device receiving first (local, fast), then tell the server.
-    await sub.unsubscribe().catch(() => false)
-    await deleteOnServer(endpoint)
+    await unsubscribeHere()
+    void withPushLock(async () => {
+      if (forget) setWantedBy('')
+      await unsubscribeHere()
+    }).catch(() => undefined)
   } catch {
     /* best effort */
   } finally {
@@ -261,22 +290,15 @@ async function removeDevice(): Promise<void> {
 
 /** Deletes this device's row and subscription; never throws. */
 export async function removeThisDevice(): Promise<void> {
-  await removeDevice()
+  await removeDevice(false)
 }
 
 /**
- * The switch's Off. Holds the push lock, so that an enable or restoration
- * in another tab either finishes first and is then removed, or checks the
- * marker after it is cleared. The marker is cleared before waiting (so this
- * tab's pending work sees it at once) and again once the lock is held.
+ * The switch's Off: removes the device and forgets the member, so that no
+ * later sign-in restores it (see removeDevice).
  */
 export async function disablePush(): Promise<PushState> {
-  generation += 1
-  setWantedBy('')
-  await withPushLock(async () => {
-    setWantedBy('')
-    await removeDevice()
-  })
+  await removeDevice(true)
   return pushState()
 }
 

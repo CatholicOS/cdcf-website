@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import clsx from 'clsx'
 import {
@@ -24,15 +24,19 @@ export function PushToggle({ userKey }: { userKey?: string }) {
   // Turned on here by this member, then turned off by signing out.
   const [resumable, setResumable] = useState(false)
   const labelId = useId()
+  // Only the newest read may set the state; a tap makes every read older.
+  const reads = useRef(0)
 
   useEffect(() => {
     let live = true
     const read = () => {
+      const mine = ++reads.current
+      const current = () => live && mine === reads.current
       void pushState().then((s) => {
-        if (live) setState(s)
+        if (current()) setState(s)
       })
       void pushResumable(userKey).then((r) => {
-        if (live) setResumable(r)
+        if (current()) setResumable(r)
       })
     }
     read()
@@ -54,6 +58,7 @@ export function PushToggle({ userKey }: { userKey?: string }) {
         : null
 
   const flip = async () => {
+    reads.current += 1
     setBusy(true)
     setResumable(false)
     try {

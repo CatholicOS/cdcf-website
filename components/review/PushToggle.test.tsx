@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const pushState = vi.fn()
 const enablePush = vi.fn()
@@ -25,8 +25,20 @@ beforeEach(() => {
   pushResumable.mockResolvedValue(false)
 })
 
+// Every switch mounted by a test, unmounted after it: a switch left mounted
+// would answer the next test's events.
+const mounted: Array<{ unmount: () => void }> = []
+afterEach(() => {
+  for (const view of mounted.splice(0)) view.unmount()
+})
+const render = (node: Parameters<typeof renderDom>[0]) => {
+  const view = renderDom(node)
+  mounted.push(view)
+  return view
+}
+
 async function mount() {
-  const view = renderDom(<PushToggle />)
+  const view = render(<PushToggle />)
   await act(async () => {})
   return view
 }
@@ -73,7 +85,7 @@ describe('PushToggle', () => {
     pushState.mockResolvedValue('off')
     pushResumable.mockResolvedValue(true)
     enablePush.mockResolvedValue('on')
-    const view = renderDom(<PushToggle userKey="a@example.org" />)
+    const view = render(<PushToggle userKey="a@example.org" />)
     await act(async () => {})
     expect(pushResumable).toHaveBeenCalledWith('a@example.org')
     expect(view.container.textContent).toContain(
@@ -94,7 +106,7 @@ describe('PushToggle', () => {
     pushState.mockResolvedValue('off')
     pushResumable.mockResolvedValue(true)
     enablePush.mockResolvedValue('off')
-    const view = renderDom(<PushToggle userKey="a@example.org" />)
+    const view = render(<PushToggle userKey="a@example.org" />)
     await act(async () => {})
     click(view.container.querySelector('[role="switch"]'))
     await act(async () => {})
@@ -106,7 +118,7 @@ describe('PushToggle', () => {
   it('follows a restoration made while it is open', async () => {
     pushState.mockResolvedValue('off')
     pushResumable.mockResolvedValue(true)
-    const view = renderDom(<PushToggle userKey="a@example.org" />)
+    const view = render(<PushToggle userKey="a@example.org" />)
     await act(async () => {})
     const sw = () => view.container.querySelector('[role="switch"]')
     expect(sw()?.getAttribute('aria-checked')).toBe('false')
@@ -117,5 +129,36 @@ describe('PushToggle', () => {
     })
     expect(sw()?.getAttribute('aria-checked')).toBe('true')
     expect(view.container.textContent).not.toContain('Turned off')
+  })
+
+  it('ignores an older read that finishes after a newer one', async () => {
+    let finishFirst: (s: string) => void = () => {}
+    pushState.mockReturnValueOnce(new Promise((r) => (finishFirst = r)))
+    pushState.mockResolvedValue('on')
+    const view = render(<PushToggle userKey="a@example.org" />)
+    await act(async () => {
+      window.dispatchEvent(new Event('cdcf-push-changed'))
+    })
+    const sw = () => view.container.querySelector('[role="switch"]')
+    expect(sw()?.getAttribute('aria-checked')).toBe('true')
+    await act(async () => finishFirst('disabled'))
+    expect(sw()?.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('ignores a read that finishes after a tap', async () => {
+    let finishEvent: (s: string) => void = () => {}
+    pushState.mockResolvedValueOnce('off')
+    enablePush.mockResolvedValue('on')
+    const view = render(<PushToggle userKey="a@example.org" />)
+    await act(async () => {})
+    pushState.mockReturnValueOnce(new Promise((r) => (finishEvent = r)))
+    await act(async () => {
+      window.dispatchEvent(new Event('cdcf-push-changed'))
+    })
+    const sw = () => view.container.querySelector('[role="switch"]')
+    click(sw())
+    await act(async () => {})
+    await act(async () => finishEvent('off'))
+    expect(sw()?.getAttribute('aria-checked')).toBe('true')
   })
 })

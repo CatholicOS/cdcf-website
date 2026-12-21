@@ -426,75 +426,101 @@ describe('switching off while turning on', () => {
     await refreshPushSubscription('en', 'a@example.org')
     expect(subscription).toBeNull()
   })
+})
 
-  it('in another tab waits for a restoration and then undoes it', async () => {
-    permission = 'granted'
-    let queue: Promise<unknown> = Promise.resolve()
-    Object.defineProperty(navigator, 'locks', {
-      configurable: true,
-      value: {
-        request: (_name: string, fn: () => Promise<unknown>) => {
-          const run = queue.then(fn, fn)
-          queue = run.catch(() => undefined)
-          return run
-        },
-      },
-    })
-    await enablePush('en', 'a@example.org')
-    await removeThisDevice()
-    let finishPost: (r: Response) => void = () => {}
-    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (url === '/api/push/key') return json({ key: 'BAAA' })
-      if (init?.method === 'POST')
-        return new Promise<Response>((r) => (finishPost = r))
-      return json({ deleted: true })
-    })
-    const restoring = refreshPushSubscription('en', 'a@example.org')
-    await new Promise((r) => setTimeout(r, 0))
-    const off = disablePush()
-    finishPost(json({ saved: true }, 201))
-    await restoring
-    expect(await off).toBe('off')
-    expect(subscription).toBeNull()
-    expect(await pushResumable('a@example.org')).toBe(false)
-    Reflect.deleteProperty(navigator, 'locks')
-  })
-
-  it('in another tab first stops a restoration that has not started', async () => {
-    permission = 'granted'
-    let release: () => void = () => {}
+describe('across tabs', () => {
+  /** A second tab: its own copy of the module, sharing the browser. */
+  const otherTab = async () => {
+    vi.resetModules()
+    return await import('./push-client')
+  }
+  let names: string[]
+  let release: () => void
+  const blockLock = () => {
+    names = []
     let queue: Promise<unknown> = new Promise<void>((r) => (release = r))
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
       value: {
-        request: (_name: string, fn: () => Promise<unknown>) => {
+        request: (name: string, fn: () => Promise<unknown>) => {
+          names.push(name)
           const run = queue.then(fn, fn)
           queue = run.catch(() => undefined)
           return run
         },
       },
     })
+  }
+  const markWanted = async (key: string) => {
+    const digest = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(key)
+    )
     localStorage.setItem(
       'cdcf_push_wanted_by',
-      // SHA-256 of a@example.org, as enablePush stores it.
-      Array.from(
-        new Uint8Array(
-          await crypto.subtle.digest(
-            'SHA-256',
-            new TextEncoder().encode('a@example.org')
-          )
-        ),
-        (b) => b.toString(16).padStart(2, '0')
+      Array.from(new Uint8Array(digest), (b) =>
+        b.toString(16).padStart(2, '0')
       ).join('')
     )
-    const off = disablePush()
-    const restoring = refreshPushSubscription('en', 'a@example.org')
+  }
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'locks')
+  })
+
+  it('switching off takes the push lock', async () => {
+    blockLock()
     release()
+    await disablePush()
+    expect(names).toContain('cdcf-push')
+  })
+
+  it('switching off unsubscribes at once, even while another tab holds the lock', async () => {
+    permission = 'granted'
+    subscription = sub()
+    const s = subscription
+    blockLock()
+    void disablePush()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(s.unsubscribe).toHaveBeenCalled()
+    release()
+  })
+
+  it('a restoration that passed its first check is stopped by an Off in another tab', async () => {
+    permission = 'granted'
+    vi.stubGlobal('BroadcastChannel', undefined)
+    await markWanted('a@example.org')
+    blockLock()
+    const restorer = await otherTab()
+    const restoring = restorer.refreshPushSubscription('en', 'a@example.org')
+    await new Promise((r) => setTimeout(r, 0))
+    const switcher = await otherTab()
+    const off = switcher.disablePush()
+    release()
+    await restoring
     await off
+    expect(posts()).toHaveLength(0)
+    expect(subscription).toBeNull()
+  })
+
+  it('a sign-out in another tab stops a restoration that has not subscribed yet', async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    let registered: () => void = () => {}
+    register.mockImplementation(
+      () => new Promise((r) => (registered = () => r(registration)))
+    )
+    const restorer = await otherTab()
+    const restoring = restorer.refreshPushSubscription('en', 'a@example.org')
+    await vi.waitFor(() => expect(register).toHaveBeenCalled())
+    // Nothing subscribed yet, so the sign-out has nothing to remove.
+    expect(subscription).toBeNull()
+    const signer = await otherTab()
+    await signer.removeThisDevice()
+    registered()
     await restoring
     expect(subscription).toBeNull()
-    expect(posts()).toHaveLength(0)
-    Reflect.deleteProperty(navigator, 'locks')
+    // The member keeps the marker, for their next sign-in.
+    expect(localStorage.getItem('cdcf_push_wanted_by')).not.toBeNull()
   })
 })
 
