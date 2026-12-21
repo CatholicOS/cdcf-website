@@ -3,6 +3,12 @@ export type PushState = 'unsupported' | 'disabled' | 'denied' | 'off' | 'on'
 const SAVED_AT = 'cdcf_push_saved_at'
 const SAVED_FOR = 'cdcf_push_saved_for'
 const RESAVE_MS = 24 * 60 * 60 * 1000
+/**
+ * Fingerprint of the member who turned phone notifications on here. Signing
+ * out keeps it, so that the same member signing in again gets them back;
+ * turning the switch off removes it.
+ */
+const WANTED_BY = 'cdcf_push_wanted_by'
 
 /** Bumped by sign-out so a pending enablePush() cannot keep a subscription. */
 let generation = 0
@@ -47,6 +53,41 @@ function remember(on: boolean, savedFor = '') {
     }
   } catch {
     /* storage unavailable */
+  }
+}
+
+function setWantedBy(who: string) {
+  try {
+    if (who) localStorage.setItem(WANTED_BY, who)
+    else localStorage.removeItem(WANTED_BY)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Whether this member turned notifications on here and no longer has them. */
+async function wantedBy(userKey?: string): Promise<boolean> {
+  const who = await fingerprint(userKey)
+  if (who === '') return false
+  try {
+    return localStorage.getItem(WANTED_BY) === who
+  } catch {
+    return false
+  }
+}
+
+/**
+ * True when the signed-in member turned phone notifications on here, signing
+ * out turned them off, and the browser would not turn them on again without
+ * a tap (iPhone): the switch then offers to.
+ */
+export async function pushResumable(userKey?: string): Promise<boolean> {
+  try {
+    if (!supported() || Notification.permission === 'denied') return false
+    if (await currentSubscription()) return false
+    return await wantedBy(userKey)
+  } catch {
+    return false
   }
 }
 
@@ -168,7 +209,9 @@ async function subscribeAndSave(
       await created?.unsubscribe().catch(() => false)
       return 'off'
     }
-    remember(true, await fingerprint(userKey))
+    const who = await fingerprint(userKey)
+    remember(true, who)
+    if (who) setWantedBy(who)
     return 'on'
   } catch {
     // The save never completed: do not leave a device the server lacks.
@@ -204,6 +247,7 @@ export async function removeThisDevice(): Promise<void> {
 }
 
 export async function disablePush(): Promise<PushState> {
+  setWantedBy('')
   await removeThisDevice()
   return pushState()
 }
@@ -211,7 +255,8 @@ export async function disablePush(): Promise<PushState> {
 /**
  * Keeps the server row alive: re-saves at most once per 24 hours, and at
  * once when a different member is signed in than the one it was saved for
- * (a shared device).
+ * (a shared device). With no subscription, subscribes again when the member
+ * signed in is the one who turned notifications on here (see WANTED_BY).
  */
 export async function refreshPushSubscription(
   lang: string,
@@ -220,7 +265,14 @@ export async function refreshPushSubscription(
   try {
     if (!supported() || Notification.permission !== 'granted') return
     const sub = await currentSubscription()
-    if (!sub) return
+    if (!sub) {
+      // Signed out and in again: the same member gets them back.
+      if (await wantedBy(userKey)) {
+        const started = generation
+        await withPushLock(() => subscribeAndSave(lang, userKey, started))
+      }
+      return
+    }
     const who = await fingerprint(userKey)
     let saved = 0
     let savedFor = ''

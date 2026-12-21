@@ -88,3 +88,10 @@ the Home Screen:
 
 For the privacy policy: a device's push address is stored to send review
 notifications and deleted on sign-out or when the device turns them off.
+
+The device keeps only a SHA-256 fingerprint of the member who turned them on
+(`cdcf_push_wanted_by` in local storage), so that the same member signing in
+again gets them back without touching the switch; turning the switch off
+removes it, and a different member signing in does not get them. A browser
+that will not subscribe without a tap (iPhone) shows "Turned off when you
+signed out. Tap to turn them on again." under the switch instead.

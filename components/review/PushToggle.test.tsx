@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const pushState = vi.fn()
 const enablePush = vi.fn()
 const disablePush = vi.fn()
+const pushResumable = vi.fn()
 vi.mock('@/lib/push-client', () => ({
   pushState: () => pushState(),
+  pushResumable: (k?: string) => pushResumable(k),
   enablePush: (l: string) => enablePush(l),
   disablePush: () => disablePush(),
 }))
@@ -18,6 +20,8 @@ beforeEach(() => {
   pushState.mockReset()
   enablePush.mockReset()
   disablePush.mockReset()
+  pushResumable.mockReset()
+  pushResumable.mockResolvedValue(false)
 })
 
 async function mount() {
@@ -62,5 +66,26 @@ describe('PushToggle', () => {
     await act(async () => {})
     expect(disablePush).toHaveBeenCalled()
     expect(sw()?.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('offers to turn them on again after signing out and in', async () => {
+    pushState.mockResolvedValue('off')
+    pushResumable.mockResolvedValue(true)
+    enablePush.mockResolvedValue('on')
+    const view = renderDom(<PushToggle userKey="a@example.org" />)
+    await act(async () => {})
+    expect(pushResumable).toHaveBeenCalledWith('a@example.org')
+    expect(view.container.textContent).toContain(
+      'Turned off when you signed out. Tap to turn them on again.'
+    )
+    click(view.container.querySelector('[role="switch"]'))
+    await act(async () => {})
+    expect(view.container.textContent).not.toContain('Turned off')
+  })
+
+  it('says nothing more when they were never turned on here', async () => {
+    pushState.mockResolvedValue('off')
+    const { container } = await mount()
+    expect(container.textContent).not.toContain('Turned off')
   })
 })

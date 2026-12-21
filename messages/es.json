@@ -532,6 +532,7 @@
       "pushLabel": "Notificaciones en el teléfono",
       "pushUnsupported": "No disponible en este navegador. En un iPhone, primero añada el sitio a la pantalla de inicio.",
       "pushDenied": "Bloqueadas en este navegador. Permita las notificaciones para este sitio en la configuración del sitio del navegador.",
+      "pushResume": "Se desactivaron al cerrar sesión. Toca para volver a activarlas.",
       "event": {
         "submission_received": "Nueva propuesta: {title}",
         "referral_received": "Nueva recomendación de la comunidad: {title}",

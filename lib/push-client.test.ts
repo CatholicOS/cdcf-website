@@ -4,6 +4,7 @@ import {
   disablePush,
   enablePush,
   pushState,
+  pushResumable,
   refreshPushSubscription,
   removeThisDevice,
   urlBase64ToUint8Array,
@@ -340,6 +341,62 @@ describe('refreshPushSubscription', () => {
     permission = 'granted'
     await refreshPushSubscription('en')
     expect(posts()).toHaveLength(0)
+  })
+})
+
+describe('after signing out and in again', () => {
+  it('subscribes again for the member who turned it on', async () => {
+    permission = 'granted'
+    await enablePush('en', 'a@example.org')
+    await removeThisDevice()
+    expect(subscription).toBeNull()
+    await refreshPushSubscription('it', 'a@example.org')
+    expect(subscription).not.toBeNull()
+    expect(posts()).toHaveLength(2)
+    expect(JSON.parse(posts()[1][1].body).lang).toBe('it')
+  })
+
+  it('does not subscribe for another member', async () => {
+    permission = 'granted'
+    await enablePush('en', 'a@example.org')
+    await removeThisDevice()
+    await refreshPushSubscription('en', 'b@example.org')
+    expect(subscription).toBeNull()
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('does not subscribe after the switch was turned off', async () => {
+    permission = 'granted'
+    await enablePush('en', 'a@example.org')
+    await disablePush()
+    await refreshPushSubscription('en', 'a@example.org')
+    expect(subscription).toBeNull()
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('stays off when the browser refuses without a tap', async () => {
+    permission = 'granted'
+    await enablePush('en', 'a@example.org')
+    await removeThisDevice()
+    registration.pushManager.subscribe.mockRejectedValueOnce(
+      new DOMException('gesture', 'NotAllowedError')
+    )
+    await refreshPushSubscription('en', 'a@example.org')
+    expect(subscription).toBeNull()
+    expect(await pushResumable('a@example.org')).toBe(true)
+  })
+
+  it('is resumable only for the member who turned it on', async () => {
+    permission = 'granted'
+    await enablePush('en', 'a@example.org')
+    expect(await pushResumable('a@example.org')).toBe(false)
+    await removeThisDevice()
+    expect(await pushResumable('a@example.org')).toBe(true)
+    expect(await pushResumable('b@example.org')).toBe(false)
+    expect(await pushResumable()).toBe(false)
+    await refreshPushSubscription('en', 'b@example.org')
+    await disablePush()
+    expect(await pushResumable('a@example.org')).toBe(false)
   })
 })
 

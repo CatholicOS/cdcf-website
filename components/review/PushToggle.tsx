@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import {
   disablePush,
   enablePush,
+  pushResumable,
   pushState,
   type PushState,
 } from '@/lib/push-client'
@@ -19,6 +20,8 @@ export function PushToggle({ userKey }: { userKey?: string }) {
   const locale = useLocale()
   const [state, setState] = useState<PushState | null>(null)
   const [busy, setBusy] = useState(false)
+  // Turned on here by this member, then turned off by signing out.
+  const [resumable, setResumable] = useState(false)
   const labelId = useId()
 
   useEffect(() => {
@@ -26,10 +29,13 @@ export function PushToggle({ userKey }: { userKey?: string }) {
     void pushState().then((s) => {
       if (live) setState(s)
     })
+    void pushResumable(userKey).then((r) => {
+      if (live) setResumable(r)
+    })
     return () => {
       live = false
     }
-  }, [])
+  }, [userKey])
 
   if (state === null || state === 'disabled') return null
 
@@ -42,6 +48,7 @@ export function PushToggle({ userKey }: { userKey?: string }) {
 
   const flip = async () => {
     setBusy(true)
+    setResumable(false)
     try {
       setState(
         state === 'on' ? await disablePush() : await enablePush(locale, userKey)
@@ -81,6 +88,9 @@ export function PushToggle({ userKey }: { userKey?: string }) {
             />
           </button>
         </div>
+      )}
+      {!hint && state === 'off' && resumable && (
+        <p className="mt-1 text-xs text-gray-500">{t('pushResume')}</p>
       )}
     </div>
   )
