@@ -12,7 +12,7 @@ activity, and phone notifications carry review notices only.
 
 ## Goals
 
-- A bell notice "New article: *title*" to every signed-in reader when an
+- A bell notice "New article: _title_" to every signed-in reader when an
   article first becomes public in the reader's language.
 - Each reader has a language: the last one they browsed in, or one they
   chose in the account menu.
@@ -140,7 +140,7 @@ de`) and `cdcf_reader_lang_chosen` (`1` when chosen in the menu).
 - `AuthButton` shows the bell for every signed-in user; `notices` is true
   for everyone. The activity indicator and its live stream are unchanged
   (role `none` still has no indicator).
-- `NoticeItem` renders `new_article`: "New article: *title*", linking to
+- `NoticeItem` renders `new_article`: "New article: _title_", linking to
   `data.url` (external for Substack, `target` none).
 - Subscribers poll `/api/notifications/count` as the bell already does
   (55 s while the tab is visible, and on navigation).
