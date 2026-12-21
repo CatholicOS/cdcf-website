@@ -33,7 +33,7 @@ describe('highlightCode', () => {
     const out = highlightCode(
       block('def greet(name):\n    return name', ' class="language-python"')
     )
-    expect(out).toContain('<code class="hljs language-python">')
+    expect(out).toContain('<code class="language-python hljs">')
     expect(out).toContain('<span class="hljs-keyword">def</span>')
   })
 
@@ -109,5 +109,60 @@ describe('highlightCode', () => {
     )
     expect(out).toContain('language-sql')
     expect(out).toContain('language-diff')
+  })
+
+  it('colours a block naming nginx', () => {
+    const out = highlightCode(
+      block(
+        'server {\n  listen 80;\n  server_name example.org;\n}',
+        ' class="language-nginx"'
+      )
+    )
+    expect(out).toContain('language-nginx')
+    expect(out).toContain('<span class="hljs-')
+  })
+
+  it('colours a block naming dockerfile', () => {
+    const out = highlightCode(
+      block(
+        'FROM node:22\nRUN npm ci\nCMD [&quot;npm&quot;, &quot;start&quot;]',
+        ' class="language-dockerfile"'
+      )
+    )
+    expect(out).toContain('language-dockerfile')
+    expect(out).toContain('<span class="hljs-')
+  })
+
+  it('decodes each entity once', () => {
+    const out = highlightCode(
+      block('const x = &quot;&#x26;lt;&quot;;', ' class="language-javascript"')
+    )
+    expect(out).toContain('&amp;lt;')
+    expect(out).not.toContain('&amp;amp;')
+    expect(out).not.toContain('&lt;;')
+  })
+
+  it('keeps the attributes of the code element', () => {
+    const out = highlightCode(
+      block(
+        'def f():\n    return 1',
+        ' id="sample" data-x="1" class="foo language-python" style="color:red"'
+      )
+    )
+    expect(out).toContain('id="sample"')
+    expect(out).toContain('data-x="1"')
+    expect(out).toContain('style="color:red"')
+    const cls = /<code[^>]*\sclass="([^"]*)"/.exec(out)?.[1].split(/\s+/)
+    expect(cls).toEqual(
+      expect.arrayContaining(['foo', 'hljs', 'language-python'])
+    )
+    expect(cls?.filter((c) => c === 'language-python')).toHaveLength(1)
+  })
+
+  it('handles a long hostile input quickly', () => {
+    const start = Date.now()
+    highlightCode(block(' '.repeat(200000) + 'x'))
+    highlightCode('<pre><code>'.repeat(3000))
+    expect(Date.now() - start).toBeLessThan(2000)
   })
 })

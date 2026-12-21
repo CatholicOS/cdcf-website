@@ -1,5 +1,11 @@
 import hljs from 'highlight.js/lib/common'
+import dockerfile from 'highlight.js/lib/languages/dockerfile'
+import nginx from 'highlight.js/lib/languages/nginx'
 import { decodeEntities } from './decode-entities'
+
+// The common bundle has neither; GUESSES and `language-x` classes need them.
+hljs.registerLanguage('nginx', nginx)
+hljs.registerLanguage('dockerfile', dockerfile)
 
 /**
  * Languages a block without a name may be guessed as. Python, PHP and CSS
@@ -30,6 +36,20 @@ function namedLanguage(attrs: string): string | null {
   const cls = /\bclass\s*=\s*(["'])(.*?)\1/i.exec(attrs)?.[2] ?? ''
   const name = /(?:^|\s)lang(?:uage)?-([\w+#-]+)/i.exec(cls)?.[1]
   return name && hljs.getLanguage(name) ? name.toLowerCase() : null
+}
+
+/** The code element's attributes, its class list merged with the highlighting classes. */
+function withHighlightClasses(attrs: string, language: string): string {
+  const added = ['hljs', `language-${language}`]
+  const CLASS = /(\sclass\s*=\s*)(["'])(.*?)\2/i
+  if (CLASS.test(attrs)) {
+    return attrs.replace(CLASS, (_, eq, quote, value) => {
+      const kept = value.split(/\s+/).filter(Boolean)
+      const all = [...kept, ...added.filter((c) => !kept.includes(c))]
+      return `${eq}${quote}${all.join(' ')}${quote}`
+    })
+  }
+  return `${attrs} class="${added.join(' ')}"`
 }
 
 function isJson(text: string): boolean {
@@ -77,6 +97,6 @@ export function highlightCode(html: string): string {
     const text = decodeEntities(inner)
     const result = colour(text, namedLanguage(codeAttrs))
     if (!result) return whole
-    return `<pre${preAttrs}><code class="hljs language-${result.language}">${result.html}</code></pre>`
+    return `<pre${preAttrs}><code${withHighlightClasses(codeAttrs, result.language)}>${result.html}</code></pre>`
   })
 }

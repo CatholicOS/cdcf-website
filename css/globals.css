@@ -148,27 +148,33 @@ h6 {
   color: #9ca3af;
   font-style: italic;
 }
+
 .prose pre code.hljs .hljs-keyword,
 .prose pre code.hljs .hljs-selector-tag,
 .prose pre code.hljs .hljs-type,
 .prose pre code.hljs .hljs-section {
   color: #ff7b72;
 }
+
 .prose pre code.hljs .hljs-string,
 .prose pre code.hljs .hljs-regexp,
 .prose pre code.hljs .hljs-symbol {
   color: #a5d6ff;
 }
+
 .prose pre code.hljs .hljs-number,
 .prose pre code.hljs .hljs-literal,
 .prose pre code.hljs .hljs-meta {
   color: #79c0ff;
 }
+
 .prose pre code.hljs .hljs-title,
+/* stylelint-disable-next-line selector-class-pattern */
 .prose pre code.hljs .hljs-title.function_,
 .prose pre code.hljs .hljs-built_in {
   color: #d2a8ff;
 }
+
 .prose pre code.hljs .hljs-attr,
 .prose pre code.hljs .hljs-attribute,
 .prose pre code.hljs .hljs-variable,
@@ -177,9 +183,11 @@ h6 {
 .prose pre code.hljs .hljs-name {
   color: #ffa657;
 }
+
 .prose pre code.hljs .hljs-addition {
   color: #7ee787;
 }
+
 .prose pre code.hljs .hljs-deletion {
   color: #ffa198;
 }
