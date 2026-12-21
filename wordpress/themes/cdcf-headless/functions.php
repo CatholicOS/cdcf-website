@@ -820,6 +820,7 @@ add_action('redis_queue_job_completed', 'cdcf_activity_on_job_completed', 10, 2)
 add_action('redis_queue_job_retried', 'cdcf_activity_on_job_retried', 10, 4);
 add_action('redis_queue_job_permanently_failed', 'cdcf_activity_on_job_permanently_failed', 10, 2);
 require_once __DIR__ . '/includes/handlers/notifications.php';
+require_once __DIR__ . '/includes/notices/reader-language.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.
 if (is_readable(__DIR__ . '/vendor/autoload.php')) {
@@ -911,6 +912,23 @@ add_action('rest_api_init', function () {
         'args'                => [
             'ids' => ['required' => false, 'type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 200, 'default' => [], 'sanitize_callback' => 'cdcf_review_sanitize_id_list', 'validate_callback' => 'rest_validate_request_arg'],
             'all' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/me/reader-language', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_reader_language_get',
+            'permission_callback' => $signed_in,
+        ],
+        [
+            'methods'             => 'PUT',
+            'callback'            => 'cdcf_rest_reader_language_put',
+            'permission_callback' => $signed_in,
+            'args'                => [
+                'lang'   => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_key'],
+                'chosen' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+                'follow' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+            ],
         ],
     ]);
 });

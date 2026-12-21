@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+use Brain\Monkey;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Tests for includes/notices/reader-language.php.
+ */
+final class ReaderLanguageTest extends TestCase
+{
+    /** @var array<string, string> user meta, keyed "user:key" */
+    private array $meta = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Monkey\setUp();
+        $this->meta = [];
+        Functions\when('get_user_meta')->alias(fn($u, $k) => $this->meta["$u:$k"] ?? '');
+        Functions\when('update_user_meta')->alias(function ($u, $k, $v) {
+            $this->meta["$u:$k"] = $v;
+            return true;
+        });
+        Functions\when('delete_user_meta')->alias(function ($u, $k) {
+            unset($this->meta["$u:$k"]);
+            return true;
+        });
+        Functions\when('rest_ensure_response')->returnArg(1);
+        Functions\when('get_current_user_id')->justReturn(5);
+    }
+
+    protected function tearDown(): void
+    {
+        Monkey\tearDown();
+        parent::tearDown();
+    }
+
+    private function request(array $params): WP_REST_Request
+    {
+        $r = new WP_REST_Request();
+        foreach ($params as $k => $v) {
+            $r->set_param($k, $v);
+        }
+        return $r;
+    }
+
+    public function test_an_unset_language_is_english(): void
+    {
+        $this->assertSame('en', cdcf_reader_language(5));
+    }
+
+    public function test_browsing_records_the_language(): void
+    {
+        $this->assertSame(['lang' => 'it', 'chosen' => false], cdcf_set_reader_language(5, 'it', false));
+        $this->assertSame('it', $this->meta['5:' . CDCF_READER_LANGUAGE_META]);
+    }
+
+    public function test_browsing_does_not_overwrite_a_choice(): void
+    {
+        $this->meta['5:' . CDCF_READER_LANGUAGE_META] = 'de';
+        $this->meta['5:' . CDCF_READER_LANGUAGE_CHOSEN_META] = '1';
+
+        $this->assertSame(['lang' => 'de', 'chosen' => true], cdcf_set_reader_language(5, 'it', false));
+        $this->assertSame('de', $this->meta['5:' . CDCF_READER_LANGUAGE_META]);
+    }
+
+    public function test_choosing_sets_and_marks_it(): void
+    {
+        $this->assertSame(['lang' => 'fr', 'chosen' => true], cdcf_set_reader_language(5, 'fr', true));
+        $this->assertSame('fr', $this->meta['5:' . CDCF_READER_LANGUAGE_META]);
+        $this->assertSame('1', $this->meta['5:' . CDCF_READER_LANGUAGE_CHOSEN_META]);
+    }
+
+    public function test_follow_clears_the_choice(): void
+    {
+        $this->meta['5:' . CDCF_READER_LANGUAGE_META] = 'de';
+        $this->meta['5:' . CDCF_READER_LANGUAGE_CHOSEN_META] = '1';
+
+        $this->assertSame(['lang' => 'it', 'chosen' => false], cdcf_set_reader_language(5, 'it', false, true));
+        $this->assertArrayNotHasKey('5:' . CDCF_READER_LANGUAGE_CHOSEN_META, $this->meta);
+    }
+
+    public function test_put_rejects_an_unknown_language(): void
+    {
+        $out = cdcf_rest_reader_language_put($this->request(['lang' => 'xx', 'chosen' => false, 'follow' => false]));
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame('invalid_language', $out->get_error_code());
+        $this->assertSame(400, $out->get_error_data()['status']);
+    }
+
+    public function test_get_answers_lang_and_chosen(): void
+    {
+        $this->meta['5:' . CDCF_READER_LANGUAGE_META] = 'pt';
+
+        $this->assertSame(['lang' => 'pt', 'chosen' => false], cdcf_rest_reader_language_get($this->request([])));
+    }
+}

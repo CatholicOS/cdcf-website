@@ -283,6 +283,7 @@ require_once __DIR__ . '/../includes/activity/rounds.php';
 require_once __DIR__ . '/../includes/activity/history.php';
 require_once __DIR__ . '/../includes/handlers/activity.php';
 require_once __DIR__ . '/../includes/handlers/notifications.php';
+require_once __DIR__ . '/../includes/notices/reader-language.php';
 require_once __DIR__ . '/../includes/push/subscriptions.php';
 require_once __DIR__ . '/../includes/handlers/push.php';
 require_once __DIR__ . '/../includes/push/strings.php';
