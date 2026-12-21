@@ -96,20 +96,12 @@ function cdcf_push_transmit(array $subscription, string $json): int {
 }
 
 /**
- * Push one event to every device of one member now.
+ * Send one JSON payload to every device of one user now, dropping devices
+ * that are stale or gone.
  *
  * @return 'sent'|'skipped'|'failed' 'sent' when any device got it.
  */
-function cdcf_push_deliver_review(int $user_id, int $event_id): string {
-    // Keys removed after the job was queued: not a device failure.
-    if (!cdcf_push_enabled()) {
-        return 'skipped';
-    }
-    $payload = cdcf_push_review_payload($user_id, $event_id);
-    if ($payload === null) {
-        return 'skipped';
-    }
-    $json = (string) wp_json_encode($payload);
+function cdcf_push_deliver_json(int $user_id, string $json): string {
     $any_sent = false;
     $any_failed = false;
     $cutoff = time() - CDCF_PUSH_STALE_DAYS * DAY_IN_SECONDS;
@@ -134,6 +126,23 @@ function cdcf_push_deliver_review(int $user_id, int $event_id): string {
 }
 
 /**
+ * Push one event to every device of one member now.
+ *
+ * @return 'sent'|'skipped'|'failed' 'sent' when any device got it.
+ */
+function cdcf_push_deliver_review(int $user_id, int $event_id): string {
+    // Keys removed after the job was queued: not a device failure.
+    if (!cdcf_push_enabled()) {
+        return 'skipped';
+    }
+    $payload = cdcf_push_review_payload($user_id, $event_id);
+    if ($payload === null) {
+        return 'skipped';
+    }
+    return cdcf_push_deliver_json($user_id, (string) wp_json_encode($payload));
+}
+
+/**
  * Queue (or, without the queue, run) one member's push for an event.
  *
  * @return 'queued'|'sent'|'skipped'|'failed'
@@ -147,4 +156,86 @@ function cdcf_push_send_review(int $user_id, int $event_id): string {
         return 'queued';
     }
     return cdcf_push_deliver_review($user_id, $event_id);
+}
+
+/** Notice kinds that are pushed here, in every language. */
+function cdcf_push_notice_kinds(): array {
+    return ['new_article', 'translation_complete', 'translation_failed'];
+}
+
+/**
+ * @return array{title:string, body:string, url:string, tag:string}|null
+ *   null when the row is not that user's, is gone, or its kind has no label.
+ */
+function cdcf_push_notice_payload(int $user_id, int $notice_id): ?array {
+    global $wpdb;
+    $table = cdcf_notifications_table();
+    $row   = $wpdb->get_row(
+        $wpdb->prepare("SELECT id, user_id, kind, post_id, data FROM {$table} WHERE id = %d", $notice_id),
+        ARRAY_A
+    );
+    if (!is_array($row) || (int) $row['user_id'] !== $user_id) {
+        return null;
+    }
+    $lang   = cdcf_reader_language($user_id);
+    $labels = cdcf_push_notice_labels();
+    $kind   = (string) $row['kind'];
+    $title  = $labels[$lang][$kind] ?? $labels['en'][$kind] ?? null;
+    if ($title === null) {
+        return null;
+    }
+    $data = json_decode((string) $row['data'], true);
+    $data = is_array($data) ? $data : [];
+    $link = (string) ($data['link'] ?? '');
+    $host = strtolower((string) parse_url($link, PHP_URL_HOST));
+    $outside = $host === 'substack.com' || str_ends_with($host, '.substack.com');
+    if ($outside || !preg_match('~^https?://~i', $link)) {
+        // The service worker opens only the site's own addresses.
+        $link = ($lang === 'en' ? '' : '/' . $lang) . '/notifications';
+    }
+    return [
+        'title' => $title,
+        'body'  => (string) ($data['title'] ?? ''),
+        'url'   => $link,
+        'tag'   => 'notice-' . (int) $row['post_id'],
+    ];
+}
+
+/**
+ * Push one general notice to every device of its recipient now.
+ *
+ * @return 'sent'|'skipped'|'failed'
+ */
+function cdcf_push_deliver_notice(int $user_id, int $notice_id): string {
+    if (!cdcf_push_enabled()) {
+        return 'skipped';
+    }
+    $payload = cdcf_push_notice_payload($user_id, $notice_id);
+    if ($payload === null) {
+        return 'skipped';
+    }
+    return cdcf_push_deliver_json($user_id, (string) wp_json_encode($payload));
+}
+
+/**
+ * Queue (or, without the queue, deliver now) a push of a general notice to
+ * each recipient who has a device. Hooked on `cdcf_notification_written`.
+ *
+ * @param list<int>        $user_ids
+ * @param array<int, int>  $ids_by_user user id => notice id
+ */
+function cdcf_push_send_notices(string $kind, int $post_id, array $user_ids, array $ids_by_user = []): void {
+    unset($post_id);
+    if (!in_array($kind, cdcf_push_notice_kinds(), true) || !cdcf_push_enabled()) {
+        return;
+    }
+    foreach (array_unique(array_map('intval', $user_ids)) as $user_id) {
+        $notice_id = (int) ($ids_by_user[$user_id] ?? 0);
+        if ($user_id <= 0 || $notice_id <= 0 || cdcf_push_user_subscriptions($user_id) === []) {
+            continue;
+        }
+        if (!cdcf_notice_enqueue(['push' => ['user_id' => $user_id, 'notice_id' => $notice_id]])) {
+            cdcf_push_deliver_notice($user_id, $notice_id);
+        }
+    }
 }

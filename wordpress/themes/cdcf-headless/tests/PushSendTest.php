@@ -49,6 +49,12 @@ final class PushSendTest extends TestCase
             $this->transmitted[] = [$sub['id'], $json];
             return $this->statuses[$sub['id']] ?? 201;
         });
+        $this->noticeQueue = [];
+        $this->noticeQueued = true;
+        Functions\when('cdcf_notice_enqueue')->alias(function (array $p): bool {
+            $this->noticeQueue[] = $p;
+            return $this->noticeQueued;
+        });
         Functions\when('cdcf_review_enqueue_email')->alias(function (array $p): bool {
             $this->payloads[] = $p;
             return false;
@@ -223,5 +229,121 @@ final class PushSendTest extends TestCase
 
         $this->assertSame('aes128gcm', $sub->getContentEncoding());
         $this->assertSame('https://push.example/1', $sub->getEndpoint());
+    }
+
+    // ---- general notices ----
+
+    private array $noticeQueue = [];
+    private bool $noticeQueued = true;
+    private FakeWpdb $noticeDb;
+
+    private function noticeSetup(string $lang = 'it', array $row = []): void
+    {
+        $this->noticeDb = new FakeWpdb();
+        $GLOBALS['wpdb'] = $this->noticeDb;
+        $this->noticeDb->results[] = $row + [
+            'id' => 11, 'user_id' => 3, 'kind' => 'new_article', 'post_id' => 77,
+            'data' => json_encode(['title' => 'Hello <b>', 'link' => 'https://example.org/it/x', 'lang' => $lang]),
+        ];
+        Functions\when('cdcf_reader_language')->justReturn($lang);
+        Functions\when('wp_json_encode')->alias(static fn($v) => json_encode($v));
+    }
+
+    public function test_notices_are_pushed_only_to_users_with_devices(): void
+    {
+        $this->noticeQueue = [];
+        $this->noticeQueued = true;
+        Functions\when('cdcf_push_user_subscriptions')->alias(fn(int $uid) => $uid === 3 ? [$this->sub(1)] : []);
+
+        cdcf_push_send_notices('new_article', 77, [3, 4], [3 => 11, 4 => 12]);
+
+        $this->assertSame([['push' => ['user_id' => 3, 'notice_id' => 11]]], $this->noticeQueue);
+    }
+
+    public function test_nothing_is_queued_when_push_is_off(): void
+    {
+        $this->noticeQueue = [];
+        Functions\when('cdcf_push_enabled')->justReturn(false);
+        $this->subs = [$this->sub(1)];
+
+        cdcf_push_send_notices('new_article', 77, [3], [3 => 11]);
+
+        $this->assertSame([], $this->noticeQueue);
+    }
+
+    public function test_review_kinds_are_not_pushed_here(): void
+    {
+        $this->noticeQueue = [];
+        $this->subs = [$this->sub(1)];
+
+        cdcf_push_send_notices('review_x', 77, [3], [3 => 11]);
+
+        $this->assertSame([], $this->noticeQueue);
+    }
+
+    public function test_a_user_without_a_notice_id_is_skipped(): void
+    {
+        $this->noticeQueue = [];
+        $this->subs = [$this->sub(1)];
+
+        cdcf_push_send_notices('new_article', 77, [3], []);
+
+        $this->assertSame([], $this->noticeQueue);
+    }
+
+    public function test_without_the_queue_the_notice_is_delivered_inline(): void
+    {
+        $this->noticeQueue = [];
+        $this->noticeQueued = false;
+        $this->subs = [$this->sub(1)];
+        $this->noticeSetup();
+
+        cdcf_push_send_notices('new_article', 77, [3], [3 => 11]);
+
+        $this->assertCount(1, $this->transmitted);
+        unset($GLOBALS['wpdb']);
+    }
+
+    public function test_a_new_article_push_reads_in_the_readers_language(): void
+    {
+        $this->noticeSetup('it');
+
+        $p = cdcf_push_notice_payload(3, 11);
+
+        $this->assertSame('Nuovo articolo', $p['title']);
+        $this->assertSame('Hello <b>', $p['body']);
+        $this->assertSame('https://example.org/it/x', $p['url']);
+        $this->assertSame('notice-77', $p['tag']);
+        $this->assertSame(['title', 'body', 'url', 'tag'], array_keys($p));
+        unset($GLOBALS['wpdb']);
+    }
+
+    public function test_a_substack_link_opens_the_notifications_page(): void
+    {
+        $row = ['data' => json_encode(['title' => 'T', 'link' => 'https://example.substack.com/p/x'])];
+        $this->noticeSetup('it', $row);
+        $this->assertSame('/it/notifications', cdcf_push_notice_payload(3, 11)['url']);
+
+        $this->noticeSetup('en', $row);
+        $this->assertSame('/notifications', cdcf_push_notice_payload(3, 11)['url']);
+        unset($GLOBALS['wpdb']);
+    }
+
+    public function test_someone_elses_notice_is_not_pushed(): void
+    {
+        $this->noticeSetup('it', ['user_id' => 9]);
+
+        $this->assertNull(cdcf_push_notice_payload(3, 11));
+        unset($GLOBALS['wpdb']);
+    }
+
+    public function test_notice_labels_cover_every_kind_and_language(): void
+    {
+        $labels = cdcf_push_notice_labels();
+        foreach (['en', 'it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            foreach (['new_article', 'translation_complete', 'translation_failed'] as $kind) {
+                $this->assertNotEmpty($labels[$lang][$kind] ?? '', "$kind/$lang");
+            }
+        }
     }
 }

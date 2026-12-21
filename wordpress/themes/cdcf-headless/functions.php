@@ -834,6 +834,7 @@ if (is_readable(__DIR__ . '/vendor/autoload.php')) {
 require_once __DIR__ . '/includes/push/subscriptions.php';
 require_once __DIR__ . '/includes/push/strings.php';
 require_once __DIR__ . '/includes/push/send.php';
+add_action('cdcf_notification_written', 'cdcf_push_send_notices', 10, 4);
 require_once __DIR__ . '/includes/handlers/push.php';
 require_once __DIR__ . '/includes/admin/review-access.php';
 // The queued email job needs the redis-queue plugin's base class, which
@@ -977,7 +978,7 @@ add_action('rest_api_init', function () {
         [
             'methods'             => 'POST',
             'callback'            => 'cdcf_rest_push_subscribe',
-            'permission_callback' => 'cdcf_rest_review_permission_view',
+            'permission_callback' => 'cdcf_rest_review_permission_signed_in',
             'args'                => [
                 'endpoint' => ['type' => 'string', 'required' => true, 'sanitize_callback' => 'esc_url_raw'],
                 'p256dh'   => ['type' => 'string', 'required' => true, 'sanitize_callback' => 'sanitize_text_field'],
