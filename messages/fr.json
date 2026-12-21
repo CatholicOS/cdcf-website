@@ -325,7 +325,9 @@
     "signOut": "Se d\u00e9connecter",
     "loading": "Chargement\u2026",
     "editMyBio": "Modifier ma bio",
-    "projectReview": "Évaluation des projets"
+    "projectReview": "Évaluation des projets",
+    "noticesIn": "Avis en",
+    "noticesFollow": "La langue dans laquelle je navigue"
   },
   "MyBio": {
     "title": "Modifier ma bio",

@@ -22,6 +22,9 @@ vi.mock('@/lib/push-client', () => ({
   refreshPushSubscription: async () => {},
 }))
 
+const recordBrowsingLanguage = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('@/lib/reader-language', () => ({ recordBrowsingLanguage }))
+
 import AuthButton from './AuthButton'
 import { renderDom } from '@/components/testing/renderDom'
 
@@ -164,5 +167,13 @@ describe('AuthButton bell', () => {
     await act(async () => {})
     await act(async () => {})
     expect(bellOf(container)).toBeTruthy()
+  })
+})
+
+describe('AuthButton reader language', () => {
+  it('records the browsing language once signed in', async () => {
+    renderDom(<AuthButton />)
+    await act(async () => {})
+    expect(recordBrowsingLanguage).toHaveBeenCalledWith('en', 'a@example.org')
   })
 })

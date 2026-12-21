@@ -325,7 +325,9 @@
     "signOut": "Sign out",
     "loading": "Loading\u2026",
     "editMyBio": "Edit my bio",
-    "projectReview": "Project review"
+    "projectReview": "Project review",
+    "noticesIn": "Notices in",
+    "noticesFollow": "The language I browse in"
   },
   "MyBio": {
     "title": "Edit my bio",

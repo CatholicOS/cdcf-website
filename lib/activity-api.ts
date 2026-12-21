@@ -238,3 +238,24 @@ export async function fetchJobHistory(
     types: r.types ?? [],
   }
 }
+
+export interface ReaderLanguage {
+  lang: string
+  chosen: boolean
+}
+
+export function fetchReaderLanguage(
+  session: Session | null
+): Promise<ReaderLanguage> {
+  return wpRequest(session, '/cdcf/v1/me/reader-language')
+}
+
+export function saveReaderLanguage(
+  session: Session | null,
+  body: { lang: string; chosen: boolean; follow?: boolean }
+): Promise<ReaderLanguage> {
+  return wpRequest(session, '/cdcf/v1/me/reader-language', {
+    method: 'PUT',
+    json: body,
+  })
+}

@@ -325,7 +325,9 @@
     "signOut": "Abmelden",
     "loading": "Wird geladen\u2026",
     "editMyBio": "Meine Bio bearbeiten",
-    "projectReview": "Projektprüfung"
+    "projectReview": "Projektprüfung",
+    "noticesIn": "Hinweise auf",
+    "noticesFollow": "Die Sprache, in der ich surfe"
   },
   "MyBio": {
     "title": "Meine Bio bearbeiten",

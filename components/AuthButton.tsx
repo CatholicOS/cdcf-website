@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSession, signIn } from 'next-auth/react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { ChevronDownIcon, UserIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
 import { Link } from '@/src/i18n/navigation'
 import { NotificationBell } from '@/components/review/NotificationBell'
 import { ActivityIndicator } from '@/components/activity/ActivityIndicator'
 import { removeThisDevice } from '@/lib/push-client'
+import { recordBrowsingLanguage } from '@/lib/reader-language'
+import ReaderLanguageChoice from '@/components/ReaderLanguageChoice'
 import type { ActivityRole } from '@/lib/activity'
 
 /**
@@ -26,6 +28,7 @@ import type { ActivityRole } from '@/lib/activity'
 export default function AuthButton() {
   const { data: session, status } = useSession()
   const t = useTranslations('Auth')
+  const locale = useLocale()
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
   const [hasReviewAccess, setHasReviewAccess] = useState(false)
@@ -110,6 +113,13 @@ export default function AuthButton() {
       })
     return () => controller.abort()
   }, [status])
+
+  // Tell WordPress the language this reader browses in, for notices.
+  const userKey = session?.user?.email ?? session?.user?.name ?? undefined
+  useEffect(() => {
+    if (status !== 'authenticated') return
+    void recordBrowsingLanguage(locale, userKey)
+  }, [status, locale, userKey])
 
   if (status === 'loading') {
     return (
@@ -207,6 +217,7 @@ export default function AuthButton() {
                 {t('projectReview')}
               </Link>
             )}
+            <ReaderLanguageChoice />
             {/*
               Form POST (not next-auth/react's signOut() or next/link or a
               window.location GET) so the request reaches our RP-initiated
