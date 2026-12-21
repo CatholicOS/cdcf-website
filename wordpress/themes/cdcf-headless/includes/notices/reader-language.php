@@ -12,8 +12,8 @@
 
 defined('ABSPATH') || exit;
 
-const CDCF_READER_LANGUAGE_META        = 'cdcf_reader_language';
-const CDCF_READER_LANGUAGE_CHOSEN_META = 'cdcf_reader_language_chosen';
+const CDCF_READER_LANGUAGE_META        = 'cdcf_reader_lang';
+const CDCF_READER_LANGUAGE_CHOSEN_META = 'cdcf_reader_lang_chosen';
 
 /** The website's languages. */
 function cdcf_reader_languages(): array {
