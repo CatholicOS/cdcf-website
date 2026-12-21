@@ -72,6 +72,25 @@ final class FakeWpdb
     public function query(string $sql): int|bool
     {
         $this->queries[] = $sql;
+        if ($this->failInsert && str_starts_with($sql, 'INSERT')) {
+            $this->last_error = 'Duplicate entry';
+            return false;
+        }
+        // A multi-row notice INSERT: also record each row as insert() would,
+        // and answer with the rows written without consuming $results.
+        if (str_starts_with($sql, 'INSERT INTO ' . $this->prefix . 'cdcf_notifications ')
+            && preg_match_all("/\\((\\d+),'((?:[^'\\\\]|\\\\.)*)',(\\d+),'((?:[^'\\\\]|\\\\.)*)','([^']*)'\\)/", $sql, $m, PREG_SET_ORDER)) {
+            foreach ($m as $row) {
+                $this->inserts[] = ['table' => $this->prefix . 'cdcf_notifications', 'data' => [
+                    'user_id'    => (int) $row[1],
+                    'kind'       => stripslashes($row[2]),
+                    'post_id'    => (int) $row[3],
+                    'data'       => stripslashes($row[4]),
+                    'created_at' => $row[5],
+                ]];
+            }
+            return count($m);
+        }
         return array_shift($this->results) ?? 1;
     }
 

@@ -51,7 +51,9 @@ function cdcf_notifications_maybe_upgrade(): void {
 }
 
 /**
- * Write one notification per distinct user, then announce it.
+ * Write one notification per distinct user, then announce it. Rows go in
+ * batches of 500, and their ids are read back after each batch (never
+ * derived from insert_id) so listeners can act on each notice.
  *
  * @param list<int>            $user_ids
  * @param array<string, mixed> $data     Small, display-ready details (JSON).
@@ -63,22 +65,38 @@ function cdcf_notify(array $user_ids, string $kind, int $post_id, array $data): 
     $now     = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
     $json    = (string) wp_json_encode($data);
     $written = 0;
-    foreach (array_values(array_unique(array_map('intval', $user_ids))) as $user_id) {
-        if ($user_id <= 0) {
+    $ids     = [];
+    $users   = array_values(array_filter(
+        array_unique(array_map('intval', $user_ids)),
+        static fn(int $id): bool => $id > 0
+    ));
+    foreach (array_chunk($users, 500) as $batch) {
+        $values = [];
+        foreach ($batch as $user_id) {
+            $values[] = $wpdb->prepare('(%d,%s,%d,%s,%s)', $user_id, $kind, $post_id, $json, $now);
+        }
+        $ok = $wpdb->query(
+            "INSERT INTO {$table} (user_id, kind, post_id, data, created_at) VALUES " . implode(',', $values)
+        );
+        if ($ok === false) {
             continue;
         }
-        $ok = $wpdb->insert($table, [
-            'user_id'    => $user_id,
-            'kind'       => $kind,
-            'post_id'    => $post_id,
-            'data'       => $json,
-            'created_at' => $now,
-        ]);
-        if ($ok) {
-            $written++;
+        $written += count($batch);
+        $rows = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT id, user_id FROM {$table} WHERE kind = %s AND post_id = %d AND created_at = %s AND user_id IN ("
+                . implode(',', $batch) . ')',
+                $kind,
+                $post_id,
+                $now
+            ),
+            ARRAY_A
+        );
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $ids[(int) $row['user_id']] = (int) $row['id'];
         }
     }
-    do_action('cdcf_notification_written', $kind, $post_id, $user_ids);
+    do_action('cdcf_notification_written', $kind, $post_id, $user_ids, $ids);
     return $written;
 }
 

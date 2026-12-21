@@ -49,15 +49,45 @@ final class NotificationsTest extends TestCase
 
     public function test_notify_writes_one_row_per_distinct_user(): void
     {
-        Monkey\Actions\expectDone('cdcf_notification_written')->once()->with('translation_failed', 20, [3, 5, 3]);
+        Monkey\Actions\expectDone('cdcf_notification_written')->once()->with('translation_failed', 20, [3, 5, 3], []);
 
         $written = cdcf_notify([3, 5, 3], 'translation_failed', 20, ['lang' => 'de']);
 
         $this->assertSame(2, $written);
         $this->assertCount(2, $this->wpdb->inserts);
-        $this->assertSame('wp_cdcf_notifications', $this->wpdb->inserts[0]['table']);
-        $this->assertSame([3, 5], array_column(array_column($this->wpdb->inserts, 'data'), 'user_id'));
+        $this->assertStringStartsWith('INSERT INTO wp_cdcf_notifications', $this->wpdb->queries[0]);
+        $this->assertSame(2, substr_count($this->wpdb->queries[0], "'translation_failed'"));
+        $this->assertStringContainsString('(3,', $this->wpdb->queries[0]);
+        $this->assertStringContainsString('(5,', $this->wpdb->queries[0]);
         $this->assertSame('{"lang":"de"}', $this->wpdb->inserts[0]['data']['data']);
+    }
+
+    public function test_rows_are_written_in_batches_of_500(): void
+    {
+        $written = cdcf_notify(range(1, 1201), 'new_article', 20, ['lang' => 'de']);
+
+        $this->assertSame(1201, $written);
+        $inserts = array_values(array_filter($this->wpdb->queries, fn($q) => str_starts_with($q, 'INSERT')));
+        $this->assertCount(3, $inserts);
+        $this->assertSame(500, substr_count($inserts[0], "'new_article'"));
+        $this->assertSame(201, substr_count($inserts[2], "'new_article'"));
+    }
+
+    public function test_the_action_reports_the_ids_by_user(): void
+    {
+        $this->wpdb->results[] = [
+            ['id' => '7', 'user_id' => '3'],
+            ['id' => '8', 'user_id' => '4'],
+        ];
+        Monkey\Actions\expectDone('cdcf_notification_written')->once()->with('new_article', 20, [3, 4], [3 => 7, 4 => 8]);
+
+        $this->assertSame(2, cdcf_notify([3, 4], 'new_article', 20, []));
+
+        $select = $this->wpdb->queries[1];
+        $this->assertStringContainsString('SELECT id, user_id FROM wp_cdcf_notifications', $select);
+        $this->assertStringContainsString("kind = 'new_article'", $select);
+        $this->assertStringContainsString('post_id = 20', $select);
+        $this->assertStringContainsString('user_id IN (3,4)', $select);
     }
 
     public function test_list_is_newest_first_and_counts_unread(): void
