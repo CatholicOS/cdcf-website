@@ -95,3 +95,9 @@ again gets them back without touching the switch; turning the switch off
 removes it, and a different member signing in does not get them. A browser
 that will not subscribe without a tap (iPhone) shows "Turned off when you
 signed out. Tap to turn them on again." under the switch instead.
+
+Two more keys hold nothing about the member: `cdcf_push_epoch`, a counter
+that lets the latest action in any tab (on, off, sign-out) win over earlier
+ones still running, and `cdcf_push_signed_out`, set by signing out and
+cleared when a sign-in starts, so that a tab left open from before the
+sign-out does not turn notifications on again.

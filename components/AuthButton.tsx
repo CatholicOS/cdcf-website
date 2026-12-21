@@ -8,7 +8,7 @@ import clsx from 'clsx'
 import { Link } from '@/src/i18n/navigation'
 import { NotificationBell } from '@/components/review/NotificationBell'
 import { ActivityIndicator } from '@/components/activity/ActivityIndicator'
-import { removeThisDevice } from '@/lib/push-client'
+import { clearSignedOut, removeThisDevice } from '@/lib/push-client'
 import type { ActivityRole } from '@/lib/activity'
 
 /**
@@ -123,7 +123,11 @@ export default function AuthButton() {
     return (
       <button
         type="button"
-        onClick={() => signIn('zitadel')}
+        onClick={() => {
+          // Signing out stopped other tabs from restoring notifications.
+          clearSignedOut()
+          void signIn('zitadel')
+        }}
         className="rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
       >
         {t('signIn')}

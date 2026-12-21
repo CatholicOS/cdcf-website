@@ -2,12 +2,14 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+let session: { status: string; data: unknown } = {
+  status: 'authenticated',
+  data: { user: { name: 'A', email: 'a@example.org' } },
+}
+const order: string[] = []
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({
-    status: 'authenticated',
-    data: { user: { name: 'A', email: 'a@example.org' } },
-  }),
-  signIn: vi.fn(),
+  useSession: () => session,
+  signIn: vi.fn(() => order.push('signIn')),
 }))
 vi.mock('@/src/i18n/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -20,6 +22,7 @@ let finish: () => void = () => {}
 vi.mock('@/lib/push-client', () => ({
   removeThisDevice: () => new Promise<void>((r) => (finish = r)),
   refreshPushSubscription: async () => {},
+  clearSignedOut: () => order.push('clearSignedOut'),
 }))
 
 import AuthButton from './AuthButton'
@@ -73,6 +76,22 @@ describe('AuthButton sign-out', () => {
     expect(posted.getAttribute('action')).toBe('/api/auth/zitadel-signout')
     expect(posted.method.toLowerCase()).toBe('post')
     expect(posted.isConnected).toBe(true)
+  })
+})
+
+describe('AuthButton sign-in', () => {
+  it('lets notifications be restored again before signing in', () => {
+    const before = session
+    session = { status: 'unauthenticated', data: null }
+    order.length = 0
+    try {
+      const { container } = renderDom(<AuthButton />)
+      const btn = present(container.querySelector('button'))
+      act(() => btn.click())
+      expect(order).toEqual(['clearSignedOut', 'signIn'])
+    } finally {
+      session = before
+    }
   })
 })
 

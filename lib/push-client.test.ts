@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  clearSignedOut,
   disablePush,
   enablePush,
   pushState,
@@ -248,6 +249,9 @@ describe('enablePush across tabs', () => {
       return json({ saved: true }, 201)
     })
     const tabA = enablePush('en')
+    // B starts once A's save is under way: started earlier, it would
+    // supersede A before A subscribed.
+    await vi.waitFor(() => expect(post).toBe(1))
     const tabB = enablePush('en')
     expect(await tabA).toBe('off')
     expect(await tabB).toBe('on')
@@ -351,6 +355,7 @@ describe('after signing out and in again', () => {
     await enablePush('en', 'a@example.org')
     await removeThisDevice()
     expect(subscription).toBeNull()
+    clearSignedOut()
     await refreshPushSubscription('it', 'a@example.org')
     expect(subscription).not.toBeNull()
     expect(posts()).toHaveLength(2)
@@ -361,6 +366,7 @@ describe('after signing out and in again', () => {
     permission = 'granted'
     await enablePush('en', 'a@example.org')
     await removeThisDevice()
+    clearSignedOut()
     await refreshPushSubscription('en', 'b@example.org')
     expect(subscription).toBeNull()
     expect(posts()).toHaveLength(1)
@@ -382,6 +388,7 @@ describe('after signing out and in again', () => {
     registration.pushManager.subscribe.mockRejectedValueOnce(
       new DOMException('gesture', 'NotAllowedError')
     )
+    clearSignedOut()
     await refreshPushSubscription('en', 'a@example.org')
     expect(subscription).toBeNull()
     expect(await pushResumable('a@example.org')).toBe(true)
@@ -395,6 +402,7 @@ describe('after signing out and in again', () => {
     expect(await pushResumable('a@example.org')).toBe(true)
     expect(await pushResumable('b@example.org')).toBe(false)
     expect(await pushResumable()).toBe(false)
+    clearSignedOut()
     await refreshPushSubscription('en', 'b@example.org')
     await disablePush()
     expect(await pushResumable('a@example.org')).toBe(false)
@@ -522,6 +530,117 @@ describe('across tabs', () => {
     // The member keeps the marker, for their next sign-in.
     expect(localStorage.getItem('cdcf_push_wanted_by')).not.toBeNull()
   })
+
+  it('an Off in another tab stops a restoration that has not subscribed yet', async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    let registered: () => void = () => {}
+    register.mockImplementation(
+      () => new Promise((r) => (registered = () => r(registration)))
+    )
+    const restorer = await otherTab()
+    const restoring = restorer.refreshPushSubscription('en', 'a@example.org')
+    await vi.waitFor(() => expect(register).toHaveBeenCalled())
+    const switcher = await otherTab()
+    await switcher.disablePush()
+    registered()
+    await restoring
+    expect(subscription).toBeNull()
+    expect(posts()).toHaveLength(0)
+  })
+
+  it('a restoration that starts after a sign-out in another tab does nothing until a new sign-in starts', async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    const signer = await otherTab()
+    await signer.removeThisDevice()
+    // A stale tab, still showing the member signed in, starts its refresh
+    // only now, after the removal was announced.
+    const restorer = await otherTab()
+    await restorer.refreshPushSubscription('en', 'a@example.org')
+    expect(subscription).toBeNull()
+    expect(registration.pushManager.subscribe).not.toHaveBeenCalled()
+    expect(posts()).toHaveLength(0)
+    // The member clicks Sign in again: the next restoration works.
+    signer.clearSignedOut()
+    await restorer.refreshPushSubscription('en', 'a@example.org')
+    expect(subscription).not.toBeNull()
+    expect(posts()).toHaveLength(1)
+  })
+
+  it("an Off's queued cleanup leaves an enable that another tab started later", async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    subscription = sub('https://push.example/old')
+    blockLock()
+    release()
+    let finishDelete: () => void = () => {}
+    let deletes = 0
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method === 'POST') return json({ saved: true }, 201)
+      deletes += 1
+      if (deletes === 1)
+        return new Promise<Response>(
+          (r) => (finishDelete = () => r(json({ deleted: true })))
+        )
+      return json({ deleted: true })
+    })
+    const tabA = await otherTab()
+    const tabB = await otherTab()
+    const off = tabA.disablePush()
+    await vi.waitFor(() => expect(deletes).toBe(1))
+    // While A's DELETE is pending, B turns notifications on again.
+    expect(await tabB.enablePush('en', 'a@example.org')).toBe('on')
+    const enabled = subscription
+    expect(enabled).not.toBeNull()
+    finishDelete()
+    await off
+    // Let A's queued pass run under the lock.
+    await new Promise((r) => setTimeout(r, 0))
+    await tabA.pushState()
+    expect(subscription).toBe(enabled)
+    expect(enabled?.unsubscribe).not.toHaveBeenCalled()
+    expect(localStorage.getItem('cdcf_push_wanted_by')).not.toBeNull()
+    expect(localStorage.getItem('cdcf_push_saved_at')).not.toBeNull()
+    expect(await tabA.pushState()).toBe('on')
+    expect(await tabB.pushState()).toBe('on')
+  })
+})
+
+describe('the signed-out mark', () => {
+  it('is cleared by turning the switch on', async () => {
+    permission = 'granted'
+    await enablePush('en', 'a@example.org')
+    await removeThisDevice()
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe('1')
+    expect(await enablePush('en', 'a@example.org')).toBe('on')
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBeNull()
+  })
+})
+
+describe('a re-save that lands after an Off', () => {
+  it('is deleted again', async () => {
+    permission = 'granted'
+    subscription = sub()
+    let finishPost: (r: Response) => void = () => {}
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method === 'POST')
+        return new Promise<Response>((r) => (finishPost = r))
+      return json({ deleted: true })
+    })
+    const refreshing = refreshPushSubscription('en')
+    await vi.waitFor(() => expect(posts()).toHaveLength(1))
+    await disablePush()
+    finishPost(json({ saved: true }, 201))
+    await refreshing
+    const methods = fetchMock.mock.calls
+      .filter(([u]) => u === '/api/push/subscriptions')
+      .map(([, i]) => i?.method)
+    expect(methods.at(-1)).toBe('DELETE')
+    expect(localStorage.getItem('cdcf_push_saved_at')).toBeNull()
+  })
 })
 
 describe('telling the switch', () => {
@@ -529,6 +648,7 @@ describe('telling the switch', () => {
     permission = 'granted'
     await enablePush('en', 'a@example.org')
     await removeThisDevice()
+    clearSignedOut()
     const heard = vi.fn()
     window.addEventListener(PUSH_CHANGED_EVENT, heard)
     await refreshPushSubscription('en', 'a@example.org')

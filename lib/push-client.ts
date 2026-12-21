@@ -10,24 +10,53 @@ const RESAVE_MS = 24 * 60 * 60 * 1000
  */
 const WANTED_BY = 'cdcf_push_wanted_by'
 
-/** Bumped by sign-out so a pending enablePush() cannot keep a subscription. */
-let generation = 0
+/**
+ * Set by signing out, cleared when a sign-in starts (clearSignedOut) or the
+ * member turns the switch on. While set, no tab restores notifications: a
+ * tab opened before the sign-out still shows the member signed in.
+ */
+const SIGNED_OUT = 'cdcf_push_signed_out'
+
+/**
+ * The number of the latest action on notifications here, shared by every
+ * tab of the site. Turning on, turning off and signing out each take the
+ * next number when they start; every step of an action, in any tab, goes on
+ * only while the number is still its own, so the latest action wins. A
+ * restoration takes no number of its own: any action started after it stops
+ * it.
+ */
+const EPOCH = 'cdcf_push_epoch'
+/** Used instead when this browser cannot store the number. */
+let localEpoch = 0
+let epochStored = true
+
+function readEpoch(): number {
+  if (!epochStored) return localEpoch
+  try {
+    const stored = Number(localStorage.getItem(EPOCH))
+    return Number.isSafeInteger(stored) ? stored : 0
+  } catch {
+    epochStored = false
+    return localEpoch
+  }
+}
+
+/** Starts an action: every action started before it stops at its next step. */
+function nextEpoch(): number {
+  const next = readEpoch() + 1
+  localEpoch = next
+  if (epochStored) {
+    try {
+      localStorage.setItem(EPOCH, String(next))
+    } catch {
+      epochStored = false
+    }
+  }
+  return next
+}
 
 /** Fired on window when this device was subscribed again without a tap. */
 export const PUSH_CHANGED_EVENT = 'cdcf-push-changed'
-
-/**
- * Tells the other tabs of this site that the device was removed (sign-out
- * or Off): each bumps its generation, so an enable or restoration under way
- * there removes what it subscribes instead of keeping it.
- */
-const tabs: BroadcastChannel | null =
-  typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined'
-    ? new BroadcastChannel('cdcf-push')
-    : null
-tabs?.addEventListener('message', (event) => {
-  if (event.data === 'removed') generation += 1
-})
 
 export function urlBase64ToUint8Array(base64: string): Uint8Array {
   const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
@@ -79,6 +108,31 @@ function setWantedBy(who: string) {
   } catch {
     /* storage unavailable */
   }
+}
+
+function signedOut(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_OUT) === '1'
+  } catch {
+    return false
+  }
+}
+
+function setSignedOut(on: boolean) {
+  try {
+    if (on) localStorage.setItem(SIGNED_OUT, '1')
+    else localStorage.removeItem(SIGNED_OUT)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/**
+ * Called when the member starts signing in: notifications may be restored
+ * again once they are signed in (see refreshPushSubscription).
+ */
+export function clearSignedOut(): void {
+  setSignedOut(false)
 }
 
 /** Whether this member turned notifications on here and no longer has them. */
@@ -183,7 +237,10 @@ export async function enablePush(
   userKey?: string
 ): Promise<PushState> {
   if (!supported()) return 'unsupported'
-  const started = generation
+  // Taken at once, so that an Off or a sign-out started earlier in any tab
+  // stops before it removes what this enable makes.
+  const mine = nextEpoch()
+  setSignedOut(false)
   try {
     // First, before any other await: iOS needs the user gesture.
     const permission = await Notification.requestPermission()
@@ -192,16 +249,23 @@ export async function enablePush(
   } catch {
     return 'off'
   }
-  return withPushLock(() => subscribeAndSave(lang, userKey, started))
+  return withPushLock(() =>
+    subscribeAndSave(lang, userKey, () => readEpoch() === mine)
+  )
 }
 
+/**
+ * Subscribes and saves while `current()` holds; once it no longer does (a
+ * later action in any tab), removes what it made and returns 'off'.
+ */
 async function subscribeAndSave(
   lang: string,
   userKey: string | undefined,
-  started: number
+  current: () => boolean
 ): Promise<PushState> {
   let created: PushSubscription | null = null
   try {
+    if (!current()) return 'off'
     const key = await serverKey()
     if (key === '') return 'disabled'
     const reg = await navigator.serviceWorker.register('/sw.js', {
@@ -216,8 +280,8 @@ async function subscribeAndSave(
       })
       created = sub
     }
-    // Signed out meanwhile: do not keep or save what was just created.
-    if (generation !== started) {
+    // Superseded meanwhile: do not keep or save what was just created.
+    if (!current()) {
       await created?.unsubscribe().catch(() => false)
       return 'off'
     }
@@ -226,9 +290,9 @@ async function subscribeAndSave(
       return 'off'
     }
     const who = await fingerprint(userKey)
-    // Switched off or signed out while saving: the save landed after the
-    // removal, so remove this device again rather than keep it.
-    if (generation !== started) {
+    // Superseded while saving (switched off or signed out): the save may have
+    // landed after the removal, so remove this device again.
+    if (!current()) {
       await sub.unsubscribe().catch(() => false)
       await deleteOnServer(sub.endpoint)
       return 'off'
@@ -256,9 +320,9 @@ async function deleteOnServer(endpoint: string): Promise<void> {
 }
 
 /** Unsubscribes this browser (local, fast), then deletes the server row. */
-async function unsubscribeHere(): Promise<void> {
+async function unsubscribeHere(current: () => boolean): Promise<void> {
   const sub = await currentSubscription()
-  if (!sub) return
+  if (!sub || !current()) return
   const endpoint = sub.endpoint
   await sub.unsubscribe().catch(() => false)
   await deleteOnServer(endpoint)
@@ -267,24 +331,29 @@ async function unsubscribeHere(): Promise<void> {
 /**
  * Removes this device at once, without waiting for another tab, then once
  * more under the push lock, in the background, so that an enable or
- * restoration another tab finishes meanwhile is removed too. `forget` (the
- * switch's Off) also clears the member marker; sign-out keeps it.
+ * restoration another tab was finishing is removed too. Both passes stop
+ * once a later action has started, so neither undoes an enable begun after
+ * this removal. `forget` (the switch's Off) also clears the member marker;
+ * sign-out keeps it, and blocks restorations until the next sign-in.
  */
 async function removeDevice(forget: boolean): Promise<void> {
-  generation += 1
-  tabs?.postMessage('removed')
+  const mine = nextEpoch()
+  const current = () => readEpoch() === mine
   if (forget) setWantedBy('')
+  else setSignedOut(true)
   try {
     if (!supported()) return
-    await unsubscribeHere()
+    await unsubscribeHere(current)
     void withPushLock(async () => {
+      if (!current()) return
       if (forget) setWantedBy('')
-      await unsubscribeHere()
+      await unsubscribeHere(current)
     }).catch(() => undefined)
   } catch {
     /* best effort */
   } finally {
-    remember(false)
+    // Not when an enable started since: it has saved the device again.
+    if (current()) remember(false)
   }
 }
 
@@ -317,12 +386,16 @@ export async function refreshPushSubscription(
     const sub = await currentSubscription()
     if (!sub) {
       // Signed out and in again: the same member gets them back.
-      if (await wantedBy(userKey)) {
-        const started = generation
+      if (!signedOut() && (await wantedBy(userKey))) {
+        const started = readEpoch()
+        // Stops at any action started after this one, and before it saves
+        // when the member has signed out in another tab meanwhile.
+        const current = () => readEpoch() === started && !signedOut()
         const state = await withPushLock(async () =>
-          // Checked again under the lock: another tab may have switched off.
-          (await wantedBy(userKey))
-            ? subscribeAndSave(lang, userKey, started)
+          // Checked again under the lock: another tab may have switched off
+          // or signed out.
+          current() && (await wantedBy(userKey))
+            ? subscribeAndSave(lang, userKey, current)
             : 'off'
         )
         if (state === 'on') window.dispatchEvent(new Event(PUSH_CHANGED_EVENT))
@@ -342,7 +415,16 @@ export async function refreshPushSubscription(
     if (sameMember && Date.now() - saved < RESAVE_MS) return
     // Feature switched off server-side: nothing to keep alive.
     if ((await serverKey()) === '') return
-    if (await save(sub, lang)) remember(true, who)
+    const started = readEpoch()
+    if (!(await save(sub, lang))) return
+    // Switched off or signed out while saving: the row may have landed
+    // after the removal. Delete it, unless the device is subscribed again.
+    if (readEpoch() !== started) {
+      if ((await currentSubscription())?.endpoint !== sub.endpoint)
+        await deleteOnServer(sub.endpoint)
+      return
+    }
+    remember(true, who)
   } catch {
     /* best effort */
   }
