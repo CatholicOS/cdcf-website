@@ -7,6 +7,7 @@ const enablePush = vi.fn()
 const disablePush = vi.fn()
 const pushResumable = vi.fn()
 vi.mock('@/lib/push-client', () => ({
+  PUSH_CHANGED_EVENT: 'cdcf-push-changed',
   pushState: () => pushState(),
   pushResumable: (k?: string) => pushResumable(k),
   enablePush: (l: string) => enablePush(l),
@@ -87,5 +88,34 @@ describe('PushToggle', () => {
     pushState.mockResolvedValue('off')
     const { container } = await mount()
     expect(container.textContent).not.toContain('Turned off')
+  })
+
+  it('shows the hint again when turning them on fails', async () => {
+    pushState.mockResolvedValue('off')
+    pushResumable.mockResolvedValue(true)
+    enablePush.mockResolvedValue('off')
+    const view = renderDom(<PushToggle userKey="a@example.org" />)
+    await act(async () => {})
+    click(view.container.querySelector('[role="switch"]'))
+    await act(async () => {})
+    expect(view.container.textContent).toContain(
+      'Turned off when you signed out'
+    )
+  })
+
+  it('follows a restoration made while it is open', async () => {
+    pushState.mockResolvedValue('off')
+    pushResumable.mockResolvedValue(true)
+    const view = renderDom(<PushToggle userKey="a@example.org" />)
+    await act(async () => {})
+    const sw = () => view.container.querySelector('[role="switch"]')
+    expect(sw()?.getAttribute('aria-checked')).toBe('false')
+    pushState.mockResolvedValue('on')
+    pushResumable.mockResolvedValue(false)
+    await act(async () => {
+      window.dispatchEvent(new Event('cdcf-push-changed'))
+    })
+    expect(sw()?.getAttribute('aria-checked')).toBe('true')
+    expect(view.container.textContent).not.toContain('Turned off')
   })
 })

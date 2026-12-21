@@ -4,6 +4,7 @@ import {
   disablePush,
   enablePush,
   pushState,
+  PUSH_CHANGED_EVENT,
   pushResumable,
   refreshPushSubscription,
   removeThisDevice,
@@ -397,6 +398,116 @@ describe('after signing out and in again', () => {
     await refreshPushSubscription('en', 'b@example.org')
     await disablePush()
     expect(await pushResumable('a@example.org')).toBe(false)
+  })
+})
+
+describe('switching off while turning on', () => {
+  it('is not undone by a save that finishes afterwards', async () => {
+    permission = 'granted'
+    let finishPost: (r: Response) => void = () => {}
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method === 'POST')
+        return new Promise<Response>((r) => (finishPost = r))
+      return json({ deleted: true })
+    })
+    const pending = enablePush('en', 'a@example.org')
+    await new Promise((r) => setTimeout(r, 0))
+    await disablePush()
+    finishPost(json({ saved: true }, 201))
+    expect(await pending).toBe('off')
+    expect(subscription).toBeNull()
+    expect(localStorage.getItem('cdcf_push_wanted_by')).toBeNull()
+    // The save landed after the switch-off's DELETE: deleted again.
+    const methods = fetchMock.mock.calls
+      .filter(([u]) => u === '/api/push/subscriptions')
+      .map(([, i]) => i?.method)
+    expect(methods.at(-1)).toBe('DELETE')
+    await refreshPushSubscription('en', 'a@example.org')
+    expect(subscription).toBeNull()
+  })
+
+  it('in another tab waits for a restoration and then undoes it', async () => {
+    permission = 'granted'
+    let queue: Promise<unknown> = Promise.resolve()
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: (_name: string, fn: () => Promise<unknown>) => {
+          const run = queue.then(fn, fn)
+          queue = run.catch(() => undefined)
+          return run
+        },
+      },
+    })
+    await enablePush('en', 'a@example.org')
+    await removeThisDevice()
+    let finishPost: (r: Response) => void = () => {}
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method === 'POST')
+        return new Promise<Response>((r) => (finishPost = r))
+      return json({ deleted: true })
+    })
+    const restoring = refreshPushSubscription('en', 'a@example.org')
+    await new Promise((r) => setTimeout(r, 0))
+    const off = disablePush()
+    finishPost(json({ saved: true }, 201))
+    await restoring
+    expect(await off).toBe('off')
+    expect(subscription).toBeNull()
+    expect(await pushResumable('a@example.org')).toBe(false)
+    Reflect.deleteProperty(navigator, 'locks')
+  })
+
+  it('in another tab first stops a restoration that has not started', async () => {
+    permission = 'granted'
+    let release: () => void = () => {}
+    let queue: Promise<unknown> = new Promise<void>((r) => (release = r))
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: (_name: string, fn: () => Promise<unknown>) => {
+          const run = queue.then(fn, fn)
+          queue = run.catch(() => undefined)
+          return run
+        },
+      },
+    })
+    localStorage.setItem(
+      'cdcf_push_wanted_by',
+      // SHA-256 of a@example.org, as enablePush stores it.
+      Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode('a@example.org')
+          )
+        ),
+        (b) => b.toString(16).padStart(2, '0')
+      ).join('')
+    )
+    const off = disablePush()
+    const restoring = refreshPushSubscription('en', 'a@example.org')
+    release()
+    await off
+    await restoring
+    expect(subscription).toBeNull()
+    expect(posts()).toHaveLength(0)
+    Reflect.deleteProperty(navigator, 'locks')
+  })
+})
+
+describe('telling the switch', () => {
+  it('announces a restoration', async () => {
+    permission = 'granted'
+    await enablePush('en', 'a@example.org')
+    await removeThisDevice()
+    const heard = vi.fn()
+    window.addEventListener(PUSH_CHANGED_EVENT, heard)
+    await refreshPushSubscription('en', 'a@example.org')
+    window.removeEventListener(PUSH_CHANGED_EVENT, heard)
+    expect(heard).toHaveBeenCalledTimes(1)
   })
 })
 

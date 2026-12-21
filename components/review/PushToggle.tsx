@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import {
   disablePush,
   enablePush,
+  PUSH_CHANGED_EVENT,
   pushResumable,
   pushState,
   type PushState,
@@ -26,14 +27,20 @@ export function PushToggle({ userKey }: { userKey?: string }) {
 
   useEffect(() => {
     let live = true
-    void pushState().then((s) => {
-      if (live) setState(s)
-    })
-    void pushResumable(userKey).then((r) => {
-      if (live) setResumable(r)
-    })
+    const read = () => {
+      void pushState().then((s) => {
+        if (live) setState(s)
+      })
+      void pushResumable(userKey).then((r) => {
+        if (live) setResumable(r)
+      })
+    }
+    read()
+    // Subscribed again without a tap (signed in again) while open.
+    window.addEventListener(PUSH_CHANGED_EVENT, read)
     return () => {
       live = false
+      window.removeEventListener(PUSH_CHANGED_EVENT, read)
     }
   }, [userKey])
 
@@ -50,9 +57,11 @@ export function PushToggle({ userKey }: { userKey?: string }) {
     setBusy(true)
     setResumable(false)
     try {
-      setState(
+      const next =
         state === 'on' ? await disablePush() : await enablePush(locale, userKey)
-      )
+      setState(next)
+      // Still off after a tap: the hint applies again if it did before.
+      if (next === 'off') setResumable(await pushResumable(userKey))
     } finally {
       setBusy(false)
     }

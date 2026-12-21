@@ -13,6 +13,9 @@ const WANTED_BY = 'cdcf_push_wanted_by'
 /** Bumped by sign-out so a pending enablePush() cannot keep a subscription. */
 let generation = 0
 
+/** Fired on window when this device was subscribed again without a tap. */
+export const PUSH_CHANGED_EVENT = 'cdcf-push-changed'
+
 export function urlBase64ToUint8Array(base64: string): Uint8Array {
   const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4)
   const raw = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
@@ -210,6 +213,13 @@ async function subscribeAndSave(
       return 'off'
     }
     const who = await fingerprint(userKey)
+    // Switched off or signed out while saving: the save landed after the
+    // removal, so remove this device again rather than keep it.
+    if (generation !== started) {
+      await sub.unsubscribe().catch(() => false)
+      await deleteOnServer(sub.endpoint)
+      return 'off'
+    }
     remember(true, who)
     if (who) setWantedBy(who)
     return 'on'
@@ -220,8 +230,19 @@ async function subscribeAndSave(
   }
 }
 
-/** Deletes this device's row and subscription; never throws. */
-export async function removeThisDevice(): Promise<void> {
+async function deleteOnServer(endpoint: string): Promise<void> {
+  try {
+    await fetch('/api/push/subscriptions', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint }),
+    })
+  } catch {
+    /* best effort */
+  }
+}
+
+async function removeDevice(): Promise<void> {
   generation += 1
   try {
     if (!supported()) return
@@ -230,15 +251,7 @@ export async function removeThisDevice(): Promise<void> {
     const endpoint = sub.endpoint
     // Stop this device receiving first (local, fast), then tell the server.
     await sub.unsubscribe().catch(() => false)
-    try {
-      await fetch('/api/push/subscriptions', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint }),
-      })
-    } catch {
-      /* best effort */
-    }
+    await deleteOnServer(endpoint)
   } catch {
     /* best effort */
   } finally {
@@ -246,9 +259,24 @@ export async function removeThisDevice(): Promise<void> {
   }
 }
 
+/** Deletes this device's row and subscription; never throws. */
+export async function removeThisDevice(): Promise<void> {
+  await removeDevice()
+}
+
+/**
+ * The switch's Off. Holds the push lock, so that an enable or restoration
+ * in another tab either finishes first and is then removed, or checks the
+ * marker after it is cleared. The marker is cleared before waiting (so this
+ * tab's pending work sees it at once) and again once the lock is held.
+ */
 export async function disablePush(): Promise<PushState> {
+  generation += 1
   setWantedBy('')
-  await removeThisDevice()
+  await withPushLock(async () => {
+    setWantedBy('')
+    await removeDevice()
+  })
   return pushState()
 }
 
@@ -269,7 +297,13 @@ export async function refreshPushSubscription(
       // Signed out and in again: the same member gets them back.
       if (await wantedBy(userKey)) {
         const started = generation
-        await withPushLock(() => subscribeAndSave(lang, userKey, started))
+        const state = await withPushLock(async () =>
+          // Checked again under the lock: another tab may have switched off.
+          (await wantedBy(userKey))
+            ? subscribeAndSave(lang, userKey, started)
+            : 'off'
+        )
+        if (state === 'on') window.dispatchEvent(new Event(PUSH_CHANGED_EVENT))
       }
       return
     }
