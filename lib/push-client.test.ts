@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  clearSignedOut,
   disablePush,
   enablePush,
   pushState,
@@ -89,6 +88,9 @@ afterEach(() => {
   vi.useRealTimers()
   Reflect.deleteProperty(navigator, 'serviceWorker')
 })
+
+/** A sign-in time after anything done so far in the test. */
+const later = () => Date.now() + 1000
 
 const posts = () =>
   fetchMock.mock.calls.filter(
@@ -355,8 +357,7 @@ describe('after signing out and in again', () => {
     await enablePush('en', 'a@example.org')
     await removeThisDevice()
     expect(subscription).toBeNull()
-    clearSignedOut()
-    await refreshPushSubscription('it', 'a@example.org')
+    await refreshPushSubscription('it', 'a@example.org', later())
     expect(subscription).not.toBeNull()
     expect(posts()).toHaveLength(2)
     expect(JSON.parse(posts()[1][1].body).lang).toBe('it')
@@ -366,8 +367,7 @@ describe('after signing out and in again', () => {
     permission = 'granted'
     await enablePush('en', 'a@example.org')
     await removeThisDevice()
-    clearSignedOut()
-    await refreshPushSubscription('en', 'b@example.org')
+    await refreshPushSubscription('en', 'b@example.org', later())
     expect(subscription).toBeNull()
     expect(posts()).toHaveLength(1)
   })
@@ -388,8 +388,7 @@ describe('after signing out and in again', () => {
     registration.pushManager.subscribe.mockRejectedValueOnce(
       new DOMException('gesture', 'NotAllowedError')
     )
-    clearSignedOut()
-    await refreshPushSubscription('en', 'a@example.org')
+    await refreshPushSubscription('en', 'a@example.org', later())
     expect(subscription).toBeNull()
     expect(await pushResumable('a@example.org')).toBe(true)
   })
@@ -402,8 +401,7 @@ describe('after signing out and in again', () => {
     expect(await pushResumable('a@example.org')).toBe(true)
     expect(await pushResumable('b@example.org')).toBe(false)
     expect(await pushResumable()).toBe(false)
-    clearSignedOut()
-    await refreshPushSubscription('en', 'b@example.org')
+    await refreshPushSubscription('en', 'b@example.org', later())
     await disablePush()
     expect(await pushResumable('a@example.org')).toBe(false)
   })
@@ -549,23 +547,71 @@ describe('across tabs', () => {
     expect(posts()).toHaveLength(0)
   })
 
-  it('a restoration that starts after a sign-out in another tab does nothing until a new sign-in starts', async () => {
+  it('a stale tab whose session is from before a sign-out does not restore', async () => {
     permission = 'granted'
     await markWanted('a@example.org')
+    const before = Date.now() - 60_000
     const signer = await otherTab()
     await signer.removeThisDevice()
     // A stale tab, still showing the member signed in, starts its refresh
-    // only now, after the removal was announced.
+    // only now, after the sign-out.
     const restorer = await otherTab()
+    await restorer.refreshPushSubscription('en', 'a@example.org', before)
+    // A session from before this deploy has no sign-in time.
     await restorer.refreshPushSubscription('en', 'a@example.org')
     expect(subscription).toBeNull()
     expect(registration.pushManager.subscribe).not.toHaveBeenCalled()
     expect(posts()).toHaveLength(0)
-    // The member clicks Sign in again: the next restoration works.
-    signer.clearSignedOut()
-    await restorer.refreshPushSubscription('en', 'a@example.org')
+    expect(localStorage.getItem('cdcf_push_signed_out')).not.toBeNull()
+  })
+
+  it('a later sign-in restores and clears the mark, with no button involved', async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    const signer = await otherTab()
+    await signer.removeThisDevice()
+    // The member signs in again by any path (e.g. /review's redirect): the
+    // new session is newer than the sign-out.
+    const restorer = await otherTab()
+    await restorer.refreshPushSubscription('en', 'a@example.org', later())
     expect(subscription).not.toBeNull()
     expect(posts()).toHaveLength(1)
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBeNull()
+  })
+
+  it('two actions started at once get different ids, and the later write wins', async () => {
+    permission = 'granted'
+    subscription = sub()
+    const tabA = await otherTab()
+    const tabB = await otherTab()
+    const real = localStorage
+    // [B's id, A's id] for the key A writes first.
+    const ids: string[] = []
+    let fired = false
+    let enabling: Promise<string> | undefined
+    // B's enable starts between A's start and A's write, so both have read
+    // the store before either writes; A writes last.
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => real.getItem(k),
+      removeItem: (k: string) => real.removeItem(k),
+      setItem: (k: string, v: string) => {
+        if (!fired) {
+          fired = true
+          enabling = tabB.enablePush('en', 'a@example.org')
+          ids.push(real.getItem(k) ?? '', v)
+        }
+        real.setItem(k, v)
+      },
+    })
+    const off = tabA.disablePush()
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).not.toBe(ids[1])
+    await off
+    // A's Off wrote last: B's enable stops and leaves nothing behind.
+    expect(await enabling).toBe('off')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(subscription).toBeNull()
+    expect(localStorage.getItem('cdcf_push_saved_at')).toBeNull()
   })
 
   it("an Off's queued cleanup leaves an enable that another tab started later", async () => {
@@ -613,7 +659,9 @@ describe('the signed-out mark', () => {
     permission = 'granted'
     await enablePush('en', 'a@example.org')
     await removeThisDevice()
-    expect(localStorage.getItem('cdcf_push_signed_out')).toBe('1')
+    expect(
+      Number(localStorage.getItem('cdcf_push_signed_out'))
+    ).toBeGreaterThan(0)
     expect(await enablePush('en', 'a@example.org')).toBe('on')
     expect(localStorage.getItem('cdcf_push_signed_out')).toBeNull()
   })
@@ -643,15 +691,61 @@ describe('a re-save that lands after an Off', () => {
   })
 })
 
+describe('an Off while a re-save is starting', () => {
+  it('stops a re-save waiting for the server key', async () => {
+    permission = 'granted'
+    subscription = sub()
+    let keyCalls = 0
+    let giveKey: () => void = () => {}
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') {
+        keyCalls += 1
+        if (keyCalls === 1)
+          return new Promise<Response>(
+            (r) => (giveKey = () => r(json({ key: 'BAAA' })))
+          )
+        return json({ key: 'BAAA' })
+      }
+      if (init?.method === 'POST') return json({ saved: true }, 201)
+      return json({ deleted: true })
+    })
+    const refreshing = refreshPushSubscription('en')
+    await vi.waitFor(() => expect(keyCalls).toBe(1))
+    await disablePush()
+    giveKey()
+    await refreshing
+    expect(posts()).toHaveLength(0)
+    expect(localStorage.getItem('cdcf_push_saved_at')).toBeNull()
+  })
+
+  it('stops a re-save waiting for the subscription', async () => {
+    permission = 'granted'
+    const s = sub()
+    subscription = s
+    let giveSub: () => void = () => {}
+    registration.pushManager.getSubscription.mockImplementationOnce(
+      () => new Promise((r) => (giveSub = () => r(s)))
+    )
+    const refreshing = refreshPushSubscription('en')
+    await vi.waitFor(() =>
+      expect(registration.pushManager.getSubscription).toHaveBeenCalled()
+    )
+    await disablePush()
+    giveSub()
+    await refreshing
+    expect(posts()).toHaveLength(0)
+    expect(localStorage.getItem('cdcf_push_saved_at')).toBeNull()
+  })
+})
+
 describe('telling the switch', () => {
   it('announces a restoration', async () => {
     permission = 'granted'
     await enablePush('en', 'a@example.org')
     await removeThisDevice()
-    clearSignedOut()
     const heard = vi.fn()
     window.addEventListener(PUSH_CHANGED_EVENT, heard)
-    await refreshPushSubscription('en', 'a@example.org')
+    await refreshPushSubscription('en', 'a@example.org', later())
     window.removeEventListener(PUSH_CHANGED_EVENT, heard)
     expect(heard).toHaveBeenCalledTimes(1)
   })

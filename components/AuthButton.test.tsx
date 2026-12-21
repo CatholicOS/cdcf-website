@@ -22,7 +22,6 @@ let finish: () => void = () => {}
 vi.mock('@/lib/push-client', () => ({
   removeThisDevice: () => new Promise<void>((r) => (finish = r)),
   refreshPushSubscription: async () => {},
-  clearSignedOut: () => order.push('clearSignedOut'),
 }))
 
 import AuthButton from './AuthButton'
@@ -80,7 +79,9 @@ describe('AuthButton sign-out', () => {
 })
 
 describe('AuthButton sign-in', () => {
-  it('lets notifications be restored again before signing in', () => {
+  // The new session's sign-in time, not the button, lets notifications be
+  // restored (see refreshPushSubscription).
+  it('only signs in', () => {
     const before = session
     session = { status: 'unauthenticated', data: null }
     order.length = 0
@@ -88,7 +89,7 @@ describe('AuthButton sign-in', () => {
       const { container } = renderDom(<AuthButton />)
       const btn = present(container.querySelector('button'))
       act(() => btn.click())
-      expect(order).toEqual(['clearSignedOut', 'signIn'])
+      expect(order).toEqual(['signIn'])
     } finally {
       session = before
     }

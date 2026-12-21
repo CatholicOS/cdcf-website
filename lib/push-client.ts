@@ -11,48 +11,58 @@ const RESAVE_MS = 24 * 60 * 60 * 1000
 const WANTED_BY = 'cdcf_push_wanted_by'
 
 /**
- * Set by signing out, cleared when a sign-in starts (clearSignedOut) or the
- * member turns the switch on. While set, no tab restores notifications: a
- * tab opened before the sign-out still shows the member signed in.
+ * The time of the latest sign-out here (ms since the epoch). While a tab's
+ * session is not newer, it restores nothing: a tab opened before the
+ * sign-out still shows the member signed in. A restoration with a newer
+ * session clears it, and so does turning the switch on.
  */
 const SIGNED_OUT = 'cdcf_push_signed_out'
 
 /**
- * The number of the latest action on notifications here, shared by every
- * tab of the site. Turning on, turning off and signing out each take the
- * next number when they start; every step of an action, in any tab, goes on
- * only while the number is still its own, so the latest action wins. A
- * restoration takes no number of its own: any action started after it stops
- * it.
+ * The id of the latest action on notifications here, shared by every tab
+ * of the site. Turning on, turning off and signing out each write a new
+ * random id when they start; every later step of an action, in any tab,
+ * goes on only while the stored id is still its own, so the last one
+ * written wins and no two actions can share an id. A restoration or re-save
+ * writes none: it reads the id first and stops once it changes.
  */
-const EPOCH = 'cdcf_push_epoch'
-/** Used instead when this browser cannot store the number. */
-let localEpoch = 0
-let epochStored = true
+const ACTION = 'cdcf_push_action'
+/** Used instead when this browser cannot store the id. */
+let localAction = ''
+let actionStored = true
 
-function readEpoch(): number {
-  if (!epochStored) return localEpoch
+function readAction(): string {
+  if (!actionStored) return localAction
   try {
-    const stored = Number(localStorage.getItem(EPOCH))
-    return Number.isSafeInteger(stored) ? stored : 0
+    return localStorage.getItem(ACTION) ?? ''
   } catch {
-    epochStored = false
-    return localEpoch
+    actionStored = false
+    return localAction
+  }
+}
+
+function randomId(): string {
+  try {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  } catch {
+    return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`
   }
 }
 
 /** Starts an action: every action started before it stops at its next step. */
-function nextEpoch(): number {
-  const next = readEpoch() + 1
-  localEpoch = next
-  if (epochStored) {
+function startAction(): string {
+  const id = randomId()
+  localAction = id
+  if (actionStored) {
     try {
-      localStorage.setItem(EPOCH, String(next))
+      localStorage.setItem(ACTION, id)
     } catch {
-      epochStored = false
+      actionStored = false
     }
   }
-  return next
+  return id
 }
 
 /** Fired on window when this device was subscribed again without a tap. */
@@ -110,17 +120,9 @@ function setWantedBy(who: string) {
   }
 }
 
-function signedOut(): boolean {
-  try {
-    return localStorage.getItem(SIGNED_OUT) === '1'
-  } catch {
-    return false
-  }
-}
-
 function setSignedOut(on: boolean) {
   try {
-    if (on) localStorage.setItem(SIGNED_OUT, '1')
+    if (on) localStorage.setItem(SIGNED_OUT, String(Date.now()))
     else localStorage.removeItem(SIGNED_OUT)
   } catch {
     /* storage unavailable */
@@ -128,11 +130,22 @@ function setSignedOut(on: boolean) {
 }
 
 /**
- * Called when the member starts signing in: notifications may be restored
- * again once they are signed in (see refreshPushSubscription).
+ * Whether a session established at `signedInAt` may restore notifications:
+ * when no sign-out is recorded, or the session is newer than it. A session
+ * without a sign-in time (from before it was recorded) is older than any.
  */
-export function clearSignedOut(): void {
-  setSignedOut(false)
+function mayRestore(signedInAt?: number): boolean {
+  let flag: string | null
+  try {
+    flag = localStorage.getItem(SIGNED_OUT)
+  } catch {
+    return true
+  }
+  if (flag === null) return true
+  const at = Number(flag)
+  return (
+    typeof signedInAt === 'number' && Number.isFinite(at) && signedInAt > at
+  )
 }
 
 /** Whether this member turned notifications on here and no longer has them. */
@@ -239,7 +252,7 @@ export async function enablePush(
   if (!supported()) return 'unsupported'
   // Taken at once, so that an Off or a sign-out started earlier in any tab
   // stops before it removes what this enable makes.
-  const mine = nextEpoch()
+  const mine = startAction()
   setSignedOut(false)
   try {
     // First, before any other await: iOS needs the user gesture.
@@ -250,7 +263,7 @@ export async function enablePush(
     return 'off'
   }
   return withPushLock(() =>
-    subscribeAndSave(lang, userKey, () => readEpoch() === mine)
+    subscribeAndSave(lang, userKey, () => readAction() === mine)
   )
 }
 
@@ -334,11 +347,11 @@ async function unsubscribeHere(current: () => boolean): Promise<void> {
  * restoration another tab was finishing is removed too. Both passes stop
  * once a later action has started, so neither undoes an enable begun after
  * this removal. `forget` (the switch's Off) also clears the member marker;
- * sign-out keeps it, and blocks restorations until the next sign-in.
+ * sign-out keeps it, and blocks restorations by sessions older than it.
  */
 async function removeDevice(forget: boolean): Promise<void> {
-  const mine = nextEpoch()
-  const current = () => readEpoch() === mine
+  const mine = startAction()
+  const current = () => readAction() === mine
   if (forget) setWantedBy('')
   else setSignedOut(true)
   try {
@@ -375,31 +388,38 @@ export async function disablePush(): Promise<PushState> {
  * Keeps the server row alive: re-saves at most once per 24 hours, and at
  * once when a different member is signed in than the one it was saved for
  * (a shared device). With no subscription, subscribes again when the member
- * signed in is the one who turned notifications on here (see WANTED_BY).
+ * signed in is the one who turned notifications on here (see WANTED_BY) and
+ * their session, established at `signedInAt`, is newer than the last
+ * sign-out (see SIGNED_OUT).
  */
 export async function refreshPushSubscription(
   lang: string,
-  userKey?: string
+  userKey?: string,
+  signedInAt?: number
 ): Promise<void> {
   try {
     if (!supported() || Notification.permission !== 'granted') return
+    // Read before anything is awaited: any action started from here on
+    // stops this refresh.
+    const started = readAction()
     const sub = await currentSubscription()
     if (!sub) {
       // Signed out and in again: the same member gets them back.
-      if (!signedOut() && (await wantedBy(userKey))) {
-        const started = readEpoch()
-        // Stops at any action started after this one, and before it saves
-        // when the member has signed out in another tab meanwhile.
-        const current = () => readEpoch() === started && !signedOut()
-        const state = await withPushLock(async () =>
-          // Checked again under the lock: another tab may have switched off
-          // or signed out.
-          current() && (await wantedBy(userKey))
-            ? subscribeAndSave(lang, userKey, current)
-            : 'off'
-        )
-        if (state === 'on') window.dispatchEvent(new Event(PUSH_CHANGED_EVENT))
-      }
+      if (!mayRestore(signedInAt) || !(await wantedBy(userKey))) return
+      // Stops at any action started since, and before it saves when the
+      // member has signed out in another tab meanwhile.
+      const current = () => readAction() === started && mayRestore(signedInAt)
+      if (!current()) return
+      // This session is newer than the sign-out: it no longer applies.
+      setSignedOut(false)
+      const state = await withPushLock(async () =>
+        // Checked again under the lock: another tab may have switched off
+        // or signed out.
+        current() && (await wantedBy(userKey))
+          ? subscribeAndSave(lang, userKey, current)
+          : 'off'
+      )
+      if (state === 'on') window.dispatchEvent(new Event(PUSH_CHANGED_EVENT))
       return
     }
     const who = await fingerprint(userKey)
@@ -415,11 +435,12 @@ export async function refreshPushSubscription(
     if (sameMember && Date.now() - saved < RESAVE_MS) return
     // Feature switched off server-side: nothing to keep alive.
     if ((await serverKey()) === '') return
-    const started = readEpoch()
+    // Switched off or signed out meanwhile: the subscription read may be gone.
+    if (readAction() !== started) return
     if (!(await save(sub, lang))) return
     // Switched off or signed out while saving: the row may have landed
     // after the removal. Delete it, unless the device is subscribed again.
-    if (readEpoch() !== started) {
+    if (readAction() !== started) {
       if ((await currentSubscription())?.endpoint !== sub.endpoint)
         await deleteOnServer(sub.endpoint)
       return

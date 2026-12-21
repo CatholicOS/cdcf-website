@@ -2,7 +2,6 @@
 
 import { signIn } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
-import { clearSignedOut } from '@/lib/push-client'
 
 /**
  * Shown with "session expired": the header still shows the user as
@@ -13,10 +12,7 @@ export function SignInAgain() {
   return (
     <button
       type="button"
-      onClick={() => {
-        clearSignedOut()
-        void signIn('zitadel')
-      }}
+      onClick={() => void signIn('zitadel')}
       className="font-medium underline"
     >
       {t('signIn')}

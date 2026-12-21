@@ -96,8 +96,9 @@ removes it, and a different member signing in does not get them. A browser
 that will not subscribe without a tap (iPhone) shows "Turned off when you
 signed out. Tap to turn them on again." under the switch instead.
 
-Two more keys hold nothing about the member: `cdcf_push_epoch`, a counter
-that lets the latest action in any tab (on, off, sign-out) win over earlier
-ones still running, and `cdcf_push_signed_out`, set by signing out and
-cleared when a sign-in starts, so that a tab left open from before the
-sign-out does not turn notifications on again.
+Two more keys hold nothing about the member: `cdcf_push_action`, a random id
+written by the latest action in any tab (on, off, sign-out), so that it wins
+over earlier ones still running, and `cdcf_push_signed_out`, the time of the
+last sign-out, so that a tab left open from before the sign-out does not turn
+notifications on again. A session started after that time (the website keeps
+the time of sign-in in its session cookie) clears it and gets them back.
