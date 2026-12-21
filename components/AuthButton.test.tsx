@@ -177,3 +177,43 @@ describe('AuthButton reader language', () => {
     expect(recordBrowsingLanguage).toHaveBeenCalledWith('en', 'a@example.org')
   })
 })
+
+describe('AuthButton menu with focus inside', () => {
+  async function openMenu() {
+    const { container } = renderDom(<AuthButton />)
+    await act(async () => {})
+    const trigger = present(
+      container.querySelector<HTMLElement>('button[aria-haspopup]')
+    )
+    act(() => trigger.focus())
+    return { container, trigger }
+  }
+  const wait = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 250))
+    })
+
+  it('stays open on mouseleave while the language select has focus', async () => {
+    const { container } = await openMenu()
+    const select = present(container.querySelector('select'))
+    act(() => select.focus())
+    const menu = present(container.querySelector('[role="menu"]'))
+    act(() => menu.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })))
+    act(() => {
+      menu.dispatchEvent(new MouseEvent('mouseleave'))
+    })
+    await wait()
+    expect(container.querySelector('select')).toBeTruthy()
+  })
+
+  it('still closes on mouseleave with no focus inside', async () => {
+    const { container, trigger } = await openMenu()
+    act(() => trigger.blur())
+    const menu = present(container.querySelector('[role="menu"]'))
+    act(() => {
+      menu.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
+    })
+    await wait()
+    expect(container.querySelector('select')).toBeNull()
+  })
+})

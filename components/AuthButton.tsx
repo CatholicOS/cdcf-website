@@ -36,6 +36,7 @@ export default function AuthButton() {
   const hasNotices = activityRole !== null && activityRole !== 'none'
   const signingOut = useRef(false)
   const closeTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
 
   const openDropdown = useCallback(() => {
     if (closeTimeout.current) {
@@ -50,7 +51,12 @@ export default function AuthButton() {
   }, [])
 
   const scheduleClose = useCallback(() => {
-    closeTimeout.current = setTimeout(() => setIsOpen(false), 150)
+    closeTimeout.current = setTimeout(() => {
+      // A native <select> list makes the pointer leave the menu while the
+      // reader is still choosing: stay open while focus is inside it.
+      if (menuRef.current?.contains(document.activeElement)) return
+      setIsOpen(false)
+    }, 150)
   }, [])
 
   const handleKeyDown = useCallback(
@@ -178,6 +184,7 @@ export default function AuthButton() {
 
         {isOpen && (
           <div
+            ref={menuRef}
             role="menu"
             // Mouse + focus handlers also live on the trigger button; the
             // menu mirrors them so transitions INTO the menu (cursor OR
