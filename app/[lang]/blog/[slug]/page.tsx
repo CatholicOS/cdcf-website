@@ -24,6 +24,7 @@ import TagLinks from '@/components/blog/TagLinks'
 import AuthorBio from '@/components/blog/AuthorBio'
 import JsonLd from '@/components/JsonLd'
 import { decodeUrl } from '@/lib/decode-url'
+import { highlightCode } from '@/lib/highlight-code'
 
 interface BlogPostPageProps {
   params: Promise<{ lang: string; slug: string }>
@@ -225,7 +226,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           <div
             className="prose prose-lg max-w-none cdcf-content"
             // biome-ignore lint/security/noDangerouslySetInnerHtml: CMS HTML written by the site's editors in WordPress; rendering it is how this headless site works.
-            dangerouslySetInnerHTML={{ __html: post.content }}
+            dangerouslySetInnerHTML={{ __html: highlightCode(post.content) }}
           />
         )}
 
