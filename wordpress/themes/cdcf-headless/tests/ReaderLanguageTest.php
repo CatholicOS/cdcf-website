@@ -211,6 +211,16 @@ final class ReaderLanguageTest extends TestCase
         $this->assertSame('de', $this->meta['5:' . CDCF_READER_LANGUAGE_META] ?? null);
     }
 
+    public function test_a_choice_that_does_not_hold_leaves_no_language_when_there_was_none(): void
+    {
+        $this->loseWritesOf(CDCF_READER_LANGUAGE_CHOSEN_META);
+
+        $this->assertFalse(cdcf_set_reader_language(5, 'fr', true));
+        // Nothing was stored before, so the reader reads as English again.
+        $this->assertArrayNotHasKey('5:' . CDCF_READER_LANGUAGE_META, $this->meta);
+        $this->assertArrayNotHasKey('5:' . CDCF_READER_LANGUAGE_CHOSEN_META, $this->meta);
+    }
+
     public function test_an_unchanged_choice_is_acknowledged_from_what_is_read_back(): void
     {
         // update_user_meta answers false for a value it already holds.

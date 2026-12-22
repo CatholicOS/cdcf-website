@@ -97,6 +97,8 @@ function cdcf_set_reader_language(int $user_id, string $lang, bool $chosen, bool
 function cdcf_restore_reader_language(int $user_id, string $lang, bool $chosen): void {
     if ($lang !== '') {
         update_user_meta($user_id, CDCF_READER_LANGUAGE_META, $lang);
+    } else {
+        delete_user_meta($user_id, CDCF_READER_LANGUAGE_META);
     }
     if ($chosen) {
         update_user_meta($user_id, CDCF_READER_LANGUAGE_CHOSEN_META, '1');
