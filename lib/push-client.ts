@@ -1,3 +1,5 @@
+import { fingerprint } from '@/lib/user-fingerprint'
+
 export type PushState = 'unsupported' | 'disabled' | 'denied' | 'off' | 'on'
 
 const SAVED_AT = 'cdcf_push_saved_at'
@@ -95,20 +97,6 @@ function supported(): boolean {
     typeof PushManager !== 'undefined' &&
     typeof Notification !== 'undefined'
   )
-}
-
-/** SHA-256 hex of the member's identifier; never the identifier itself. */
-async function fingerprint(userKey?: string): Promise<string> {
-  if (!userKey) return ''
-  try {
-    const bytes = new TextEncoder().encode(userKey)
-    const digest = await crypto.subtle.digest('SHA-256', bytes)
-    return Array.from(new Uint8Array(digest), (b) =>
-      b.toString(16).padStart(2, '0')
-    ).join('')
-  } catch {
-    return ''
-  }
 }
 
 function remember(on: boolean, savedFor = '', endpoint = '') {
@@ -327,20 +315,24 @@ export async function enablePush(
     return 'off'
   }
   return withPushLock(() =>
-    subscribeAndSave(lang, userKey, () => readAction() === mine)
+    subscribeAndSave(lang, userKey, () => readAction() === mine, true)
   )
 }
 
 /**
  * Subscribes and saves while `current()` holds; once it no longer does (a
- * later action in any tab), removes what it made and returns 'off'. Only a
- * save that succeeds while still current clears the sign-out mark: one that
- * fails or is superseded leaves it, so a stale tab stays held back.
+ * later action in any tab), removes what it made and returns 'off'. With
+ * `clearSignedOut` (turning the switch on), a save that succeeds while still
+ * current clears the sign-out mark: one that fails or is superseded leaves
+ * it, so a stale tab stays held back. A restoration never clears it: its
+ * session already passes `mayRestore`, and sign-outs are recorded outside
+ * the push lock, so a clear could erase one recorded meanwhile.
  */
 async function subscribeAndSave(
   lang: string,
   userKey: string | undefined,
-  current: () => boolean
+  current: () => boolean,
+  clearSignedOut: boolean
 ): Promise<PushState> {
   let created: PushSubscription | null = null
   const before = readSavedEndpoint()
@@ -389,7 +381,7 @@ async function subscribeAndSave(
     remember(true, who, sub.endpoint)
     if (who) setWantedBy(who)
     // Saved and still current: no older session's sign-out applies here now.
-    setSignedOut(false)
+    if (clearSignedOut) setSignedOut(false)
     return 'on'
   } catch {
     // The save never completed: do not leave a device the server lacks.
@@ -495,13 +487,13 @@ export async function refreshPushSubscription(
       // member has signed out in another tab meanwhile.
       const current = () => readAction() === started && mayRestore(signedInAt)
       if (!current()) return
-      // The sign-out mark stays until the restoration has saved (see
-      // subscribeAndSave), so a failed one leaves stale tabs held back.
+      // The sign-out mark stays (see subscribeAndSave): only the switch
+      // clears it, so a stale tab stays held back.
       const state = await withPushLock(async () =>
         // Checked again under the lock: another tab may have switched off
         // or signed out.
         current() && (await wantedBy(userKey))
-          ? subscribeAndSave(lang, userKey, current)
+          ? subscribeAndSave(lang, userKey, current, false)
           : 'off'
       )
       if (state === 'on') window.dispatchEvent(new Event(PUSH_CHANGED_EVENT))
