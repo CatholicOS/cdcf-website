@@ -403,4 +403,31 @@ final class PushSendTest extends TestCase
             $this->assertSame($this->subs[$i], $row);
         }
     }
+
+    public function test_inline_pushes_stop_once_their_time_budget_is_spent(): void
+    {
+        $this->assertSame(5, CDCF_PUSH_INLINE_BUDGET_SECONDS);
+        $this->noticeQueued = false;
+        $this->subs = [$this->sub(1)];
+        $delivered = [];
+        Functions\when('cdcf_push_deliver_notice')->alias(function (int $uid) use (&$delivered): string {
+            $delivered[] = $uid;
+            return 'sent';
+        });
+        // The start, then a reading before each inline push.
+        $clock = [100.0, 100.0, 102.0, 105.5, 106.0];
+        Functions\when('cdcf_push_clock')->alias(function () use (&$clock): float {
+            return array_shift($clock) ?? 200.0;
+        });
+        $logged = [];
+        Functions\when('error_log')->alias(function (string $m) use (&$logged): bool {
+            $logged[] = $m;
+            return true;
+        });
+
+        cdcf_push_send_notices('new_article', 77, [3, 4, 5, 6], [3 => 11, 4 => 12, 5 => 13, 6 => 14]);
+
+        $this->assertSame([3, 4], $delivered);
+        $this->assertSame(['[cdcf-push] inline push time budget spent; 2 pushes skipped'], $logged);
+    }
 }

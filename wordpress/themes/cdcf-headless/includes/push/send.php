@@ -11,6 +11,17 @@
 defined('ABSPATH') || exit;
 
 const CDCF_PUSH_TTL = 86400;
+/**
+ * Seconds one fanout may spend pushing inline when the queue is down. The
+ * bell notices are already written; pushes past the budget are skipped, so
+ * that a queue outage never holds up publishing or a translation round.
+ */
+const CDCF_PUSH_INLINE_BUDGET_SECONDS = 5;
+
+/** Seconds, for the inline budget. */
+function cdcf_push_clock(): float {
+    return microtime(true);
+}
 
 /** Event type => title in a language; null for a type that is not notified. */
 function cdcf_push_review_label(string $type, string $lang): ?string {
@@ -224,6 +235,7 @@ function cdcf_push_deliver_notice(int $user_id, int $notice_id): string {
 /**
  * Queue (or, without the queue, deliver now) a push of a general notice to
  * each recipient who has a device. Hooked on `cdcf_notification_written`.
+ * Inline delivery stops after CDCF_PUSH_INLINE_BUDGET_SECONDS.
  *
  * @param list<int>        $user_ids
  * @param array<int, int>  $ids_by_user user id => notice id
@@ -233,18 +245,29 @@ function cdcf_push_send_notices(string $kind, int $post_id, array $user_ids, arr
     if (!in_array($kind, cdcf_push_notice_kinds(), true) || !cdcf_push_enabled()) {
         return;
     }
+    $started = null;
+    $skipped = 0;
     foreach (array_unique(array_map('intval', $user_ids)) as $user_id) {
         $notice_id = (int) ($ids_by_user[$user_id] ?? 0);
         if ($user_id <= 0 || $notice_id <= 0 || cdcf_push_user_subscriptions($user_id) === []) {
             continue;
         }
-        if (!cdcf_notice_enqueue(['push' => ['user_id' => $user_id, 'notice_id' => $notice_id]])) {
-            try {
-                cdcf_push_deliver_notice($user_id, $notice_id);
-            } catch (\Throwable $e) {
-                // Fixed message: exception text can carry the endpoint.
-                error_log('[cdcf-push] inline notice raised an error');
-            }
+        if (cdcf_notice_enqueue(['push' => ['user_id' => $user_id, 'notice_id' => $notice_id]])) {
+            continue;
         }
+        $started ??= cdcf_push_clock();
+        if (cdcf_push_clock() - $started >= CDCF_PUSH_INLINE_BUDGET_SECONDS) {
+            $skipped++;
+            continue;
+        }
+        try {
+            cdcf_push_deliver_notice($user_id, $notice_id);
+        } catch (\Throwable $e) {
+            // Fixed message: exception text can carry the endpoint.
+            error_log('[cdcf-push] inline notice raised an error');
+        }
+    }
+    if ($skipped > 0) {
+        error_log(sprintf('[cdcf-push] inline push time budget spent; %d pushes skipped', $skipped));
     }
 }
