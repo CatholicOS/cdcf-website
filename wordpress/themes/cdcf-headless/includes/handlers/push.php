@@ -37,7 +37,12 @@ function cdcf_rest_push_subscribe(WP_REST_Request $request) {
     if (!in_array($lang, CDCF_PUSH_LANGS, true)) {
         $lang = 'en';
     }
-    if (!cdcf_push_save_subscription(get_current_user_id(), $endpoint, $p256dh, $auth, $lang)) {
+    $saved = cdcf_push_save_subscription(get_current_user_id(), $endpoint, $p256dh, $auth, $lang);
+    if ($saved === 'conflict') {
+        // Another account's device; nothing was changed.
+        return new WP_Error('push_endpoint_taken', 'This device is registered to another account.', ['status' => 409]);
+    }
+    if ($saved !== 'saved') {
         return new WP_Error('push_save_failed', 'The subscription could not be saved.', ['status' => 500]);
     }
     return new WP_REST_Response(['saved' => true], 201);

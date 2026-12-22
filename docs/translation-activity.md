@@ -23,13 +23,35 @@ only, never their payload.
 
 Notices are stored in `{prefix}cdcf_notifications` and shown in the bell, which
 lists them together with review notices, and on `/notifications`. They are not
-emailed or pushed.
+emailed. Devices that turned notifications on also receive them as push.
 
 - **Failure:** one per failed language, written only when the last automatic
   attempt has failed, so a passing AI timeout notifies nobody. A Retry that fails
   again writes a new one.
 - **Success:** one per item, when every language of a translation round has
-  completed. A round with a failure stays open until a Retry completes it.
+  completed. A round with a failure stays open until a Retry completes it. When
+  a success notice was stored for only some recipients, the next retry writes
+  it, and pushes it, only to those who do not hold one since that round
+  started.
+
+- **New article:** one per signed-in reader whose reader language is the
+  article's, when it is first published; neither its author nor, for a
+  translation, its original's author is told. The launch cutoff (option
+  `cdcf_new_article_notices_since`) is compared with the original article's
+  publication date: an article published before it stays silent, and so do
+  translations of it published later. Every signed-in user has the bell, not
+  only those with an activity role. The job that writes them is not retried, so
+  a broadcast is never written twice. An article is claimed for its
+  announcement once, under a lock; the claim is given up, so that a later
+  publication announces it, when the article is no longer published or has no
+  reader language by the time the job runs, or when no notice at all could be
+  written. A partly written broadcast keeps it. Readers who follow their
+  browsing language are chosen by the language last recorded for them: a
+  browser sends the same language at most once an hour, and the hour passing
+  sends nothing by itself. After it, the browser sends the language again the
+  next time it records it (on sign-in, a change of language or a page load), so
+  a reader who switched devices can be chosen by the other device's language
+  until then.
 
 ## Panel rules
 
@@ -138,3 +160,29 @@ scripts/.venv/bin/python scripts/cdcf_api.py --target production \
   rest-post cdcf/v1/activity/retry \
   --data '{"post_id": TARGET_ID, "original_id": ORIGINAL_ID}'
 ```
+
+Notices have their own jobs (`cdcf_notice`: new-article broadcasts and phone
+notices), which a theme from before this feature cannot run, and which
+draining the translations does not wait for: a translation can be finished,
+or an article published, while its notice job is still queued. Before rolling
+the theme back past the new-article notices, also stop what queues them:
+publish no articles, and let no translation finish (the drain above). Then
+check that no `cdcf_notice` job is pending in the queue, and roll back only
+once none is. Do not rely on the activity panel for this: it lists only the
+jobs updated in the last 24 hours, and at most a fixed number of them. Ask
+the queue plugin's jobs table directly instead, replacing `{prefix}` with the
+site's table prefix:
+
+```sql
+SELECT COUNT(*) FROM {prefix}redis_queue_jobs
+WHERE job_type = 'cdcf_notice' AND status IN ('queued', 'processing');
+```
+
+`queued` and `processing` are the queue's states before a job ends
+(`completed`, `failed` or `cancelled`); a retry of a failed job is a new
+record in `queued`, so it is counted. Roll back only when the count is 0. A
+record can also be left behind in one of these states without a job in Redis
+(see [The dashboard lists old jobs as "queued"](redis-queue-worker.md#the-dashboard-lists-old-jobs-as-queued)): clear it as described
+there, rather than assuming that it will not run.
+Whether a job left pending would run after reinstalling this version depends
+on the queue keeping it, so do not count on it.

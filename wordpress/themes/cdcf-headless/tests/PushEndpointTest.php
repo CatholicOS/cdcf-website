@@ -51,4 +51,14 @@ final class PushEndpointTest extends TestCase
     {
         $this->assertFalse(cdcf_push_endpoint_allowed($endpoint));
     }
+
+    public function test_any_signed_in_user_may_register_a_device(): void
+    {
+        // The route's permission is the signed-in one, not council membership.
+        $src = (string) file_get_contents(__DIR__ . '/../functions.php');
+        $this->assertMatchesRegularExpression(
+            "~'callback'\\s*=>\\s*'cdcf_rest_push_subscribe',\\s*'permission_callback'\\s*=>\\s*'cdcf_rest_review_permission_signed_in'~",
+            $src
+        );
+    }
 }

@@ -46,6 +46,22 @@ function mount(node: React.ReactNode) {
 const now = new Date('2026-12-18T10:00:00Z')
 
 describe('NoticeItem', () => {
+  it('announces a new article and links to it', () => {
+    const c = mount(
+      <NoticeItem
+        notice={failed({
+          kind: 'new_article',
+          data: { title: 'X', lang: 'en', link: 'https://example.org/blog/x' },
+        })}
+        now={now}
+      />
+    )
+    expect(c.textContent).toContain('New article: "X"')
+    expect(c.querySelector('a')?.getAttribute('href')).toBe(
+      'https://example.org/blog/x'
+    )
+  })
+
   it('says which language a translation failed into, by name', () => {
     const c = mount(<NoticeItem notice={failed()} now={now} />)
     expect(c.textContent).toContain(

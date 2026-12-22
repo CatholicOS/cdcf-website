@@ -132,10 +132,10 @@ export function NotificationBell({
   }, [pathname, refreshCount])
 
   // Keep this device's subscription row alive (at most once a day). Push
-  // carries review notices only.
+  // carries review notices and general notices, for every signed-in user.
   useEffect(() => {
-    if (review) void refreshPushSubscription(locale, userKey, signedInAt)
-  }, [review, locale, userKey, signedInAt])
+    void refreshPushSubscription(locale, userKey, signedInAt)
+  }, [locale, userKey, signedInAt])
 
   useEffect(() => {
     const onChanged = () => void refreshCount()
@@ -362,7 +362,7 @@ export function NotificationBell({
               {t('viewAll')}
             </Link>
           </div>
-          {review && <PushToggle userKey={userKey} />}
+          <PushToggle userKey={userKey} />
         </section>
       )}
     </div>

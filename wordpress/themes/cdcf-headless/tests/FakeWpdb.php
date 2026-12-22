@@ -14,6 +14,8 @@ final class FakeWpdb
     public string $prefix = 'wp_';
     public string $postmeta = 'wp_postmeta';
     public string $posts = 'wp_posts';
+    public string $users = 'wp_users';
+    public string $usermeta = 'wp_usermeta';
     public int $insert_id = 0;
     public string $last_error = '';
     /** @var list<array{table: string, data: array<string, mixed>}> */
@@ -23,6 +25,15 @@ final class FakeWpdb
     /** @var list<mixed> */
     public array $results = [];
     public bool $failInsert = false;
+    /** When set, get_col fails as a lost connection would: empty, with last_error. */
+    public bool $failGetCol = false;
+    /**
+     * When set, GET_LOCK and RELEASE_LOCK succeed without consuming
+     * $results, and each is recorded in $locks as "get:name"/"release:name".
+     */
+    public bool $grantLocks = false;
+    /** @var list<string> */
+    public array $locks = [];
     /** Whether errors were suppressed when insert() ran. */
     public ?bool $insertSuppressed = null;
     private bool $suppress = false;
@@ -69,9 +80,41 @@ final class FakeWpdb
         return 1;
     }
 
+    /** The answer to a lock statement when $grantLocks is set, else null. */
+    private function lockAnswer(string $sql): ?string
+    {
+        if (!$this->grantLocks || !preg_match("/SELECT (GET|RELEASE)_LOCK\\('([^']*)'/", $sql, $m)) {
+            return null;
+        }
+        $this->locks[] = strtolower($m[1]) . ':' . $m[2];
+        return '1';
+    }
+
     public function query(string $sql): int|bool
     {
         $this->queries[] = $sql;
+        if ($this->lockAnswer($sql) !== null) {
+            return 1;
+        }
+        if ($this->failInsert && str_starts_with($sql, 'INSERT')) {
+            $this->last_error = 'Duplicate entry';
+            return false;
+        }
+        // A multi-row notice INSERT: also record each row as insert() would,
+        // and answer with the rows written without consuming $results.
+        if (str_starts_with($sql, 'INSERT INTO ' . $this->prefix . 'cdcf_notifications ')
+            && preg_match_all("/\\((\\d+),'((?:[^'\\\\]|\\\\.)*)',(\\d+),'((?:[^'\\\\]|\\\\.)*)','([^']*)'\\)/", $sql, $m, PREG_SET_ORDER)) {
+            foreach ($m as $row) {
+                $this->inserts[] = ['table' => $this->prefix . 'cdcf_notifications', 'data' => [
+                    'user_id'    => (int) $row[1],
+                    'kind'       => stripslashes($row[2]),
+                    'post_id'    => (int) $row[3],
+                    'data'       => stripslashes($row[4]),
+                    'created_at' => $row[5],
+                ]];
+            }
+            return count($m);
+        }
         return array_shift($this->results) ?? 1;
     }
 
@@ -87,9 +130,25 @@ final class FakeWpdb
         return array_shift($this->results);
     }
 
+    public function get_col(string $sql): array
+    {
+        $this->queries[] = $sql;
+        // Like wpdb, which clears the last error before every query.
+        $this->last_error = '';
+        if ($this->failGetCol) {
+            $this->last_error = 'Lost connection to MySQL server';
+            return [];
+        }
+        return array_shift($this->results) ?? [];
+    }
+
     public function get_var(string $sql): mixed
     {
         $this->queries[] = $sql;
+        $lock = $this->lockAnswer($sql);
+        if ($lock !== null) {
+            return $lock;
+        }
         return array_shift($this->results);
     }
 }

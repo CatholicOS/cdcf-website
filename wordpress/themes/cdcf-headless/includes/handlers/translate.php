@@ -242,6 +242,54 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
 }
 
 /**
+ * The refusal for a caller who may not give `$source`'s translations its
+ * status, or null. A translation takes its source's status, and publishing
+ * an article announces it to its readers, so the caller needs the right to
+ * edit the source and each existing target and, for a published or
+ * scheduled source, to publish posts of its type. Checked before anything
+ * is created or queued.
+ *
+ * @param list<int> $target_ids
+ */
+function cdcf_translation_rights_denied(object $source, array $target_ids): ?WP_Error {
+    $allowed = current_user_can('edit_post', (int) $source->ID);
+    foreach ($target_ids as $target_id) {
+        $allowed = $allowed && ((int) $target_id <= 0 || current_user_can('edit_post', (int) $target_id));
+    }
+    if ($allowed && in_array((string) ($source->post_status ?? ''), ['publish', 'future'], true)) {
+        $type    = get_post_type_object((string) ($source->post_type ?? ''));
+        $allowed = current_user_can((string) ($type->cap->publish_posts ?? 'publish_posts'));
+    }
+    if ($allowed) {
+        return null;
+    }
+    return new WP_Error(
+        'rest_forbidden',
+        'You are not allowed to edit these posts or to give the translation the source\'s status.',
+        ['status' => 403]
+    );
+}
+
+/**
+ * The caller-rights refusal for queuing `$target_lang` of `$source_id`
+ * (the given `$post_id`, or the language's existing translation), or null.
+ * Incomplete requests and a missing source are left to
+ * cdcf_enqueue_post_translation(), which answers them.
+ */
+function cdcf_translate_caller_denied(int $source_id, string $target_lang, int $post_id = 0): ?WP_Error {
+    $source = $source_id > 0 && $target_lang !== '' && function_exists('pll_set_post_language')
+        ? get_post($source_id)
+        : null;
+    if (!$source) {
+        return null;
+    }
+    $target_id = $post_id > 0
+        ? $post_id
+        : (function_exists('pll_get_post') ? (int) pll_get_post($source_id, $target_lang) : 0);
+    return cdcf_translation_rights_denied($source, [$target_id]);
+}
+
+/**
  * POST /cdcf/v1/translate — enqueue a translation (Application Password auth).
  * Thin wrapper over cdcf_enqueue_post_translation().
  */
@@ -250,6 +298,10 @@ function cdcf_rest_translate(WP_REST_Request $request) {
     // (absint / sanitize_text_field); per the cdcf/v1 contract (#111) the
     // handler trusts them rather than re-sanitizing. The admin-ajax caller,
     // which reads raw $_POST, sanitizes on its own side before delegating.
+    $denied = cdcf_translate_caller_denied((int) $request['source_id'], (string) $request['target_lang'], (int) $request['post_id']);
+    if ($denied !== null) {
+        return $denied;
+    }
     $result = cdcf_enqueue_post_translation(
         $request['source_id'],
         $request['target_lang'],

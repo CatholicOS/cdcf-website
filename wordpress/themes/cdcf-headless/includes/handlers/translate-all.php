@@ -242,7 +242,12 @@ function cdcf_ajax_ai_translate_all(): void {
         wp_send_json_error('Insufficient permissions.');
     }
 
-    $result = cdcf_enqueue_all_translations((int) ($_POST['source_id'] ?? 0));
+    $source_id = (int) ($_POST['source_id'] ?? 0);
+    $denied    = cdcf_translate_all_caller_denied($source_id);
+    if ($denied !== null) {
+        wp_send_json_error($denied->get_error_message(), 403);
+    }
+    $result = cdcf_enqueue_all_translations($source_id);
     if (is_wp_error($result)) {
         wp_send_json_error($result->get_error_message());
     }
@@ -257,11 +262,33 @@ function cdcf_ajax_ai_translate_all(): void {
 }
 
 /**
+ * The caller-rights refusal for translating `$source_id` into every
+ * language (see cdcf_translation_rights_denied(): the source, each existing
+ * translation, and publishing for a published or scheduled source), or
+ * null. A missing source is left to cdcf_enqueue_all_translations().
+ */
+function cdcf_translate_all_caller_denied(int $source_id): ?WP_Error {
+    $source = $source_id > 0 && function_exists('pll_get_post_translations') ? get_post($source_id) : null;
+    if (!$source) {
+        return null;
+    }
+    $targets = array_values(array_filter(
+        array_map('intval', (array) pll_get_post_translations($source_id)),
+        static fn (int $id): bool => $id > 0 && $id !== $source_id
+    ));
+    return cdcf_translation_rights_denied($source, $targets);
+}
+
+/**
  * POST /cdcf/v1/translate-all — Application-Password / Zitadel-bearer auth.
  * Thin wrapper for the Python CLI and other server-side callers.
  */
 function cdcf_rest_translate_all(WP_REST_Request $request) {
     // source_id is already absint'd by the args block (#111 contract).
+    $denied = cdcf_translate_all_caller_denied((int) $request['source_id']);
+    if ($denied !== null) {
+        return $denied;
+    }
     $result = cdcf_enqueue_all_translations((int) $request['source_id']);
     if (is_wp_error($result)) {
         return $result;

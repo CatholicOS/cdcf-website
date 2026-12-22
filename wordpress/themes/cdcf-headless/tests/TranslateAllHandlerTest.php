@@ -30,6 +30,11 @@ final class TranslateAllHandlerTest extends TestCase
     /** @var list<int> Targets the handler itself marked queued. */
     private array $statusSet = [];
 
+    /** @var list<array{0:string, 1:int|null}> capability checks */
+    private array $capChecks = [];
+    /** @var list<array{0:string, 1:int|null}> capabilities the caller lacks */
+    private array $lacks = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -77,6 +82,15 @@ final class TranslateAllHandlerTest extends TestCase
         // The reparent backfill sweep only runs for hierarchical types; these
         // tests exercise flat posts, so it must no-op.
         Functions\when('is_post_type_hierarchical')->justReturn(false);
+        $this->capChecks = [];
+        $this->lacks     = [];
+        Functions\when('current_user_can')->alias(function (string $cap, $id = null): bool {
+            $this->capChecks[] = [$cap, $id];
+            return !in_array([$cap, $id], $this->lacks, true);
+        });
+        Functions\when('get_post_type_object')->alias(
+            static fn(string $type) => (object) ['cap' => (object) ['publish_posts' => $type === 'page' ? 'publish_pages' : 'publish_posts']]
+        );
     }
 
     protected function tearDown(): void
@@ -768,5 +782,89 @@ final class TranslateAllHandlerTest extends TestCase
             [1600, 1601, 1602, 1603],
             array_column(array_filter($writes, static fn($w): bool => $w[0] === 'field_translated_from' && $w[1] === 'it'), 2)
         );
+    }
+
+    // ─── The caller's rights ─────────────────────────────────────────
+
+    /** @return array<string, array{0: list<array{0:string, 1:int|null}>}> */
+    public static function missingRights(): array
+    {
+        return [
+            'the source'               => [[['edit_post', 1409]]],
+            'an existing translation'  => [[['edit_post', 9102]]],
+            'publishing'               => [[['publish_posts', null]]],
+        ];
+    }
+
+    /**
+     * @dataProvider missingRights
+     * @param list<array{0:string, 1:int|null}> $lacks
+     */
+    public function test_rest_wrapper_refuses_a_caller_without_the_rights_and_queues_nothing(array $lacks): void
+    {
+        $this->lacks = $lacks;
+        Functions\when('get_post')->justReturn($this->makeSource(['post_type' => 'post', 'post_status' => 'publish']));
+        Functions\when('get_post_type')->justReturn('post');
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 1409, 'fr' => 9102]);
+        Functions\expect('wp_insert_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $req = new WP_REST_Request();
+        $req->set_param('source_id', 1409);
+        $result = cdcf_rest_translate_all($req);
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('rest_forbidden', $result->get_error_code());
+        $this->assertSame(403, $result->get_error_data()['status']);
+        $this->assertSame([], $this->saveCalls);
+        $this->assertSame([], $this->enqueued);
+    }
+
+    public function test_rest_wrapper_lets_an_author_translate_their_own_published_article(): void
+    {
+        Functions\when('get_post')->justReturn($this->makeSource(['post_type' => 'post', 'post_status' => 'publish']));
+        Functions\when('get_post_type')->justReturn('post');
+        Functions\when('pll_get_post_language')->justReturn('en');
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 1409, 'fr' => 9102]);
+        Functions\when('pll_get_post')->alias(static fn(int $id, string $lang): int => $lang === 'fr' ? 9102 : 0);
+        Functions\when('update_field')->justReturn(true);
+        $nextId = 7300;
+        Functions\when('wp_insert_post')->alias(function () use (&$nextId): int {
+            return $nextId++;
+        });
+        $this->allowAllFunctionsToExist();
+
+        $req = new WP_REST_Request();
+        $req->set_param('source_id', 1409);
+        $response = cdcf_rest_translate_all($req);
+
+        $this->assertSame(202, $response->get_status());
+        $this->assertContains(['edit_post', 1409], $this->capChecks);
+        $this->assertContains(['edit_post', 9102], $this->capChecks);
+        $this->assertContains(['publish_posts', null], $this->capChecks);
+    }
+
+    public function test_ajax_wrapper_refuses_a_caller_without_the_rights(): void
+    {
+        $this->lacks = [['edit_post', 1409]];
+        Functions\when('check_ajax_referer')->justReturn(1);
+        Functions\when('get_post')->justReturn($this->makeSource(['post_type' => 'post', 'post_status' => 'publish']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 1409]);
+        Functions\when('wp_send_json_error')->alias(
+            static function (mixed $data = null): never {
+                throw new CdcfAjaxError($data);
+            }
+        );
+        Functions\expect('cdcf_enqueue_all_translations')->never();
+        $this->allowAllFunctionsToExist();
+
+        $_POST = ['source_id' => 1409];
+        try {
+            cdcf_ajax_ai_translate_all();
+            $this->fail('Expected CdcfAjaxError.');
+        } catch (CdcfAjaxError $e) {
+            $this->assertStringContainsString('not allowed', $e->data);
+        }
     }
 }

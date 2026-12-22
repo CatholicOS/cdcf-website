@@ -57,7 +57,7 @@ function cdcf_translation_round_valid($raw): bool {
 /**
  * The original's round, read fresh.
  *
- * @return array{id: string, started_at: int, finished_at?: int, languages: array<string, string>, repeats?: list<string>, announced?: bool}|null
+ * @return array{id: string, started_at: int, notice_from?: string, finished_at?: int, languages: array<string, string>, repeats?: list<string>, announced?: bool, notice_since?: string, notice_languages?: list<string>}|null
  */
 function cdcf_translation_round_get(int $original_id): ?array {
     $raw = cdcf_translation_round_raw($original_id);
@@ -111,6 +111,37 @@ function cdcf_translation_round_is_finished(array $round): bool {
     return true;
 }
 
+/** Now in UTC to the microsecond, in the format of a notice's `created_at`. */
+function cdcf_translation_round_now(): string {
+    return (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
+}
+
+/**
+ * When a round started, in the format of a notice's `created_at`. A round
+ * recorded before `notice_from` existed has its start to the second.
+ *
+ * @param array{started_at?: int, notice_from?: string} $round
+ */
+function cdcf_translation_round_notice_from(array $round): string {
+    $from = (string) ($round['notice_from'] ?? '');
+    return $from !== '' ? $from : gmdate('Y-m-d H:i:s', (int) ($round['started_at'] ?? 0));
+}
+
+/**
+ * Whether a round is a lone retry of the completion an earlier round did
+ * not announce to everyone: one language, among those that round was
+ * about. Only such a retry leaves out who already holds the notice; any
+ * other round is a new completion, which everyone is told of.
+ *
+ * @param array{languages: array<string, string>, notice_since?: string, notice_languages?: list<string>} $round
+ */
+function cdcf_translation_round_is_lone_retry(array $round): bool {
+    $langs = array_keys($round['languages']);
+    return count($langs) === 1
+        && (string) ($round['notice_since'] ?? '') !== ''
+        && in_array($langs[0], (array) ($round['notice_languages'] ?? []), true);
+}
+
 /**
  * Add a queued language to the original's open round (any language not
  * completed), resetting it to queued if it was there; otherwise start a new
@@ -123,21 +154,40 @@ function cdcf_translation_round_join(int $original_id, string $lang): void {
     cdcf_translation_round_locked($original_id, function () use ($original_id, $lang): void {
         cdcf_translation_round_update($original_id, static function (?array $round) use ($lang): array {
             if ($round === null || cdcf_translation_round_is_finished($round)) {
-                $round = [
-                    'id'         => bin2hex(random_bytes(8)),
-                    'started_at' => time(),
-                    'languages'  => [],
+                $previous = $round;
+                $round    = [
+                    'id'          => bin2hex(random_bytes(8)),
+                    'started_at'  => time(),
+                    // The start to the microsecond, as notices are written:
+                    // a notice of an earlier round written in the same
+                    // second is not this round's.
+                    'notice_from' => cdcf_translation_round_now(),
+                    'languages'   => [],
                     // What the announced rounds covered, carried from round to
                     // round: a lone retry of one of these languages announces
                     // nothing new. A round that ended without its notice leaves
                     // nothing to repeat.
-                    'repeats'    => $round !== null && !empty($round['announced'])
+                    'repeats'     => $round !== null && !empty($round['announced'])
                         ? array_values(array_unique(array_merge(
                             (array) ($round['repeats'] ?? []),
                             array_keys($round['languages'])
                         )))
                         : [],
                 ];
+                // After a round that ended without its notice stored for
+                // everyone: since when a recipient may already hold that
+                // notice, and the languages it was about, so that a lone
+                // retry of one of them reaches only those who do not. A
+                // previous lone retry passes on the boundary it was given.
+                if ($previous !== null && empty($previous['announced'])) {
+                    if (cdcf_translation_round_is_lone_retry($previous)) {
+                        $round['notice_since']     = (string) $previous['notice_since'];
+                        $round['notice_languages'] = array_values((array) $previous['notice_languages']);
+                    } else {
+                        $round['notice_since']     = cdcf_translation_round_notice_from($previous);
+                        $round['notice_languages'] = array_keys($previous['languages']);
+                    }
+                }
             }
             $round['languages'][$lang] = 'queued';
             return $round;
@@ -178,12 +228,18 @@ function cdcf_translation_round_settle(int $original_id, string $lang, string $s
  * the worker gave up or the queue refused the job, is now the last thing
  * shown about this language, so its next success is news: it no longer
  * counts as announced, even when the failure is of a job from an earlier
- * round. Call it holding the round lock.
+ * round. For the same reason, a success notice written before the failure
+ * no longer counts as held: a lone retry that then succeeds tells those who
+ * had it again, and leaves out only who holds a notice written since.
+ * Call it holding the round lock.
  */
 function cdcf_translation_round_settle_failed(int $original_id, string $lang): void {
     cdcf_translation_round_update($original_id, static function (?array $round) use ($lang): ?array {
         if ($round === null) {
             return null;
+        }
+        if ((string) ($round['notice_since'] ?? '') !== '') {
+            $round['notice_since'] = cdcf_translation_round_now();
         }
         if (array_key_exists($lang, $round['languages'])) {
             $round['languages'][$lang] = 'failed';
@@ -279,14 +335,26 @@ function cdcf_translation_round_original_id(int $target_id): int {
 }
 
 /**
- * Write a notice and announce it on the activity channel.
+ * Write a notice and announce it on the activity channel. With `$held_since`
+ * (UTC, `Y-m-d H:i:s.u`), recipients who hold a notice of this kind about the
+ * original written since then are left out: a retry after a notice stored for
+ * only some of them writes, and pushes, only the missing ones. When who holds
+ * it cannot be read, nothing is written.
  *
  * @param array<string, mixed> $data
  * @return bool Whether every recipient's notice was stored; true when there
  *              is no one to tell.
  */
-function cdcf_translation_notice(int $original_id, string $kind, array $data): bool {
+function cdcf_translation_notice(int $original_id, string $kind, array $data, string $held_since = ''): bool {
     $recipients = cdcf_translation_notice_recipients($original_id, $kind);
+    if ($recipients !== [] && $held_since !== '') {
+        $held = cdcf_notification_holders($recipients, $kind, $original_id, $held_since);
+        if ($held === null) {
+            // Not stored: the round stays unannounced, for the next retry.
+            return false;
+        }
+        $recipients = array_values(array_diff($recipients, $held));
+    }
     if ($recipients === []) {
         return true;
     }
@@ -342,8 +410,10 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
                 return;
             }
             // A notice not stored for everyone is sent again by the next
-            // lone retry, which an announced round would keep silent.
-            if (cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages])) {
+            // lone retry, which an announced round would keep silent. Only
+            // that retry leaves out who holds it already.
+            $held_since = cdcf_translation_round_is_lone_retry($round) ? (string) $round['notice_since'] : '';
+            if (cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages], $held_since)) {
                 cdcf_translation_round_mark_announced($original_id, (string) $round['id']);
             }
         });

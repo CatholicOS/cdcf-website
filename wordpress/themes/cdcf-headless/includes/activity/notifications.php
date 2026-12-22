@@ -51,7 +51,11 @@ function cdcf_notifications_maybe_upgrade(): void {
 }
 
 /**
- * Write one notification per distinct user, then announce it.
+ * Write one notification per distinct user, then announce it. Rows go in
+ * batches of 500, and their ids are read back after each batch (never
+ * derived from insert_id) so listeners can act on each notice. A short
+ * readback is read once more; ids still missing are logged by count, and
+ * those notices stay in the bell without a push.
  *
  * @param list<int>            $user_ids
  * @param array<string, mixed> $data     Small, display-ready details (JSON).
@@ -63,23 +67,99 @@ function cdcf_notify(array $user_ids, string $kind, int $post_id, array $data): 
     $now     = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
     $json    = (string) wp_json_encode($data);
     $written = 0;
-    foreach (array_values(array_unique(array_map('intval', $user_ids))) as $user_id) {
-        if ($user_id <= 0) {
+    $ids     = [];
+    $users   = array_values(array_filter(
+        array_unique(array_map('intval', $user_ids)),
+        static fn(int $id): bool => $id > 0
+    ));
+    foreach (array_chunk($users, 500) as $batch) {
+        $values = [];
+        foreach ($batch as $user_id) {
+            $values[] = $wpdb->prepare('(%d,%s,%d,%s,%s)', $user_id, $kind, $post_id, $json, $now);
+        }
+        $ok = $wpdb->query(
+            "INSERT INTO {$table} (user_id, kind, post_id, data, created_at) VALUES " . implode(',', $values)
+        );
+        if ($ok === false) {
             continue;
         }
-        $ok = $wpdb->insert($table, [
-            'user_id'    => $user_id,
-            'kind'       => $kind,
-            'post_id'    => $post_id,
-            'data'       => $json,
-            'created_at' => $now,
-        ]);
-        if ($ok) {
-            $written++;
+        $written += count($batch);
+        $found = cdcf_notify_read_ids($kind, $post_id, $now, $batch);
+        if (count($found) < count($batch)) {
+            // Read once more: a push is owed to each of these readers.
+            $found += cdcf_notify_read_ids($kind, $post_id, $now, $batch);
         }
+        if (count($found) < count($batch)) {
+            // Counts only: never ids or addresses.
+            error_log(sprintf(
+                '[cdcf-notice] read back %d of %d notice ids; their pushes are skipped',
+                count($found),
+                count($batch)
+            ));
+        }
+        $ids += $found;
     }
-    do_action('cdcf_notification_written', $kind, $post_id, $user_ids);
+    do_action('cdcf_notification_written', $kind, $post_id, $user_ids, $ids);
     return $written;
+}
+
+/**
+ * Which of these users hold a notice of `$kind` about `$post_id` written at
+ * or after `$since` (UTC, `Y-m-d H:i:s.u`). Null when the database cannot
+ * answer, which is not the same as no one.
+ *
+ * @param list<int> $user_ids
+ * @return list<int>|null
+ */
+function cdcf_notification_holders(array $user_ids, string $kind, int $post_id, string $since): ?array {
+    global $wpdb;
+    $users = array_values(array_filter(
+        array_unique(array_map('intval', $user_ids)),
+        static fn(int $id): bool => $id > 0
+    ));
+    if ($users === []) {
+        return [];
+    }
+    $table = cdcf_notifications_table();
+    $rows  = $wpdb->get_col(
+        $wpdb->prepare(
+            "SELECT DISTINCT user_id FROM {$table} WHERE kind = %s AND post_id = %d AND created_at >= %s AND user_id IN ("
+            . implode(',', $users) . ')',
+            $kind,
+            $post_id,
+            $since
+        )
+    );
+    if (!is_array($rows) || $wpdb->last_error !== '') {
+        return null;
+    }
+    return array_map('intval', $rows);
+}
+
+/**
+ * The ids of the notices just written to these users, by user.
+ *
+ * @param list<int> $users
+ * @return array<int, int>
+ */
+function cdcf_notify_read_ids(string $kind, int $post_id, string $created_at, array $users): array {
+    global $wpdb;
+    $table = cdcf_notifications_table();
+    $rows  = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT id, user_id FROM {$table} WHERE kind = %s AND post_id = %d AND created_at = %s AND user_id IN ("
+            . implode(',', array_map('intval', $users)) . ')',
+            $kind,
+            $post_id,
+            $created_at
+        ),
+        ARRAY_A
+    );
+    $ids = [];
+    foreach (is_array($rows) ? $rows : [] as $row) {
+        $ids[(int) $row['user_id']] = (int) $row['id'];
+    }
+    return $ids;
 }
 
 /**

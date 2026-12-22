@@ -325,7 +325,9 @@
     "signOut": "Sair",
     "loading": "A carregar\u2026",
     "editMyBio": "Editar a minha bio",
-    "projectReview": "Revisão de projetos"
+    "projectReview": "Revisão de projetos",
+    "noticesIn": "Avisos em",
+    "noticesFollow": "O idioma em que navego"
   },
   "MyBio": {
     "title": "Editar a minha bio",
@@ -718,7 +720,8 @@
   },
   "Notices": {
     "title": "Notificações",
-    "intro": "As traduções do seu conteúdo e, para os membros dos conselhos, a atividade das propostas em revisão.",
+    "intro": "Os novos artigos no seu idioma, as traduções do seu conteúdo e, para os membros dos conselhos, a atividade das propostas em revisão.",
+    "newArticle": "Novo artigo: «{title}»",
     "failed": "Não foi possível traduzir «{title}» para o {language}",
     "complete": "{count, plural, one {«{title}» agora está traduzido para {count} idioma} other {«{title}» agora está traduzido para todos os {count} idiomas}}",
     "untitled": "(sem título)",

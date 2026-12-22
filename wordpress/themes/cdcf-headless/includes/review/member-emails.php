@@ -39,13 +39,18 @@ function cdcf_review_email_members_on_event($event_id, $project_id, $type, $acto
     }
     // The same recipients also get a push to their devices, after every
     // email: a push never delays or affects an email, and its failure is
-    // only logged.
+    // only logged. Pushes sent inline (the queue is down) share one time
+    // budget, so that they never hold up the request that recorded the event.
+    $budget = $recipients === [] ? null : cdcf_push_inline_budget_start();
     foreach ($recipients as $uid) {
         try {
-            cdcf_push_send_review($uid, (int) $event_id);
+            cdcf_push_send_review($uid, (int) $event_id, $budget);
         } catch (\Throwable $e) {
             error_log('[cdcf-push] notification raised an error: ' . (string) $type);
         }
+    }
+    if ($budget !== null && $budget->skipped > 0) {
+        error_log(sprintf('[cdcf-push] inline push time budget spent; %d pushes skipped', $budget->skipped));
     }
 }
 

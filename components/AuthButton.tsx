@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSession, signIn, getSession } from 'next-auth/react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { ChevronDownIcon, UserIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
 import { Link } from '@/src/i18n/navigation'
 import { NotificationBell } from '@/components/review/NotificationBell'
 import { ActivityIndicator } from '@/components/activity/ActivityIndicator'
 import { removeThisDevice } from '@/lib/push-client'
-import type { ActivityRole } from '@/lib/activity'
+import { recordBrowsingLanguage } from '@/lib/reader-language'
+import ReaderLanguageChoice from '@/components/ReaderLanguageChoice'
 
 /** How long sign-out waits for the current session before using the cached one. */
 const SESSION_READ_TIMEOUT_MS = 1000
@@ -48,20 +49,20 @@ async function departingSignedInAt(
  * my bio" entry when the caller is linked to a team_member post (resolved
  * via the /api/my-bio/check route), plus the translation-activity
  * indicator (it renders nothing for users with nothing to see) and the
- * notification bell: for council and Board members (review notices) and
- * for users whose activity role is not `none` (general notices). The role
- * comes from the indicator, so the bell costs no extra request.
+ * notification bell, for every signed-in user (general notices, such as new
+ * articles in their language) with review notices added for council and
+ * Board members.
  */
 export default function AuthButton() {
   const { data: session, status } = useSession()
   const t = useTranslations('Auth')
+  const locale = useLocale()
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
   const [hasReviewAccess, setHasReviewAccess] = useState(false)
-  const [activityRole, setActivityRole] = useState<ActivityRole | null>(null)
-  const hasNotices = activityRole !== null && activityRole !== 'none'
   const signingOut = useRef(false)
   const closeTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
 
   const openDropdown = useCallback(() => {
     if (closeTimeout.current) {
@@ -76,7 +77,12 @@ export default function AuthButton() {
   }, [])
 
   const scheduleClose = useCallback(() => {
-    closeTimeout.current = setTimeout(() => setIsOpen(false), 150)
+    closeTimeout.current = setTimeout(() => {
+      // A native <select> list makes the pointer leave the menu while the
+      // reader is still choosing: stay open while focus is inside it.
+      if (menuRef.current?.contains(document.activeElement)) return
+      setIsOpen(false)
+    }, 150)
   }, [])
 
   const handleKeyDown = useCallback(
@@ -140,6 +146,13 @@ export default function AuthButton() {
     return () => controller.abort()
   }, [status])
 
+  // Tell WordPress the language this reader browses in, for notices.
+  const userKey = session?.user?.email ?? session?.user?.name ?? undefined
+  useEffect(() => {
+    if (status !== 'authenticated') return
+    void recordBrowsingLanguage(locale, userKey)
+  }, [status, locale, userKey])
+
   if (status === 'loading') {
     return (
       <div className="flex h-9 items-center px-3 text-sm text-gray-500">
@@ -162,15 +175,13 @@ export default function AuthButton() {
 
   return (
     <div className="flex items-center gap-1">
-      <ActivityIndicator onRole={setActivityRole} />
-      {(hasReviewAccess || hasNotices) && (
-        <NotificationBell
-          userKey={session.user.email ?? session.user.name ?? undefined}
-          signedInAt={session.signedInAt}
-          review={hasReviewAccess}
-          notices={hasNotices}
-        />
-      )}
+      <ActivityIndicator />
+      <NotificationBell
+        userKey={session.user.email ?? session.user.name ?? undefined}
+        signedInAt={session.signedInAt}
+        review={hasReviewAccess}
+        notices
+      />
       <div className="relative">
         <button
           type="button"
@@ -198,6 +209,7 @@ export default function AuthButton() {
 
         {isOpen && (
           <div
+            ref={menuRef}
             role="menu"
             // Mouse + focus handlers also live on the trigger button; the
             // menu mirrors them so transitions INTO the menu (cursor OR
@@ -237,6 +249,7 @@ export default function AuthButton() {
                 {t('projectReview')}
               </Link>
             )}
+            <ReaderLanguageChoice />
             {/*
               Form POST (not next-auth/react's signOut() or next/link or a
               window.location GET) so the request reaches our RP-initiated

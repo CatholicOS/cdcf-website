@@ -126,6 +126,8 @@ final class PushHandlerTest extends TestCase
     {
         define('CDCF_PUSH_VAPID_PUBLIC_KEY', 'PUB');
         define('CDCF_PUSH_VAPID_PRIVATE_KEY', 'PRIV');
+        // Upsert, then the row's owner read back (the caller, 9).
+        $this->wpdb->results = [1, '9', 1, 1, '9'];
         $res = cdcf_rest_push_subscribe($this->req($this->enabledParams(['lang' => 'xx'])));
         $this->assertSame(201, $res->get_status());
         $this->assertSame(['saved' => true], $res->get_data());

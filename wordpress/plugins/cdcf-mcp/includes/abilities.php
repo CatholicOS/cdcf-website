@@ -310,7 +310,7 @@ function cdcf_mcp_ability_definitions(): array {
         [
             'name'        => 'cdcf/create-page',
             'label'       => 'Create Page',
-            'description' => 'Create a WordPress page (draft by default). Optionally assign a page template and language.',
+            'description' => 'Create a WordPress page (draft by default; publish or private needs the right to publish pages). Optionally assign a page template and language.',
             'capability'  => 'edit_pages',
             'callback'    => 'cdcf_mcp_cb_create_page',
             'input_schema'=> [
@@ -328,7 +328,7 @@ function cdcf_mcp_ability_definitions(): array {
         [
             'name'        => 'cdcf/create-post',
             'label'       => 'Create Blog Post',
-            'description' => 'Create a blog post (draft by default). Optionally set excerpt, featured image and language.',
+            'description' => 'Create a blog post (draft by default; publish or private needs the right to publish posts). Optionally set excerpt, featured image and language.',
             'capability'  => 'edit_posts',
             'callback'    => 'cdcf_mcp_cb_create_post',
             'input_schema'=> [

@@ -60,3 +60,39 @@ function cdcf_push_review_labels(): array {
         ],
     ];
 }
+
+/** @return array<string, array<string, string>> language => notice kind => title */
+function cdcf_push_notice_labels(): array {
+    return [
+        'en' => [
+            'new_article'          => 'New article',
+            'translation_complete' => 'Translation finished',
+            'translation_failed'   => 'Translation failed',
+        ],
+        'it' => [
+            'new_article'          => 'Nuovo articolo',
+            'translation_complete' => 'Traduzione completata',
+            'translation_failed'   => 'Traduzione non riuscita',
+        ],
+        'es' => [
+            'new_article'          => 'Nuevo artículo',
+            'translation_complete' => 'Traducción terminada',
+            'translation_failed'   => 'La traducción falló',
+        ],
+        'fr' => [
+            'new_article'          => 'Nouvel article',
+            'translation_complete' => 'Traduction terminée',
+            'translation_failed'   => 'La traduction a échoué',
+        ],
+        'pt' => [
+            'new_article'          => 'Novo artigo',
+            'translation_complete' => 'Tradução concluída',
+            'translation_failed'   => 'A tradução falhou',
+        ],
+        'de' => [
+            'new_article'          => 'Neuer Artikel',
+            'translation_complete' => 'Übersetzung abgeschlossen',
+            'translation_failed'   => 'Übersetzung fehlgeschlagen',
+        ],
+    ];
+}

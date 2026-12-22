@@ -325,7 +325,9 @@
     "signOut": "Se d\u00e9connecter",
     "loading": "Chargement\u2026",
     "editMyBio": "Modifier ma bio",
-    "projectReview": "Évaluation des projets"
+    "projectReview": "Évaluation des projets",
+    "noticesIn": "Avis en",
+    "noticesFollow": "La langue dans laquelle je navigue"
   },
   "MyBio": {
     "title": "Modifier ma bio",
@@ -718,7 +720,8 @@
   },
   "Notices": {
     "title": "Notifications",
-    "intro": "Les traductions de vos contenus et, pour les membres des conseils, l’activité sur les propositions en cours d’examen.",
+    "intro": "Les nouveaux articles dans votre langue, les traductions de vos contenus et, pour les membres des conseils, l’activité sur les propositions en cours d’examen.",
+    "newArticle": "Nouvel article : « {title} »",
     "failed": "« {title} » n’a pas pu être traduit en {language}",
     "complete": "{count, plural, one {« {title} » est maintenant traduit en {count} langue} other {« {title} » est maintenant traduit dans les {count} langues}}",
     "untitled": "(sans titre)",

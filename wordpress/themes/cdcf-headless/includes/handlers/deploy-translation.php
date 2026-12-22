@@ -42,7 +42,39 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
     $translations = pll_get_post_translations($source_id);
     $post_id = $translations[$target_lang] ?? 0;
 
+    // The translation takes the source's status, so publishing it can
+    // announce it to readers: the caller needs the rights to edit both
+    // posts and, for a published or scheduled source, to publish.
+    $denied = cdcf_deploy_translation_denied($source, (int) $post_id);
+    if ($denied !== null) {
+        return $denied;
+    }
+
+    // Only an original may be translated, as on every other path.
+    $refusal = cdcf_refuse_unless_original($source_id);
+    if ($refusal !== null) {
+        return $refusal;
+    }
+
+    $records_origin = $source->post_type === 'post' && function_exists('update_field');
+    $source_lang    = (string) pll_get_post_language($source_id);
+
+    // The source's own language would resolve to the source itself, whose
+    // origin would then be overwritten as if it were a translation.
+    if ($target_lang === $source_lang || (int) $post_id === $source_id) {
+        return new WP_Error(
+            'same_language',
+            'The target language is the source\'s own language.',
+            ['status' => 400]
+        );
+    }
+
     if ($post_id) {
+        // A translation deployed earlier without its mark would pass for its
+        // own original once published: repaired before the update.
+        if ($records_origin && !cdcf_ensure_translation_origin((int) $post_id, $source_lang)) {
+            return cdcf_deploy_translation_origin_error();
+        }
         $update_result = wp_update_post([
             'ID'           => $post_id,
             'post_title'   => $title ?: $source->post_title,
@@ -53,9 +85,12 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
             return new WP_Error('update_failed', 'Failed to update existing translation post.', ['status' => 500]);
         }
     } else {
+        // Created as a draft and given the source's status only once its
+        // language, links and origin are set: whatever listens for the
+        // publication (new-article notices) then sees the finished post.
         $insert_args = [
             'post_type'    => $source->post_type,
-            'post_status'  => $source->post_status,
+            'post_status'  => 'draft',
             'post_title'   => $title ?: $source->post_title,
             'post_content' => $content,
             // Inherit the source author; otherwise wp_insert_post defaults to
@@ -78,16 +113,42 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         }
 
         pll_set_post_language($post_id, $target_lang);
-        $source_lang = pll_get_post_language($source_id);
         $translations[$source_lang] = $source_id;
         $translations[$target_lang] = $post_id;
         pll_save_post_translations($translations);
+
+        // Read back: a refused write, or a group another request changed
+        // meanwhile, would leave a published post that belongs to no
+        // original. The new draft is removed instead: no group reaches it,
+        // so a later deploy could only create another one beside it.
+        $linked = (array) pll_get_post_translations($source_id);
+        if ((int) ($linked[$target_lang] ?? 0) !== (int) $post_id) {
+            wp_delete_post((int) $post_id, true);
+            return new WP_Error(
+                'link_failed',
+                'Failed to save translation group, so the translation was left unpublished.',
+                ['status' => 500]
+            );
+        }
+
+        // Without it the new article would pass for its own original, so
+        // it stays a draft when the mark cannot be stored.
+        if ($records_origin && !cdcf_ensure_translation_origin((int) $post_id, $source_lang)) {
+            return cdcf_deploy_translation_origin_error();
+        }
 
         // Children translated before this parent existed were created
         // parentless — adopt them now that the parent translation exists.
         // Failures are best-effort errors, surfaced in the response.
         $reparent = cdcf_reparent_orphaned_child_translations($source, (int) $post_id, $target_lang);
         $errors   = array_merge($errors, $reparent['errors']);
+
+        if ($source->post_status !== 'draft') {
+            $status_result = wp_update_post(['ID' => $post_id, 'post_status' => $source->post_status]);
+            if (is_wp_error($status_result) || !$status_result) {
+                return new WP_Error('status_failed', 'The translation was created as a draft but could not be given the source\'s status.', ['status' => 500]);
+            }
+        }
     }
 
     return rest_ensure_response([
@@ -95,4 +156,20 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         'message' => 'Translation deployed.',
         'errors'  => $errors,
     ]);
+}
+
+/**
+ * The refusal for a caller who may not deploy this translation, or null.
+ * Checked before anything is written.
+ */
+function cdcf_deploy_translation_denied(object $source, int $target_id): ?WP_Error {
+    return cdcf_translation_rights_denied($source, [$target_id]);
+}
+
+function cdcf_deploy_translation_origin_error(): WP_Error {
+    return new WP_Error(
+        'origin_failed',
+        'The translation\'s original language could not be recorded, so it was left unpublished.',
+        ['status' => 500]
+    );
 }

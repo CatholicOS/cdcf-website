@@ -22,6 +22,54 @@ payload) and runs inline when the queue is unavailable, never through
 WP-Cron. A push failure never affects the email and a push job is never
 retried.
 
+## Notices for every signed-in reader
+
+Any signed-in user can turn notifications on at the bottom of the bell, not
+only council and Board members. Their devices receive the general notices
+(`new_article`, `translation_complete`, `translation_failed`), and the
+website refreshes the device's subscription for them too. Review events keep
+their own recipients and path.
+
+The one switch covers every bell notice; there is no switch per kind of
+notice. A device a member turned on for review notices before general notices
+existed receives them too, without being asked again: the product owner chose
+this, and the design records it
+(`docs/superpowers/specs/2026-12-21-new-article-notices-design.md`). Turning
+the switch off stops all of them.
+
+A phone notice opens the website only when its link is on the website's own
+host (`CDCF_FRONTEND_URL`); a link to the CMS, Substack or any other host opens
+`/notifications` instead. Its tag is `notice-<kind>-<post id>`, so a notice of
+one kind never replaces another's. Notice jobs are not retried, and after one
+failed enqueue the rest of the request delivers inline without trying the queue
+again.
+
+Each user keeps at most 10 devices (`CDCF_PUSH_MAX_DEVICES_PER_USER`). Saving
+another removes the user's devices refreshed longest ago; registering an
+endpoint already stored only refreshes it. When that removal fails after the
+save added a device, the save fails (500) and that device is removed again, so
+a new device never takes a user over the limit. When it fails after an
+endpoint already stored was refreshed, or moved to the caller with its own
+keys (below), the failure is only logged and the save succeeds: the change is
+already made, and the next save that succeeds removes the oldest devices. A
+new device removed again still shows its switch as on, since the browser
+checks its own subscription: it is registered again by its next daily refresh,
+which in turn removes the device refreshed longest ago.
+
+An endpoint already stored for another account moves to the caller only when
+the submitted keys (`p256dh`, `auth`) equal the stored ones, which only the
+browser holding that subscription has: a shared browser whose previous member
+did not sign out cleanly. Otherwise nothing changes and the save answers 409.
+After a send, a gone device (404/410) is deleted and failures are counted only
+while the row still holds the endpoint and `p256dh` that were sent, so a
+registration that replaced it is not touched.
+
+Without the queue, a notice's pushes run inline, and stop once
+`CDCF_PUSH_INLINE_BUDGET_SECONDS` (5) have passed; the number skipped is
+logged, and the bell notices are already written. When the ids of written
+notices cannot be read back after a second try, those readers get no push,
+and the count is logged.
+
 ## Configuration
 
 Generate a VAPID key pair once, in the theme directory (after
@@ -87,7 +135,12 @@ the Home Screen:
 ## Privacy
 
 For the privacy policy: a device's push address is stored to send review
-notifications and deleted on sign-out or when the device turns them off.
+notifications and general notices (a new article in the reader's language,
+`new_article`, and the outcome of their translations, `translation_complete`
+and `translation_failed`), and deleted on sign-out or when the device turns
+them off. Sign-out waits only briefly for that cleanup: when both the browser's
+unsubscribe and the server's removal fail, the device can still receive notices
+until it is next saved by another member, turned off, or dropped as stale.
 
 The device keeps only a SHA-256 fingerprint of the member who turned them on
 (`cdcf_push_wanted_by` in local storage), so that the same member signing in

@@ -30,6 +30,12 @@ vi.mock('@/lib/push-client', () => ({
   refreshPushSubscription: async () => {},
 }))
 
+const recordBrowsingLanguage = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('@/lib/reader-language', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/reader-language')>()),
+  recordBrowsingLanguage,
+}))
+
 import AuthButton from './AuthButton'
 import { renderDom } from '@/components/testing/renderDom'
 
@@ -245,12 +251,12 @@ describe('AuthButton bell', () => {
     expect(bellOf(container)).toBeTruthy()
   })
 
-  it('shows no bell to a non-member without notices', async () => {
+  it('shows the bell to a subscriber with no role and no review access', async () => {
     stub('none', false)
     const { container } = renderDom(<AuthButton />)
     await act(async () => {})
     await act(async () => {})
-    expect(bellOf(container)).toBeNull()
+    expect(bellOf(container)).toBeTruthy()
   })
 
   it('shows the bell to a member without notices', async () => {
@@ -259,5 +265,55 @@ describe('AuthButton bell', () => {
     await act(async () => {})
     await act(async () => {})
     expect(bellOf(container)).toBeTruthy()
+  })
+})
+
+describe('AuthButton reader language', () => {
+  it('records the browsing language once signed in', async () => {
+    renderDom(<AuthButton />)
+    await act(async () => {})
+    expect(recordBrowsingLanguage).toHaveBeenCalledWith('en', 'a@example.org')
+  })
+})
+
+describe('AuthButton menu with focus inside', () => {
+  async function openMenu() {
+    const { container } = renderDom(<AuthButton />)
+    await act(async () => {})
+    const trigger = present(
+      container.querySelector<HTMLElement>('button[aria-haspopup]')
+    )
+    act(() => trigger.focus())
+    return { container, trigger }
+  }
+  const wait = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 250))
+    })
+
+  it('stays open on mouseleave while the language select has focus', async () => {
+    const { container } = await openMenu()
+    // The select is enabled once its stored choice has been read.
+    await act(async () => {})
+    const select = present(container.querySelector('select'))
+    act(() => select.focus())
+    const menu = present(container.querySelector('[role="menu"]'))
+    act(() => menu.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })))
+    act(() => {
+      menu.dispatchEvent(new MouseEvent('mouseleave'))
+    })
+    await wait()
+    expect(container.querySelector('select')).toBeTruthy()
+  })
+
+  it('still closes on mouseleave with no focus inside', async () => {
+    const { container, trigger } = await openMenu()
+    act(() => trigger.blur())
+    const menu = present(container.querySelector('[role="menu"]'))
+    act(() => {
+      menu.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))
+    })
+    await wait()
+    expect(container.querySelector('select')).toBeNull()
   })
 })

@@ -325,7 +325,9 @@
     "signOut": "Sign out",
     "loading": "Loading\u2026",
     "editMyBio": "Edit my bio",
-    "projectReview": "Project review"
+    "projectReview": "Project review",
+    "noticesIn": "Notices in",
+    "noticesFollow": "The language I browse in"
   },
   "MyBio": {
     "title": "Edit my bio",
@@ -718,7 +720,8 @@
   },
   "Notices": {
     "title": "Notifications",
-    "intro": "Translations of your content and, for council members, activity on the submissions under review.",
+    "intro": "New articles in your language, translations of your content and, for council members, activity on the submissions under review.",
+    "newArticle": "New article: \"{title}\"",
     "failed": "\"{title}\" could not be translated into {language}",
     "complete": "{count, plural, one {\"{title}\" is now translated into {count} language} other {\"{title}\" is now translated into all {count} languages}}",
     "untitled": "(untitled)",
