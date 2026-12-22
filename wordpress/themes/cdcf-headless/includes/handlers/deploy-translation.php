@@ -59,6 +59,16 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
     $records_origin = $source->post_type === 'post' && function_exists('update_field');
     $source_lang    = (string) pll_get_post_language($source_id);
 
+    // The source's own language would resolve to the source itself, whose
+    // origin would then be overwritten as if it were a translation.
+    if ($target_lang === $source_lang || (int) $post_id === $source_id) {
+        return new WP_Error(
+            'same_language',
+            'The target language is the source\'s own language.',
+            ['status' => 400]
+        );
+    }
+
     if ($post_id) {
         // A translation deployed earlier without its mark would pass for its
         // own original once published: repaired before the update.

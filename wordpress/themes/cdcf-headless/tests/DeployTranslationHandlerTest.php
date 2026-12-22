@@ -615,4 +615,22 @@ final class DeployTranslationHandlerTest extends TestCase
 
         $this->assertSame('origin_failed', $response->get_error_code());
     }
+
+    public function test_a_target_in_the_sources_own_language_is_refused_before_anything_is_written(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        Functions\expect('update_field')->never();
+        Functions\expect('wp_insert_post')->never();
+        Functions\expect('wp_update_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest(['target_lang' => 'en']));
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame('same_language', $response->get_error_code());
+        $this->assertSame(400, $response->get_error_data()['status']);
+        $this->assertArrayNotHasKey(100, $this->origin);
+    }
 }
