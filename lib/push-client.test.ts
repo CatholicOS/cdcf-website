@@ -676,7 +676,7 @@ describe('across tabs', () => {
     expect(localStorage.getItem('cdcf_push_signed_out')).toBe(String(departing))
   })
 
-  it('a later sign-in restores and clears the mark, with no button involved', async () => {
+  it('a later sign-in restores, with no button involved, and keeps the mark', async () => {
     permission = 'granted'
     await markWanted('a@example.org')
     const departing = 1_700_000_000_000
@@ -692,7 +692,26 @@ describe('across tabs', () => {
     )
     expect(subscription).not.toBeNull()
     expect(posts()).toHaveLength(1)
-    expect(localStorage.getItem('cdcf_push_signed_out')).toBeNull()
+    // Only the switch clears the mark: a restoration leaves it, so that it
+    // can never erase a sign-out recorded meanwhile by another tab.
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe(String(departing))
+  })
+
+  it('a session older than the sign-out stays held back after a restoration', async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    const departing = 1_700_000_000_000
+    const signer = await otherTab()
+    await signer.removeThisDevice(departing)
+    const restorer = await otherTab()
+    await restorer.refreshPushSubscription('en', 'a@example.org', departing + 1)
+    expect(subscription).not.toBeNull()
+    // The device is dropped again; a tab still on the departed session finds
+    // the mark and does not subscribe.
+    subscription = null
+    const stale = await otherTab()
+    await stale.refreshPushSubscription('en', 'a@example.org', departing - 1)
+    expect(subscription).toBeNull()
   })
 
   it('a departing session without a sign-in time is beaten by any later one', async () => {
@@ -707,7 +726,7 @@ describe('across tabs', () => {
     expect(subscription).toBeNull()
     await restorer.refreshPushSubscription('en', 'a@example.org', 1)
     expect(subscription).not.toBeNull()
-    expect(localStorage.getItem('cdcf_push_signed_out')).toBeNull()
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe('0')
   })
 
   it.each([
