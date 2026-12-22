@@ -534,6 +534,7 @@
       "pushLabel": "Notifiche sul telefono",
       "pushUnsupported": "Non disponibile in questo browser. Su iPhone, aggiungi prima il sito alla schermata Home.",
       "pushDenied": "Bloccate in questo browser. Consenti le notifiche per questo sito nelle impostazioni del sito del browser.",
+      "pushResume": "Disattivate alla disconnessione. Tocca per riattivarle.",
       "event": {
         "submission_received": "Nuova proposta: {title}",
         "referral_received": "Nuova segnalazione della comunità: {title}",

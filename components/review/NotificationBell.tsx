@@ -48,10 +48,13 @@ const isNoticePage = (d: unknown): d is NotificationPage =>
  */
 export function NotificationBell({
   userKey,
+  signedInAt,
   review = true,
   notices = false,
 }: {
   userKey?: string
+  /** When the session was established; see refreshPushSubscription. */
+  signedInAt?: number
   review?: boolean
   notices?: boolean
 }) {
@@ -131,8 +134,8 @@ export function NotificationBell({
   // Keep this device's subscription row alive (at most once a day). Push
   // carries review notices and general notices, for every signed-in user.
   useEffect(() => {
-    void refreshPushSubscription(locale, userKey)
-  }, [locale, userKey])
+    void refreshPushSubscription(locale, userKey, signedInAt)
+  }, [locale, userKey, signedInAt])
 
   useEffect(() => {
     const onChanged = () => void refreshCount()

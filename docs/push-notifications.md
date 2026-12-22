@@ -107,3 +107,25 @@ the Home Screen:
 
 For the privacy policy: a device's push address is stored to send review
 notifications and deleted on sign-out or when the device turns them off.
+
+The device keeps only a SHA-256 fingerprint of the member who turned them on
+(`cdcf_push_wanted_by` in local storage), so that the same member signing in
+again gets them back without touching the switch; turning the switch off
+removes it, and a different member signing in does not get them. A browser
+that will not subscribe without a tap (iPhone) shows "Turned off when you
+signed out. Tap to turn them on again." under the switch instead.
+
+Two more keys hold nothing about the member: `cdcf_push_action`, a random id
+written by the latest action in any tab (on, off, sign-out), so that it wins
+over earlier ones still running, and `cdcf_push_signed_out`, the sign-in time
+of the session that signed out last (0 when it had none), so that a tab left
+open from before the sign-out does not turn notifications on again. Both times
+are the server's, kept in the session cookie, and the browser's clock is never
+compared. A session signed in later clears it and gets them back. The mark is
+cleared only once that session has saved the device again, so a failed attempt
+leaves stale tabs held back.
+
+`cdcf_push_saved_endpoint` holds the device's push address as last saved here,
+with a random id written by each save, so that a save that fails in one tab
+does not remove a subscription another tab has saved meanwhile. Turning the
+switch off and signing out remove it.

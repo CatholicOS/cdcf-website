@@ -24,8 +24,11 @@ vi.mock('@/src/i18n/navigation', () => ({
   ),
 }))
 
-const refreshPushSubscription = vi.hoisted(() => vi.fn(async () => {}))
-vi.mock('@/lib/push-client', () => ({ refreshPushSubscription }))
+const refreshPush = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {})
+vi.mock('@/lib/push-client', async (original) => ({
+  ...(await original<typeof import('@/lib/push-client')>()),
+  refreshPushSubscription: (...args: unknown[]) => refreshPush(...args),
+}))
 vi.mock('./PushToggle', () => ({
   PushToggle: () => <div data-testid="push-toggle" />,
 }))
@@ -534,10 +537,10 @@ async function mountWith(props: { review?: boolean; notices?: boolean }) {
 
 describe('NotificationBell with general notices', () => {
   it('keeps this device subscribed and offers the phone switch to a reader who is not a review member', async () => {
-    refreshPushSubscription.mockClear()
+    refreshPush.mockClear()
     routes({ '/api/notifications/count': { unread: 0 } })
     const c = await mountWith({ review: false, notices: true })
-    expect(refreshPushSubscription).toHaveBeenCalled()
+    expect(refreshPush).toHaveBeenCalled()
     await act(async () => click(bell(c)))
     await flush()
     expect(c.querySelector('[data-testid="push-toggle"]')).toBeTruthy()
@@ -691,5 +694,18 @@ describe('NotificationBell with general notices', () => {
     })
     await flush()
     expect(bell(c).getAttribute('aria-label')).toBe('Notifications, 1 unread')
+  })
+})
+
+describe('NotificationBell push refresh', () => {
+  it("passes the session's sign-in time with the member", async () => {
+    fetchMock.mockImplementation(async () => new Response('{}'))
+    refreshPush.mockClear()
+    const r = renderDom(
+      <NotificationBell userKey="a@example.org" signedInAt={123} />
+    )
+    unmount = r.unmount
+    await flush()
+    expect(refreshPush).toHaveBeenCalledWith('en', 'a@example.org', 123)
   })
 })
