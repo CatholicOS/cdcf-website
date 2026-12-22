@@ -167,7 +167,22 @@ draining the translations does not wait for: a translation can be finished,
 or an article published, while its notice job is still queued. Before rolling
 the theme back past the new-article notices, also stop what queues them:
 publish no articles, and let no translation finish (the drain above). Then
-check that no `cdcf_notice` job is pending in the queue (an administrator's
-activity panel lists the queue's other jobs with their state, from the
-queue plugin's `redis_queue_jobs` table), and roll back only once none is. Whether a job left pending would run after reinstalling this
-version depends on the queue keeping it, so do not count on it.
+check that no `cdcf_notice` job is pending in the queue, and roll back only
+once none is. Do not rely on the activity panel for this: it lists only the
+jobs updated in the last 24 hours, and at most a fixed number of them. Ask
+the queue plugin's jobs table directly instead, replacing `{prefix}` with the
+site's table prefix:
+
+```sql
+SELECT COUNT(*) FROM {prefix}redis_queue_jobs
+WHERE job_type = 'cdcf_notice' AND status IN ('queued', 'processing');
+```
+
+`queued` and `processing` are the queue's states before a job ends
+(`completed`, `failed` or `cancelled`); a retry of a failed job is a new
+record in `queued`, so it is counted. Roll back only when the count is 0. A
+record can also be left behind in one of these states without a job in Redis
+(see [The dashboard lists old jobs as "queued"](redis-queue-worker.md#the-dashboard-lists-old-jobs-as-queued)): clear it as described
+there, rather than assuming that it will not run.
+Whether a job left pending would run after reinstalling this version depends
+on the queue keeping it, so do not count on it.
