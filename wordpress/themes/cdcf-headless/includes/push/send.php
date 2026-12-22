@@ -39,14 +39,14 @@ final class CDCF_Push_Inline_Budget {
         $this->deadline = $deadline;
     }
 
-    /** A budget that ends CDCF_PUSH_INLINE_BUDGET_SECONDS from now. */
-    public static function start(): self {
-        return new self(cdcf_push_clock() + CDCF_PUSH_INLINE_BUDGET_SECONDS);
-    }
-
     public function remaining(): float {
         return $this->deadline - cdcf_push_clock();
     }
+}
+
+/** A budget that ends CDCF_PUSH_INLINE_BUDGET_SECONDS from now. */
+function cdcf_push_inline_budget_start(): CDCF_Push_Inline_Budget {
+    return new CDCF_Push_Inline_Budget(cdcf_push_clock() + CDCF_PUSH_INLINE_BUDGET_SECONDS);
 }
 
 /** Event type => title in a language; null for a type that is not notified. */
@@ -299,7 +299,7 @@ function cdcf_push_send_notices(string $kind, int $post_id, array $user_ids, arr
         if (cdcf_notice_enqueue(['push' => ['user_id' => $user_id, 'notice_id' => $notice_id]])) {
             continue;
         }
-        $budget ??= CDCF_Push_Inline_Budget::start();
+        $budget ??= cdcf_push_inline_budget_start();
         if ($budget->remaining() <= 0) {
             $budget->skipped += count($subscriptions);
             continue;

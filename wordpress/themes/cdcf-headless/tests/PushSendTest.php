@@ -466,6 +466,16 @@ final class PushSendTest extends TestCase
         $this->assertSame(2, $budget->skipped);
     }
 
+    public function test_a_started_budget_ends_the_inline_budget_from_now(): void
+    {
+        $this->clock([200.0]);
+
+        $budget = cdcf_push_inline_budget_start();
+
+        $this->assertSame(200.0 + CDCF_PUSH_INLINE_BUDGET_SECONDS, $budget->deadline);
+        $this->assertSame(0, $budget->skipped);
+    }
+
     public function test_a_budget_spent_before_any_device_sends_nothing(): void
     {
         $this->subs = [$this->sub(1)];

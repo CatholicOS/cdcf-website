@@ -41,7 +41,7 @@ function cdcf_review_email_members_on_event($event_id, $project_id, $type, $acto
     // email: a push never delays or affects an email, and its failure is
     // only logged. Pushes sent inline (the queue is down) share one time
     // budget, so that they never hold up the request that recorded the event.
-    $budget = $recipients === [] ? null : CDCF_Push_Inline_Budget::start();
+    $budget = $recipients === [] ? null : cdcf_push_inline_budget_start();
     foreach ($recipients as $uid) {
         try {
             cdcf_push_send_review($uid, (int) $event_id, $budget);
