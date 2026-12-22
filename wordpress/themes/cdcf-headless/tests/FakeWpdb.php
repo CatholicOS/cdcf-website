@@ -25,6 +25,8 @@ final class FakeWpdb
     /** @var list<mixed> */
     public array $results = [];
     public bool $failInsert = false;
+    /** When set, get_col fails as a lost connection would: empty, with last_error. */
+    public bool $failGetCol = false;
     /**
      * When set, GET_LOCK and RELEASE_LOCK succeed without consuming
      * $results, and each is recorded in $locks as "get:name"/"release:name".
@@ -131,6 +133,12 @@ final class FakeWpdb
     public function get_col(string $sql): array
     {
         $this->queries[] = $sql;
+        // Like wpdb, which clears the last error before every query.
+        $this->last_error = '';
+        if ($this->failGetCol) {
+            $this->last_error = 'Lost connection to MySQL server';
+            return [];
+        }
         return array_shift($this->results) ?? [];
     }
 

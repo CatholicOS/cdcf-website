@@ -105,12 +105,13 @@ function cdcf_notify(array $user_ids, string $kind, int $post_id, array $data): 
 
 /**
  * Which of these users hold a notice of `$kind` about `$post_id` written at
- * or after `$since` (UTC, `Y-m-d H:i:s`). None on a database error.
+ * or after `$since` (UTC, `Y-m-d H:i:s.u`). Null when the database cannot
+ * answer, which is not the same as no one.
  *
  * @param list<int> $user_ids
- * @return list<int>
+ * @return list<int>|null
  */
-function cdcf_notification_holders(array $user_ids, string $kind, int $post_id, string $since): array {
+function cdcf_notification_holders(array $user_ids, string $kind, int $post_id, string $since): ?array {
     global $wpdb;
     $users = array_values(array_filter(
         array_unique(array_map('intval', $user_ids)),
@@ -129,7 +130,10 @@ function cdcf_notification_holders(array $user_ids, string $kind, int $post_id, 
             $since
         )
     );
-    return array_map('intval', is_array($rows) ? $rows : []);
+    if (!is_array($rows) || $wpdb->last_error !== '') {
+        return null;
+    }
+    return array_map('intval', $rows);
 }
 
 /**

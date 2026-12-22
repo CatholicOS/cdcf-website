@@ -69,6 +69,21 @@ final class NotificationsTest extends TestCase
         $this->assertSame('{"lang":"de"}', $this->wpdb->inserts[0]['data']['data']);
     }
 
+    public function test_holders_are_an_empty_list_when_no_one_holds_the_notice(): void
+    {
+        $this->wpdb->results[] = [];
+
+        $this->assertSame([], cdcf_notification_holders([1, 3], 'translation_complete', 10, '2026-12-18 09:00:00.250000'));
+        $this->assertStringContainsString("created_at >= '2026-12-18 09:00:00.250000'", $this->wpdb->queries[0]);
+    }
+
+    public function test_holders_are_null_when_the_lookup_fails(): void
+    {
+        $this->wpdb->failGetCol = true;
+
+        $this->assertNull(cdcf_notification_holders([1, 3], 'translation_complete', 10, '2026-12-18 09:00:00.250000'));
+    }
+
     public function test_rows_are_written_in_batches_of_500(): void
     {
         $written = cdcf_notify(range(1, 1201), 'new_article', 20, ['lang' => 'de']);
