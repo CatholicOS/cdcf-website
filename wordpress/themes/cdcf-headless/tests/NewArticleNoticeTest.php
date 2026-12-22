@@ -263,12 +263,11 @@ final class NewArticleNoticeTest extends TestCase
 
     public function test_the_claim_fails_without_the_lock(): void
     {
-        Functions\expect('add_post_meta')->never();
-        Functions\when('error_log')->justReturn(true);
         $this->wpdb->grantLocks = false;
         $this->wpdb->results = ['0'];
 
         $this->assertFalse(cdcf_new_article_claim(10));
+        $this->assertArrayNotHasKey('_cdcf_new_article_noticed', $this->meta[10]);
         $this->assertCount(1, $this->wpdb->queries);
     }
 

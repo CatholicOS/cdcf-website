@@ -41,6 +41,7 @@ final class DeployTranslationHandlerTest extends TestCase
         Functions\when('pll_get_post_language')->justReturn('en');
         Functions\when('pll_get_post_translations')->justReturn([]);
         Functions\when('wp_update_post')->justReturn(1);
+        Functions\when('update_field')->justReturn(true);
         // The reparent backfill sweep only runs for hierarchical types; these
         // tests exercise flat posts, so it must no-op.
         Functions\when('is_post_type_hierarchical')->justReturn(false);
@@ -245,7 +246,7 @@ final class DeployTranslationHandlerTest extends TestCase
                 return true;
             }
         );
-        Functions\expect('wp_update_post')->never();
+        Functions\when('update_field')->justReturn(true);
         $this->allowAllFunctionsToExist();
 
         $response = cdcf_rest_deploy_translation($this->makeRequest());
@@ -253,7 +254,8 @@ final class DeployTranslationHandlerTest extends TestCase
         $this->assertSame(
             [
                 'post_type'    => 'post',
-                'post_status'  => 'publish',
+                // A draft first: published only once its language and links are set.
+                'post_status'  => 'draft',
                 'post_title'   => 'Titolo',
                 'post_content' => '<p>contenuto</p>',
                 'post_author'  => 7, // inherited from the source, not the caller
@@ -262,6 +264,100 @@ final class DeployTranslationHandlerTest extends TestCase
         );
         $this->assertSame(['en' => 100, 'it' => 999], $linkedGroup);
         $this->assertSame(999, $response['post_id']);
+    }
+
+    public function test_a_new_translation_is_published_only_after_its_language_origin_and_links(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $calls = [];
+        Functions\when('wp_insert_post')->alias(function (array $args) use (&$calls): int {
+            $calls[] = 'insert:' . $args['post_status'];
+            return 999;
+        });
+        Functions\when('pll_set_post_language')->alias(function (int $id, string $lang) use (&$calls): bool {
+            $calls[] = "language:$id:$lang";
+            return true;
+        });
+        Functions\when('pll_save_post_translations')->alias(function () use (&$calls): bool {
+            $calls[] = 'link';
+            return true;
+        });
+        Functions\when('update_field')->alias(function ($key, $value, $id) use (&$calls): bool {
+            $calls[] = "field:$key:$value:$id";
+            return true;
+        });
+        Functions\when('wp_update_post')->alias(function (array $args) use (&$calls): int {
+            $calls[] = 'status:' . $args['post_status'];
+            $this->assertSame(['ID' => 999, 'post_status' => 'publish'], $args);
+            return 999;
+        });
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertSame(999, $response['post_id']);
+        $this->assertSame([
+            'insert:draft',
+            'language:999:it',
+            'link',
+            'field:field_translated_from:en:999',
+            'field:field_translation_reviewed:0:999',
+            'status:publish',
+        ], $calls);
+    }
+
+    public function test_a_draft_source_gives_a_draft_translation_without_a_second_update(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'draft']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        Functions\when('wp_insert_post')->justReturn(999);
+        Functions\when('update_field')->justReturn(true);
+        $updates = 0;
+        Functions\when('wp_update_post')->alias(function () use (&$updates): int {
+            $updates++;
+            return 999;
+        });
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame(999, cdcf_rest_deploy_translation($this->makeRequest())['post_id']);
+        $this->assertSame(0, $updates);
+    }
+
+    public function test_only_an_article_records_its_origin(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'page']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        Functions\when('wp_insert_post')->justReturn(999);
+        $fields = [];
+        Functions\when('update_field')->alias(function ($key) use (&$fields): bool {
+            $fields[] = $key;
+            return true;
+        });
+        $this->allowAllFunctionsToExist();
+
+        cdcf_rest_deploy_translation($this->makeRequest());
+        $this->assertSame([], $fields);
+    }
+
+    public function test_returns_500_when_publishing_the_new_translation_fails(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        Functions\when('wp_insert_post')->justReturn(999);
+        Functions\when('update_field')->justReturn(true);
+        Functions\when('wp_update_post')->justReturn(0);
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame('status_failed', $response->get_error_code());
+        $this->assertSame(500, $response->get_error_data()['status']);
     }
 
     public function test_returns_500_when_wp_insert_post_returns_zero(): void

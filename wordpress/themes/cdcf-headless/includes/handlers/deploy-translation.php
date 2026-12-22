@@ -53,9 +53,12 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
             return new WP_Error('update_failed', 'Failed to update existing translation post.', ['status' => 500]);
         }
     } else {
+        // Created as a draft and given the source's status only once its
+        // language, links and origin are set: whatever listens for the
+        // publication (new-article notices) then sees the finished post.
         $insert_args = [
             'post_type'    => $source->post_type,
-            'post_status'  => $source->post_status,
+            'post_status'  => 'draft',
             'post_title'   => $title ?: $source->post_title,
             'post_content' => $content,
             // Inherit the source author; otherwise wp_insert_post defaults to
@@ -83,11 +86,23 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         $translations[$target_lang] = $post_id;
         pll_save_post_translations($translations);
 
+        // Without it the new article would pass for its own original.
+        if ($source->post_type === 'post' && function_exists('update_field')) {
+            cdcf_record_translation_origin((int) $post_id, (string) $source_lang);
+        }
+
         // Children translated before this parent existed were created
         // parentless — adopt them now that the parent translation exists.
         // Failures are best-effort errors, surfaced in the response.
         $reparent = cdcf_reparent_orphaned_child_translations($source, (int) $post_id, $target_lang);
         $errors   = array_merge($errors, $reparent['errors']);
+
+        if ($source->post_status !== 'draft') {
+            $status_result = wp_update_post(['ID' => $post_id, 'post_status' => $source->post_status]);
+            if (is_wp_error($status_result) || !$status_result) {
+                return new WP_Error('status_failed', 'The translation was created as a draft but could not be given the source\'s status.', ['status' => 500]);
+            }
+        }
     }
 
     return rest_ensure_response([
