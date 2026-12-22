@@ -185,10 +185,19 @@ final class PushSubscriptionsTest extends TestCase
         $this->assertFalse(cdcf_push_delete_subscription(10, 'https://x/y'));
     }
 
-    public function test_delete_by_id(): void
+    private function sent(): array
     {
-        cdcf_push_delete_by_id(4);
-        $this->assertStringContainsString('DELETE FROM wp_cdcf_push_subscriptions WHERE id = 4', $this->wpdb->queries[0]);
+        return ['id' => 4, 'endpoint' => 'https://x/y', 'p256dh' => 'P1', 'auth' => 'A', 'refreshed_at' => 'x', 'failures' => 0];
+    }
+
+    public function test_delete_by_id_matches_the_registration_that_was_sent(): void
+    {
+        cdcf_push_delete_by_id($this->sent());
+        $sql = $this->wpdb->queries[0];
+        $this->assertStringContainsString('DELETE FROM wp_cdcf_push_subscriptions WHERE id = 4', $sql);
+        // A registration that replaced it since keeps the id but not these.
+        $this->assertStringContainsString("endpoint_hash = '" . hash('sha256', 'https://x/y') . "'", $sql);
+        $this->assertStringContainsString("p256dh = 'P1'", $sql);
     }
 
     public function test_delete_if_stale_carries_the_cutoff_in_the_same_statement(): void
@@ -202,9 +211,11 @@ final class PushSubscriptionsTest extends TestCase
 
     public function test_success_resets_failures(): void
     {
-        cdcf_push_record_result(4, true);
+        cdcf_push_record_result($this->sent(), true);
         $sql = $this->wpdb->queries[0];
         $this->assertStringContainsString('failures = 0', $sql);
+        $this->assertStringContainsString("p256dh = 'P1'", $sql);
+        $this->assertStringContainsString(hash('sha256', 'https://x/y'), $sql);
         $this->assertStringContainsString('last_success_at', $sql);
         $this->assertCount(1, $this->wpdb->queries);
     }
@@ -212,10 +223,12 @@ final class PushSubscriptionsTest extends TestCase
     public function test_failure_increments_then_deletes_at_the_limit(): void
     {
         $this->assertSame(5, CDCF_PUSH_MAX_FAILURES);
-        cdcf_push_record_result(4, false);
+        cdcf_push_record_result($this->sent(), false);
         $this->assertStringContainsString('failures = failures + 1', $this->wpdb->queries[0]);
+        $this->assertStringContainsString("p256dh = 'P1'", $this->wpdb->queries[0]);
         $this->assertStringContainsString('DELETE FROM wp_cdcf_push_subscriptions', $this->wpdb->queries[1]);
         $this->assertStringContainsString('failures >= 5', $this->wpdb->queries[1]);
+        $this->assertStringContainsString("p256dh = 'P1'", $this->wpdb->queries[1]);
     }
 
     public function test_enabled_is_false_when_constants_are_missing(): void

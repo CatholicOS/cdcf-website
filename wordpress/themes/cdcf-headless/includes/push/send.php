@@ -113,12 +113,12 @@ function cdcf_push_deliver_json(int $user_id, string $json): string {
         }
         $status = cdcf_push_transmit($sub, $json);
         if ($status >= 200 && $status < 300) {
-            cdcf_push_record_result($sub['id'], true);
+            cdcf_push_record_result($sub, true);
             $any_sent = true;
         } elseif ($status === 404 || $status === 410) {
-            cdcf_push_delete_by_id($sub['id']);
+            cdcf_push_delete_by_id($sub);
         } else {
-            cdcf_push_record_result($sub['id'], false);
+            cdcf_push_record_result($sub, false);
             $any_failed = true;
         }
     }

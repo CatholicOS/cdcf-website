@@ -250,10 +250,32 @@ function cdcf_push_user_subscriptions(int $user_id): array {
     return $out;
 }
 
-function cdcf_push_delete_by_id(int $id): void {
+/**
+ * The SQL that matches a row only while it is still the registration that
+ * was read and sent to: a re-registration since keeps the id but replaces
+ * the endpoint or keys, and must not be removed or charged for this send.
+ *
+ * @param array{id:int, endpoint:string, p256dh:string} $sub
+ */
+function cdcf_push_sent_row_sql(array $sub): string {
+    global $wpdb;
+    return $wpdb->prepare(
+        'id = %d AND endpoint_hash = %s AND p256dh = %s',
+        (int) $sub['id'],
+        hash('sha256', (string) $sub['endpoint']),
+        (string) $sub['p256dh']
+    );
+}
+
+/**
+ * Delete a device the push service reported gone (404/410).
+ *
+ * @param array{id:int, endpoint:string, p256dh:string} $sub The row as sent.
+ */
+function cdcf_push_delete_by_id(array $sub): void {
     global $wpdb;
     $table = cdcf_push_table();
-    $wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE id = %d", $id));
+    $wpdb->query("DELETE FROM {$table} WHERE " . cdcf_push_sent_row_sql($sub));
 }
 
 /**
@@ -271,22 +293,21 @@ function cdcf_push_delete_if_stale(int $id, string $cutoff): void {
 /**
  * Record a send outcome: success clears the failure count; a failure
  * counts, and CDCF_PUSH_MAX_FAILURES consecutive ones delete the row.
+ *
+ * @param array{id:int, endpoint:string, p256dh:string} $sub The row as sent.
  */
-function cdcf_push_record_result(int $id, bool $ok): void {
+function cdcf_push_record_result(array $sub, bool $ok): void {
     global $wpdb;
     $table = cdcf_push_table();
+    $where = cdcf_push_sent_row_sql($sub);
     if ($ok) {
-        $wpdb->query($wpdb->prepare(
-            "UPDATE {$table} SET last_success_at = %s, failures = 0 WHERE id = %d",
-            cdcf_push_now(),
-            $id
-        ));
+        $wpdb->query(
+            $wpdb->prepare("UPDATE {$table} SET last_success_at = %s, failures = 0 WHERE ", cdcf_push_now()) . $where
+        );
         return;
     }
-    $wpdb->query($wpdb->prepare("UPDATE {$table} SET failures = failures + 1 WHERE id = %d", $id));
-    $wpdb->query($wpdb->prepare(
-        "DELETE FROM {$table} WHERE id = %d AND failures >= %d",
-        $id,
-        CDCF_PUSH_MAX_FAILURES
-    ));
+    $wpdb->query("UPDATE {$table} SET failures = failures + 1 WHERE " . $where);
+    $wpdb->query(
+        $wpdb->prepare("DELETE FROM {$table} WHERE failures >= %d AND ", CDCF_PUSH_MAX_FAILURES) . $where
+    );
 }

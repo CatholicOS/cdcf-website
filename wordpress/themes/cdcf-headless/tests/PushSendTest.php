@@ -20,11 +20,14 @@ final class PushSendTest extends TestCase
     private array $statuses = [];
     private array $payloads = [];
     private array $staleDeleted = [];
+    /** @var list<array<string, mixed>> rows handed to the cleanup functions */
+    private array $snapshots = [];
 
     protected function setUp(): void
     {
         parent::setUp();
         Monkey\setUp();
+        $this->snapshots = [];
         $this->deleted = $this->results = $this->transmitted = $this->statuses = $this->payloads = $this->staleDeleted = [];
         $this->event = ['id' => 3, 'project_id' => 42, 'type' => 'decision_recorded', 'actor_user_id' => 8, 'entry_id' => null, 'data' => [], 'created_at' => 'x'];
         $this->subs = [];
@@ -36,14 +39,16 @@ final class PushSendTest extends TestCase
         Functions\when('cdcf_review_is_referral')->justReturn(false);
         Functions\when('cdcf_push_enabled')->justReturn(true);
         Functions\when('cdcf_push_user_subscriptions')->alias(fn(int $uid) => $this->subs);
-        Functions\when('cdcf_push_delete_by_id')->alias(function (int $id): void {
-            $this->deleted[] = $id;
+        Functions\when('cdcf_push_delete_by_id')->alias(function (array $sub): void {
+            $this->deleted[] = $sub['id'];
+            $this->snapshots[] = $sub;
         });
         Functions\when('cdcf_push_delete_if_stale')->alias(function (int $id, string $cutoff): void {
             $this->staleDeleted[] = [$id, $cutoff];
         });
-        Functions\when('cdcf_push_record_result')->alias(function (int $id, bool $ok): void {
-            $this->results[] = [$id, $ok];
+        Functions\when('cdcf_push_record_result')->alias(function (array $sub, bool $ok): void {
+            $this->results[] = [$sub['id'], $ok];
+            $this->snapshots[] = $sub;
         });
         Functions\when('cdcf_push_transmit')->alias(function (array $sub, string $json): int {
             $this->transmitted[] = [$sub['id'], $json];
@@ -383,6 +388,19 @@ final class PushSendTest extends TestCase
             foreach (['new_article', 'translation_complete', 'translation_failed'] as $kind) {
                 $this->assertNotEmpty($labels[$lang][$kind] ?? '', "$kind/$lang");
             }
+        }
+    }
+
+    public function test_cleanup_gets_the_row_as_it_was_sent(): void
+    {
+        $this->subs = [$this->sub(1), $this->sub(2), $this->sub(3)];
+        $this->statuses = [1 => 410, 2 => 500, 3 => 201];
+
+        cdcf_push_deliver_json(7, '{}');
+
+        $this->assertCount(3, $this->snapshots);
+        foreach ($this->snapshots as $i => $row) {
+            $this->assertSame($this->subs[$i], $row);
         }
     }
 }
