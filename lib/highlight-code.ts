@@ -101,7 +101,10 @@ function classSplice(
  * Whether the code element's tags lie in the source between the pre
  * element's own tags, and its start tag is really a `<code` tag there. An
  * element the parser reconstructed (a code element left open in an earlier
- * block) carries locations that do not, and is skipped.
+ * block) carries locations that do not, and is skipped. The source between
+ * the code element's tags must hold only text and character references:
+ * a tag there (such as a stray `</form>`) would vanish in the replacement,
+ * even when the parser gave the code element no child for it.
  */
 function insideBlock(
   source: string,
@@ -117,6 +120,7 @@ function insideBlock(
     startTag.startOffset >= preStart.endOffset &&
     endTag.endOffset <= preEnd.startOffset &&
     startTag.endOffset <= endTag.startOffset &&
+    !source.slice(startTag.endOffset, endTag.startOffset).includes('<') &&
     source
       .slice(startTag.startOffset, startTag.startOffset + 5)
       .toLowerCase() === '<code'

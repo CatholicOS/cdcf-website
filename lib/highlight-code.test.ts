@@ -403,6 +403,20 @@ describe('highlightCode', () => {
     expect(highlightCode(html)).toBe(html)
   })
 
+  it.each([
+    '<form><pre><code class="language-json">{}</form></code></pre><input name="q">',
+    '<pre><code class="language-json">{<!-- note -->}</code></pre>',
+  ])('leaves a block whose code source holds markup plain: %s', (html) => {
+    expect(highlightCode(html)).toBe(html)
+  })
+
+  it('still colours code written with character references', () => {
+    const out = highlightCode(
+      '<pre><code class="language-json">{"a": "&lt;b&gt; &amp; &#34;"}</code></pre>'
+    )
+    expect(out).toContain('hljs')
+  })
+
   it('handles a very wide fragment quickly', () => {
     const html = `<div>${'<b></b>'.repeat(150000)}</div>${block('{}', ' class="language-json"')}`
     const start = Date.now()
