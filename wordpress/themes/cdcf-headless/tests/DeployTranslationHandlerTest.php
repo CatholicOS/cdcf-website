@@ -595,10 +595,18 @@ final class DeployTranslationHandlerTest extends TestCase
         });
         Functions\expect('wp_update_post')->never();
         Functions\expect('update_field')->never();
+        $deleted = [];
+        Functions\when('wp_delete_post')->alias(function ($id, $force) use (&$deleted) {
+            $deleted[] = [$id, $force];
+            return (object) ['ID' => $id];
+        });
         $this->allowAllFunctionsToExist();
 
         $response = cdcf_rest_deploy_translation($this->makeRequest());
 
+        // The draft is not reachable through the group, so it is removed
+        // rather than left behind for a later deploy to duplicate.
+        $this->assertSame([[999, true]], $deleted);
         $this->assertInstanceOf(WP_Error::class, $response);
         $this->assertSame('link_failed', $response->get_error_code());
         $this->assertSame(500, $response->get_error_data()['status']);

@@ -119,9 +119,11 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
 
         // Read back: a refused write, or a group another request changed
         // meanwhile, would leave a published post that belongs to no
-        // original. It stays a draft instead.
+        // original. The new draft is removed instead: no group reaches it,
+        // so a later deploy could only create another one beside it.
         $linked = (array) pll_get_post_translations($source_id);
         if ((int) ($linked[$target_lang] ?? 0) !== (int) $post_id) {
+            wp_delete_post((int) $post_id, true);
             return new WP_Error(
                 'link_failed',
                 'Failed to save translation group, so the translation was left unpublished.',
