@@ -98,7 +98,8 @@ signed out. Tap to turn them on again." under the switch instead.
 
 Two more keys hold nothing about the member: `cdcf_push_action`, a random id
 written by the latest action in any tab (on, off, sign-out), so that it wins
-over earlier ones still running, and `cdcf_push_signed_out`, the time of the
-last sign-out, so that a tab left open from before the sign-out does not turn
-notifications on again. A session started after that time (the website keeps
-the time of sign-in in its session cookie) clears it and gets them back.
+over earlier ones still running, and `cdcf_push_signed_out`, the sign-in time
+of the session that signed out last (0 when it had none), so that a tab left
+open from before the sign-out does not turn notifications on again. Both times
+are the server's, kept in the session cookie, and the browser's clock is never
+compared. A session signed in later clears it and gets them back.

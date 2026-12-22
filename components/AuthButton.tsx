@@ -231,7 +231,7 @@ export default function AuthButton() {
                 if (signingOut.current) return
                 signingOut.current = true
                 void Promise.race([
-                  removeThisDevice(),
+                  removeThisDevice(session.signedInAt),
                   new Promise<void>((resolve) => setTimeout(resolve, 2000)),
                 ]).finally(() => {
                   const form = document.createElement('form')

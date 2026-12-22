@@ -11,10 +11,12 @@ const RESAVE_MS = 24 * 60 * 60 * 1000
 const WANTED_BY = 'cdcf_push_wanted_by'
 
 /**
- * The time of the latest sign-out here (ms since the epoch). While a tab's
- * session is not newer, it restores nothing: a tab opened before the
- * sign-out still shows the member signed in. A restoration with a newer
- * session clears it, and so does turning the switch on.
+ * The sign-in time (the server's clock, ms since the epoch) of the session
+ * that signed out here last, or 0 when it had none. While a tab's session is
+ * not newer than that, it restores nothing: a tab opened before the sign-out
+ * still shows the member signed in. Only the server's times are compared,
+ * never the browser's clock. A restoration with a newer session clears it,
+ * and so does turning the switch on.
  */
 const SIGNED_OUT = 'cdcf_push_signed_out'
 
@@ -124,9 +126,17 @@ function setWantedBy(who: string) {
   }
 }
 
-function setSignedOut(on: boolean) {
+function setSignedOut(departing?: number | false) {
   try {
-    if (on) localStorage.setItem(SIGNED_OUT, String(Date.now()))
+    if (departing !== false)
+      localStorage.setItem(
+        SIGNED_OUT,
+        String(
+          typeof departing === 'number' && Number.isFinite(departing)
+            ? departing
+            : 0
+        )
+      )
     else localStorage.removeItem(SIGNED_OUT)
   } catch {
     /* storage unavailable */
@@ -135,8 +145,9 @@ function setSignedOut(on: boolean) {
 
 /**
  * Whether a session established at `signedInAt` may restore notifications:
- * when no sign-out is recorded, or the session is newer than it. A session
- * without a sign-in time (from before it was recorded) is older than any.
+ * when no sign-out is recorded, or the session was signed in later than the
+ * one that signed out. Both times come from the server. A session without a
+ * sign-in time is never later.
  */
 function mayRestore(signedInAt?: number): boolean {
   let flag: string | null
@@ -180,7 +191,10 @@ export async function pushResumable(userKey?: string): Promise<boolean> {
 
 async function serverKey(): Promise<string> {
   try {
-    const res = await fetch('/api/push/key')
+    // Bounded, body included: it is awaited under the push lock.
+    const res = await fetch('/api/push/key', {
+      signal: deadline(LOCKED_REQUEST_TIMEOUT_MS),
+    })
     if (!res.ok) return ''
     const body = (await res.json()) as { key?: unknown }
     return typeof body.key === 'string' ? body.key : ''
@@ -364,13 +378,17 @@ async function unsubscribeHere(current: () => boolean): Promise<void> {
  * restoration another tab was finishing is removed too. Both passes stop
  * once a later action has started, so neither undoes an enable begun after
  * this removal. `forget` (the switch's Off) also clears the member marker;
- * sign-out keeps it, and blocks restorations by sessions older than it.
+ * sign-out keeps it, and blocks restorations by sessions no newer than the
+ * departing one, whose server-side sign-in time is `signedInAt`.
  */
-async function removeDevice(forget: boolean): Promise<void> {
+async function removeDevice(
+  forget: boolean,
+  signedInAt?: number
+): Promise<void> {
   const mine = startAction()
   const current = () => readAction() === mine
   if (forget) setWantedBy('')
-  else setSignedOut(true)
+  else setSignedOut(signedInAt)
   try {
     if (!supported()) return
     await unsubscribeHere(current)
@@ -387,9 +405,12 @@ async function removeDevice(forget: boolean): Promise<void> {
   }
 }
 
-/** Deletes this device's row and subscription; never throws. */
-export async function removeThisDevice(): Promise<void> {
-  await removeDevice(false)
+/**
+ * Deletes this device's row and subscription; never throws. `signedInAt` is
+ * the departing session's sign-in time, as the server recorded it.
+ */
+export async function removeThisDevice(signedInAt?: number): Promise<void> {
+  await removeDevice(false, signedInAt)
 }
 
 /**

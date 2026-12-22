@@ -317,6 +317,56 @@ describe('requests made under the push lock', () => {
   })
 })
 
+describe('the key lookup made under the push lock', () => {
+  it('gives up after the deadline, so a later enable is not blocked', async () => {
+    permission = 'granted'
+    // The member turned them on here; the subscription is since gone.
+    await enablePush('en', 'a@example.org')
+    subscription = null
+    vi.useFakeTimers()
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      const c = new AbortController()
+      setTimeout(() => c.abort(), ms)
+      return c.signal
+    })
+    let queue: Promise<unknown> = Promise.resolve()
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: (_name: string, fn: () => Promise<unknown>) => {
+          const run = queue.then(fn, fn)
+          queue = run.catch(() => undefined)
+          return run
+        },
+      },
+    })
+    let stalled = true
+    let keyCalls = 0
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') {
+        keyCalls += 1
+        if (!stalled) return json({ key: 'BAAA' })
+        // Never settles unless the request is aborted.
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new Error('aborted'))
+          )
+        })
+      }
+      return json({ saved: true }, 201)
+    })
+    const restoring = refreshPushSubscription('en', 'a@example.org', later())
+    await vi.waitFor(() => expect(keyCalls).toBe(1))
+    await vi.advanceTimersByTimeAsync(LOCKED_REQUEST_TIMEOUT_MS + 1)
+    await restoring
+    expect(subscription).toBeNull()
+    stalled = false
+    expect(await enablePush('en')).toBe('on')
+    Reflect.deleteProperty(navigator, 'locks')
+    vi.restoreAllMocks()
+  })
+})
+
 describe('enablePush ordering', () => {
   it('asks for permission before any network call', async () => {
     const order: string[] = []
@@ -602,36 +652,85 @@ describe('across tabs', () => {
     expect(posts()).toHaveLength(0)
   })
 
-  it('a stale tab whose session is from before a sign-out does not restore', async () => {
+  it('a stale tab of the departing session does not restore', async () => {
     permission = 'granted'
     await markWanted('a@example.org')
-    const before = Date.now() - 60_000
+    const departing = 1_700_000_000_000
     const signer = await otherTab()
-    await signer.removeThisDevice()
+    await signer.removeThisDevice(departing)
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe(String(departing))
     // A stale tab, still showing the member signed in, starts its refresh
-    // only now, after the sign-out.
+    // only now, after the sign-out: same session, same time.
     const restorer = await otherTab()
-    await restorer.refreshPushSubscription('en', 'a@example.org', before)
-    // A session from before this deploy has no sign-in time.
+    await restorer.refreshPushSubscription('en', 'a@example.org', departing)
+    // An older session, and one from before the sign-in time was recorded.
+    await restorer.refreshPushSubscription(
+      'en',
+      'a@example.org',
+      departing - 60_000
+    )
     await restorer.refreshPushSubscription('en', 'a@example.org')
     expect(subscription).toBeNull()
     expect(registration.pushManager.subscribe).not.toHaveBeenCalled()
     expect(posts()).toHaveLength(0)
-    expect(localStorage.getItem('cdcf_push_signed_out')).not.toBeNull()
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe(String(departing))
   })
 
   it('a later sign-in restores and clears the mark, with no button involved', async () => {
     permission = 'granted'
     await markWanted('a@example.org')
+    const departing = 1_700_000_000_000
     const signer = await otherTab()
-    await signer.removeThisDevice()
+    await signer.removeThisDevice(departing)
     // The member signs in again by any path (e.g. /review's redirect): the
-    // new session is newer than the sign-out.
+    // new session is newer than the departing one.
     const restorer = await otherTab()
-    await restorer.refreshPushSubscription('en', 'a@example.org', later())
+    await restorer.refreshPushSubscription(
+      'en',
+      'a@example.org',
+      departing + 1000
+    )
     expect(subscription).not.toBeNull()
     expect(posts()).toHaveLength(1)
     expect(localStorage.getItem('cdcf_push_signed_out')).toBeNull()
+  })
+
+  it('a departing session without a sign-in time is beaten by any later one', async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    const signer = await otherTab()
+    await signer.removeThisDevice()
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe('0')
+    const restorer = await otherTab()
+    // Still no sign-in time: never greater.
+    await restorer.refreshPushSubscription('en', 'a@example.org')
+    expect(subscription).toBeNull()
+    await restorer.refreshPushSubscription('en', 'a@example.org', 1)
+    expect(subscription).not.toBeNull()
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBeNull()
+  })
+
+  it.each([
+    ['ahead of', 10 * 365 * 24 * 3600 * 1000],
+    ['behind', -10 * 365 * 24 * 3600 * 1000],
+  ])('is not affected by a browser clock %s the server', async (_n, skew) => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    const departing = 1_700_000_000_000
+    vi.spyOn(Date, 'now').mockReturnValue(departing + skew)
+    const signer = await otherTab()
+    await signer.removeThisDevice(departing)
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe(String(departing))
+    const restorer = await otherTab()
+    await restorer.refreshPushSubscription('en', 'a@example.org', departing)
+    expect(subscription).toBeNull()
+    await restorer.refreshPushSubscription(
+      'en',
+      'a@example.org',
+      departing + 1000
+    )
+    expect(subscription).not.toBeNull()
+    vi.restoreAllMocks()
   })
 
   it('two actions started at once get different ids, and the later write wins', async () => {
@@ -713,10 +812,8 @@ describe('the signed-out mark', () => {
   it('is cleared by turning the switch on', async () => {
     permission = 'granted'
     await enablePush('en', 'a@example.org')
-    await removeThisDevice()
-    expect(
-      Number(localStorage.getItem('cdcf_push_signed_out'))
-    ).toBeGreaterThan(0)
+    await removeThisDevice(5000)
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe('5000')
     expect(await enablePush('en', 'a@example.org')).toBe('on')
     expect(localStorage.getItem('cdcf_push_signed_out')).toBeNull()
   })
