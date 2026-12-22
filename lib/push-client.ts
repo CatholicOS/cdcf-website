@@ -41,13 +41,17 @@ function readAction(): string {
   }
 }
 
+let idCounter = 0
+
 function randomId(): string {
   try {
     if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
     const bytes = crypto.getRandomValues(new Uint8Array(16))
     return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
   } catch {
-    return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`
+    // Unique, not random: enough for "the last writer wins".
+    idCounter += 1
+    return `${Date.now().toString(16)}-${idCounter.toString(16)}`
   }
 }
 
@@ -190,9 +194,21 @@ async function currentSubscription(): Promise<PushSubscription | null> {
   return reg ? await reg.pushManager.getSubscription() : null
 }
 
+/** How long a request made while holding the push lock may take. */
+export const LOCKED_REQUEST_TIMEOUT_MS = 10_000
+
+/** A signal that aborts after `ms`; an abort rejects the fetch. */
+function deadline(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms)
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), ms)
+  return controller.signal
+}
+
 async function save(sub: PushSubscription, lang: string): Promise<boolean> {
   const json = sub.toJSON()
   const res = await fetch('/api/push/subscriptions', {
+    signal: deadline(LOCKED_REQUEST_TIMEOUT_MS),
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -323,6 +339,7 @@ async function subscribeAndSave(
 async function deleteOnServer(endpoint: string): Promise<void> {
   try {
     await fetch('/api/push/subscriptions', {
+      signal: deadline(LOCKED_REQUEST_TIMEOUT_MS),
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ endpoint }),

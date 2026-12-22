@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   disablePush,
   enablePush,
+  LOCKED_REQUEST_TIMEOUT_MS,
   pushState,
   PUSH_CHANGED_EVENT,
   pushResumable,
@@ -228,6 +229,60 @@ describe('enablePush across tabs', () => {
     permission = 'granted'
     // The browser's lock manager, shared by every tab of the origin.
     let queue: Promise<unknown> = Promise.resolve()
+    const requested: string[] = []
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: {
+        request: (name: string, fn: () => Promise<unknown>) => {
+          requested.push(name)
+          const run = queue.then(fn, fn)
+          queue = run.catch(() => undefined)
+          return run
+        },
+      },
+    })
+    let post = 0
+    let failA: (e: Error) => void = () => undefined
+    const aSave = new Promise<Response>((_, reject) => {
+      failA = reject
+    })
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method !== 'POST') return json({})
+      post += 1
+      // Tab A's save stays pending until the test rejects it.
+      if (post === 1) return aSave
+      return json({ saved: true }, 201)
+    })
+    const tabA = enablePush('en')
+    // B starts once A's save is under way: started earlier, it would
+    // supersede A before A subscribed.
+    await vi.waitFor(() => expect(post).toBe(1))
+    const tabB = enablePush('en')
+    // B must be waiting for the lock A holds, not running beside A.
+    await vi.waitFor(() =>
+      expect(requested).toEqual(['cdcf-push', 'cdcf-push'])
+    )
+    expect(post).toBe(1)
+    failA(new Error('offline'))
+    expect(await tabA).toBe('off')
+    expect(await tabB).toBe('on')
+    expect(subscription).not.toBeNull()
+    Reflect.deleteProperty(navigator, 'locks')
+  })
+})
+
+describe('requests made under the push lock', () => {
+  it('give up after the deadline, so a later enable is not blocked', async () => {
+    permission = 'granted'
+    vi.useFakeTimers()
+    // The built-in timeout runs on a real clock; follow the fake one.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      const c = new AbortController()
+      setTimeout(() => c.abort(), ms)
+      return c.signal
+    })
+    let queue: Promise<unknown> = Promise.resolve()
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
       value: {
@@ -238,27 +293,27 @@ describe('enablePush across tabs', () => {
         },
       },
     })
-    let post = 0
+    let stalled = true
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === '/api/push/key') return json({ key: 'BAAA' })
-      if (init?.method !== 'POST') return json({})
-      post += 1
-      if (post === 1) {
-        // Tab A's save is slow and then fails.
-        await new Promise((r) => setTimeout(r, 20))
-        throw new Error('offline')
+      if (init?.method === 'POST' && stalled) {
+        // Never settles unless the request is aborted.
+        return new Promise<Response>((_, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(new Error('aborted'))
+          )
+        })
       }
       return json({ saved: true }, 201)
     })
-    const tabA = enablePush('en')
-    // B starts once A's save is under way: started earlier, it would
-    // supersede A before A subscribed.
-    await vi.waitFor(() => expect(post).toBe(1))
-    const tabB = enablePush('en')
-    expect(await tabA).toBe('off')
-    expect(await tabB).toBe('on')
-    expect(subscription).not.toBeNull()
+    const first = enablePush('en')
+    await vi.advanceTimersByTimeAsync(LOCKED_REQUEST_TIMEOUT_MS + 1)
+    expect(await first).toBe('off')
+    expect(subscription).toBeNull()
+    stalled = false
+    expect(await enablePush('en')).toBe('on')
     Reflect.deleteProperty(navigator, 'locks')
+    vi.restoreAllMocks()
   })
 })
 
