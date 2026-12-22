@@ -21,6 +21,8 @@ final class DeployTranslationHandlerTest extends TestCase
     private array $origin = [];
     /** @var list<array{0:string, 1:int|null}> capability checks */
     private array $capChecks = [];
+    /** @var array<string, int> The source's Polylang group, as stored. */
+    private array $group = [];
 
     /** Keep the stored origin in step with an update_field write. */
     private function storeField($key, $value, $id): void
@@ -49,9 +51,13 @@ final class DeployTranslationHandlerTest extends TestCase
         Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
         Functions\when('rest_ensure_response')->returnArg(1);
         Functions\when('pll_set_post_language')->justReturn(true);
-        Functions\when('pll_save_post_translations')->justReturn(true);
+        $this->group = [];
+        Functions\when('pll_save_post_translations')->alias(function (array $map): bool {
+            $this->group = $map;
+            return true;
+        });
         Functions\when('pll_get_post_language')->justReturn('en');
-        Functions\when('pll_get_post_translations')->justReturn([]);
+        Functions\when('pll_get_post_translations')->alias(fn () => $this->group);
         Functions\when('wp_update_post')->justReturn(1);
         $this->origin = [];
         Functions\when('update_field')->alias(function ($key, $value, $id): bool {
@@ -165,7 +171,7 @@ final class DeployTranslationHandlerTest extends TestCase
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
         // Existing translation already at id 500 for target 'it'.
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        $this->group = ['en' => 100, 'it' => 500];
 
         $updateArgs = null;
         Functions\when('wp_update_post')->alias(
@@ -199,7 +205,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost());
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        $this->group = ['en' => 100, 'it' => 500];
         Functions\when('wp_update_post')->justReturn(0);
         Functions\expect('wp_insert_post')->never();
         $this->allowAllFunctionsToExist();
@@ -215,7 +221,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost());
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        $this->group = ['en' => 100, 'it' => 500];
         Functions\when('wp_update_post')->justReturn(new WP_Error('db_update', 'DB down'));
         $this->allowAllFunctionsToExist();
 
@@ -229,7 +235,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_title' => 'Source Title']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        $this->group = ['en' => 100, 'it' => 500];
 
         $updateArgs = null;
         Functions\when('wp_update_post')->alias(
@@ -255,7 +261,7 @@ final class DeployTranslationHandlerTest extends TestCase
             'post_status' => 'publish',
         ]));
         // No existing translation for the target.
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
 
         $insertArgs = null;
         Functions\when('wp_insert_post')->alias(
@@ -269,6 +275,7 @@ final class DeployTranslationHandlerTest extends TestCase
         Functions\when('pll_save_post_translations')->alias(
             function (array $map) use (&$linkedGroup): bool {
                 $linkedGroup = $map;
+                $this->group = $map;
                 return true;
             }
         );
@@ -295,7 +302,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         $calls = [];
         Functions\when('wp_insert_post')->alias(function (array $args) use (&$calls): int {
             $calls[] = 'insert:' . $args['post_status'];
@@ -305,8 +312,9 @@ final class DeployTranslationHandlerTest extends TestCase
             $calls[] = "language:$id:$lang";
             return true;
         });
-        Functions\when('pll_save_post_translations')->alias(function () use (&$calls): bool {
+        Functions\when('pll_save_post_translations')->alias(function (array $map) use (&$calls): bool {
             $calls[] = 'link';
+            $this->group = $map;
             return true;
         });
         Functions\when('update_field')->alias(function ($key, $value, $id) use (&$calls): bool {
@@ -338,7 +346,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'draft']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('wp_insert_post')->justReturn(999);
         $updates = 0;
         Functions\when('wp_update_post')->alias(function () use (&$updates): int {
@@ -355,7 +363,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'page']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('wp_insert_post')->justReturn(999);
         $fields = [];
         Functions\when('update_field')->alias(function ($key) use (&$fields): bool {
@@ -372,7 +380,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('wp_insert_post')->justReturn(999);
         Functions\when('wp_update_post')->justReturn(0);
         $this->allowAllFunctionsToExist();
@@ -388,7 +396,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost());
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('wp_insert_post')->justReturn(0);
         Functions\expect('pll_set_post_language')->never();
         $this->allowAllFunctionsToExist();
@@ -404,7 +412,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost());
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('wp_insert_post')->justReturn(new WP_Error('db_insert', 'DB down'));
         $this->allowAllFunctionsToExist();
 
@@ -418,7 +426,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_parent' => 50]));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('pll_get_post')->justReturn(250);  // parent translation
 
         $insertArgs = null;
@@ -439,7 +447,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_parent' => 50]));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('pll_get_post')->justReturn(0);
 
         $insertArgs = null;
@@ -462,7 +470,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost());
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('cdcf_refuse_unless_original')->justReturn(
             new WP_Error('not_the_original', 'Only the original…', ['status' => 409])
         );
@@ -491,7 +499,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100] + $existing);
+        $this->group = ['en' => 100] + $existing;
         Functions\when('current_user_can')->alias(
             static fn(string $cap, $id = null): bool => "$cap:" . ($id ?? '') !== $denied
         );
@@ -511,7 +519,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'future']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('current_user_can')->alias(static fn(string $cap): bool => $cap !== 'publish_posts');
         Functions\expect('wp_insert_post')->never();
         $this->allowAllFunctionsToExist();
@@ -525,7 +533,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'draft']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('current_user_can')->alias(static fn(string $cap): bool => $cap === 'edit_post');
         Functions\when('wp_insert_post')->justReturn(999);
         $this->allowAllFunctionsToExist();
@@ -537,7 +545,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'page']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('wp_insert_post')->justReturn(999);
         $this->allowAllFunctionsToExist();
 
@@ -551,7 +559,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        $this->group = ['en' => 100];
         Functions\when('wp_insert_post')->justReturn(999);
         // The write is lost: nothing is stored.
         Functions\when('update_field')->justReturn(false);
@@ -565,11 +573,42 @@ final class DeployTranslationHandlerTest extends TestCase
         $this->assertSame(500, $response->get_error_data()['status']);
     }
 
+    /** @return array<string, array{0: array<string, int>}> what the group reads back as after the write */
+    public static function unlinkedGroups(): array
+    {
+        return [
+            'the write was refused' => [['en' => 100]],
+            'another post took the language meanwhile' => [['en' => 100, 'it' => 777]],
+        ];
+    }
+
+    /** @dataProvider unlinkedGroups */
+    public function test_a_new_translation_left_out_of_the_group_stays_a_draft(array $readBack): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        $this->group = ['en' => 100];
+        Functions\when('wp_insert_post')->justReturn(999);
+        Functions\when('pll_save_post_translations')->alias(function () use ($readBack): bool {
+            $this->group = $readBack;
+            return true;
+        });
+        Functions\expect('wp_update_post')->never();
+        Functions\expect('update_field')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame('link_failed', $response->get_error_code());
+        $this->assertSame(500, $response->get_error_data()['status']);
+    }
+
     public function test_an_existing_translation_without_its_origin_is_repaired_before_the_update(): void
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        $this->group = ['en' => 100, 'it' => 500];
         $calls = [];
         Functions\when('update_field')->alias(function ($key, $value, $id) use (&$calls): bool {
             $calls[] = "field:$key:$value:$id";
@@ -595,7 +634,7 @@ final class DeployTranslationHandlerTest extends TestCase
         $this->stubCommonFunctions();
         $this->origin[500] = 'en';
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        $this->group = ['en' => 100, 'it' => 500];
         Functions\expect('update_field')->never();
         $this->allowAllFunctionsToExist();
 
@@ -606,7 +645,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        $this->group = ['en' => 100, 'it' => 500];
         Functions\when('update_field')->justReturn(false);
         Functions\expect('wp_update_post')->never();
         $this->allowAllFunctionsToExist();
@@ -620,7 +659,7 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
-        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        $this->group = ['en' => 100, 'it' => 500];
         Functions\expect('update_field')->never();
         Functions\expect('wp_insert_post')->never();
         Functions\expect('wp_update_post')->never();

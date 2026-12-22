@@ -117,6 +117,18 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         $translations[$target_lang] = $post_id;
         pll_save_post_translations($translations);
 
+        // Read back: a refused write, or a group another request changed
+        // meanwhile, would leave a published post that belongs to no
+        // original. It stays a draft instead.
+        $linked = (array) pll_get_post_translations($source_id);
+        if ((int) ($linked[$target_lang] ?? 0) !== (int) $post_id) {
+            return new WP_Error(
+                'link_failed',
+                'Failed to save translation group, so the translation was left unpublished.',
+                ['status' => 500]
+            );
+        }
+
         // Without it the new article would pass for its own original, so
         // it stays a draft when the mark cannot be stored.
         if ($records_origin && !cdcf_ensure_translation_origin((int) $post_id, $source_lang)) {
