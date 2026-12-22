@@ -57,7 +57,7 @@ function cdcf_translation_round_valid($raw): bool {
 /**
  * The original's round, read fresh.
  *
- * @return array{id: string, started_at: int, finished_at?: int, languages: array<string, string>, repeats?: list<string>, announced?: bool}|null
+ * @return array{id: string, started_at: int, finished_at?: int, languages: array<string, string>, repeats?: list<string>, announced?: bool, notice_since?: int}|null
  */
 function cdcf_translation_round_get(int $original_id): ?array {
     $raw = cdcf_translation_round_raw($original_id);
@@ -123,7 +123,8 @@ function cdcf_translation_round_join(int $original_id, string $lang): void {
     cdcf_translation_round_locked($original_id, function () use ($original_id, $lang): void {
         cdcf_translation_round_update($original_id, static function (?array $round) use ($lang): array {
             if ($round === null || cdcf_translation_round_is_finished($round)) {
-                $round = [
+                $previous = $round;
+                $round    = [
                     'id'         => bin2hex(random_bytes(8)),
                     'started_at' => time(),
                     'languages'  => [],
@@ -138,6 +139,12 @@ function cdcf_translation_round_join(int $original_id, string $lang): void {
                         )))
                         : [],
                 ];
+                // After rounds that ended without their notice stored for
+                // everyone: since when a recipient may already hold it, so
+                // that this round's notice reaches only those who do not.
+                if ($previous !== null && empty($previous['announced'])) {
+                    $round['notice_since'] = (int) ($previous['notice_since'] ?? $previous['started_at'] ?? 0);
+                }
             }
             $round['languages'][$lang] = 'queued';
             return $round;
@@ -279,14 +286,21 @@ function cdcf_translation_round_original_id(int $target_id): int {
 }
 
 /**
- * Write a notice and announce it on the activity channel.
+ * Write a notice and announce it on the activity channel. With `$held_since`
+ * (a Unix time), recipients who hold a notice of this kind about the original
+ * written since then are left out: a retry after a notice stored for only
+ * some of them writes, and pushes, only the missing ones.
  *
  * @param array<string, mixed> $data
  * @return bool Whether every recipient's notice was stored; true when there
  *              is no one to tell.
  */
-function cdcf_translation_notice(int $original_id, string $kind, array $data): bool {
+function cdcf_translation_notice(int $original_id, string $kind, array $data, int $held_since = 0): bool {
     $recipients = cdcf_translation_notice_recipients($original_id, $kind);
+    if ($recipients !== [] && $held_since > 0) {
+        $held       = cdcf_notification_holders($recipients, $kind, $original_id, gmdate('Y-m-d H:i:s', $held_since));
+        $recipients = array_values(array_diff($recipients, $held));
+    }
     if ($recipients === []) {
         return true;
     }
@@ -343,7 +357,8 @@ function cdcf_translation_round_on_status_changed($post_id, $status): void {
             }
             // A notice not stored for everyone is sent again by the next
             // lone retry, which an announced round would keep silent.
-            if (cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages])) {
+            $held_since = (int) ($round['notice_since'] ?? 0);
+            if (cdcf_translation_notice($original_id, 'translation_complete', ['languages' => $languages], $held_since)) {
                 cdcf_translation_round_mark_announced($original_id, (string) $round['id']);
             }
         });

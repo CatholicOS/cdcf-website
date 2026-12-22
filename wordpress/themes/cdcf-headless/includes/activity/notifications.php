@@ -104,6 +104,35 @@ function cdcf_notify(array $user_ids, string $kind, int $post_id, array $data): 
 }
 
 /**
+ * Which of these users hold a notice of `$kind` about `$post_id` written at
+ * or after `$since` (UTC, `Y-m-d H:i:s`). None on a database error.
+ *
+ * @param list<int> $user_ids
+ * @return list<int>
+ */
+function cdcf_notification_holders(array $user_ids, string $kind, int $post_id, string $since): array {
+    global $wpdb;
+    $users = array_values(array_filter(
+        array_unique(array_map('intval', $user_ids)),
+        static fn(int $id): bool => $id > 0
+    ));
+    if ($users === []) {
+        return [];
+    }
+    $table = cdcf_notifications_table();
+    $rows  = $wpdb->get_col(
+        $wpdb->prepare(
+            "SELECT DISTINCT user_id FROM {$table} WHERE kind = %s AND post_id = %d AND created_at >= %s AND user_id IN ("
+            . implode(',', $users) . ')',
+            $kind,
+            $post_id,
+            $since
+        )
+    );
+    return array_map('intval', is_array($rows) ? $rows : []);
+}
+
+/**
  * The ids of the notices just written to these users, by user.
  *
  * @param list<int> $users

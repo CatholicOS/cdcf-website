@@ -589,4 +589,71 @@ final class TranslationRoundsTest extends TestCase
 
         $this->assertSame([], $this->notices());
     }
+
+    public function test_a_retry_after_a_partly_stored_notice_writes_only_the_missing_ones(): void
+    {
+        $this->wpdb->grantLocks = true;
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt'] as $lang) {
+            $this->complete($lang);
+        }
+        $first = $this->meta[self::ORIGINAL]['_cdcf_translation_round'];
+        $this->wpdb->failInsert = true;
+        $this->complete('de');
+
+        $this->wpdb->failInsert = false;
+        $this->queue('de');
+        $this->assertSame($first['started_at'], $this->meta[self::ORIGINAL]['_cdcf_translation_round']['notice_since']);
+        // Users 1 and 3 hold the notice of the first attempt.
+        $this->wpdb->results[] = ['1', '3'];
+        $this->complete('de');
+
+        $this->assertSame([9], array_column($this->notices(), 'user_id'));
+        $held = array_values(array_filter($this->wpdb->queries, static fn ($q) => str_starts_with($q, 'SELECT DISTINCT user_id')));
+        $this->assertCount(1, $held);
+        $this->assertStringContainsString("kind = 'translation_complete' AND post_id = 10", $held[0]);
+        $this->assertStringContainsString("created_at >= '" . gmdate('Y-m-d H:i:s', $first['started_at']) . "'", $held[0]);
+        $this->assertStringContainsString('user_id IN (1,3,9)', $held[0]);
+        $this->assertTrue($this->meta[self::ORIGINAL]['_cdcf_translation_round']['announced']);
+    }
+
+    public function test_a_retry_whose_recipients_all_hold_the_notice_writes_none_and_announces(): void
+    {
+        $this->wpdb->grantLocks = true;
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->wpdb->failInsert = true;
+        $this->complete('de');
+
+        $this->wpdb->failInsert = false;
+        $this->queue('de');
+        $this->wpdb->results[] = ['1', '3', '9'];
+        $this->conn->events = [];
+        $this->complete('de');
+
+        $this->assertSame([], $this->notices());
+        $this->assertSame([], $this->noticeEvents());
+        $this->assertTrue($this->meta[self::ORIGINAL]['_cdcf_translation_round']['announced']);
+    }
+
+    public function test_a_round_after_an_announced_one_asks_no_one_what_they_hold(): void
+    {
+        $this->wpdb->grantLocks = true;
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+        $this->wpdb->inserts = [];
+
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        $this->assertArrayNotHasKey('notice_since', $this->meta[self::ORIGINAL]['_cdcf_translation_round']);
+        foreach (['it', 'es', 'fr', 'pt', 'de'] as $lang) {
+            $this->complete($lang);
+        }
+
+        $this->assertCount(3, $this->notices());
+        $this->assertSame([], array_filter($this->wpdb->queries, static fn ($q) => str_starts_with($q, 'SELECT DISTINCT user_id')));
+    }
 }
