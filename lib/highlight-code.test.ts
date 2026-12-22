@@ -1,5 +1,27 @@
+import { type DefaultTreeAdapterTypes, parseFragment, serialize } from 'parse5'
 import { describe, expect, it } from 'vitest'
 import { highlightCode } from './highlight-code'
+
+type Node = DefaultTreeAdapterTypes.ChildNode
+
+/** Every element of a fragment, in document order. */
+function elements(html: string): DefaultTreeAdapterTypes.Element[] {
+  const out: DefaultTreeAdapterTypes.Element[] = []
+  const stack: Node[] = [...parseFragment(html).childNodes].reverse()
+  while (stack.length) {
+    const node = stack.pop() as Node
+    if (!('tagName' in node)) continue
+    out.push(node)
+    stack.push(...[...node.childNodes].reverse())
+  }
+  return out
+}
+
+const attr = (el: DefaultTreeAdapterTypes.Element | undefined, name: string) =>
+  el?.attrs.find((a) => a.name === name)?.value
+
+const codeOf = (html: string) =>
+  elements(html).find((e) => e.tagName === 'code')
 
 const block = (text: string, codeAttrs = '', preAttrs = '') =>
   `<pre${preAttrs}><code${codeAttrs}>${text}</code></pre>`
@@ -165,7 +187,7 @@ describe('highlightCode', () => {
   ])('keeps a %s-quoted attribute holding ">"', (_, q) => {
     const html = `<pre><code class=${q}language-javascript${q} title=${q}a > b${q}>const x = 1</code></pre><p>After</p>`
     const out = highlightCode(html)
-    expect(out).toContain(`title=${q}a > b${q}`)
+    expect(attr(codeOf(out), 'title')).toBe('a > b')
     expect(out).toContain('<span class="hljs-')
     expect(out.endsWith('</code></pre><p>After</p>')).toBe(true)
     expect(out.match(/<p>After<\/p>/g)).toHaveLength(1)
@@ -188,6 +210,67 @@ describe('highlightCode', () => {
   it('leaves a block with an unparseable tag unchanged', () => {
     const html = '<pre><code title="a>const x = 1</code></pre><p>After</p>'
     expect(highlightCode(html)).toBe(html)
+  })
+
+  it('ignores block-like text inside an attribute value', () => {
+    const html =
+      '<p><img alt="x <pre><code>{&quot;a&quot;:1}</code></pre> y" src="a.png"></p>'
+    const out = highlightCode(html)
+    const els = elements(out)
+    expect(els.map((e) => e.tagName)).toEqual(['p', 'img'])
+    expect(attr(els[1], 'alt')).toBe('x <pre><code>{"a":1}</code></pre> y')
+    expect(attr(els[1], 'src')).toBe('a.png')
+    expect(out).not.toContain('hljs')
+  })
+
+  it('fills a valueless class attribute instead of adding a second one', () => {
+    const out = highlightCode(
+      block(
+        '#!/usr/bin/env bash\nfor f in *.txt; do\n  echo &quot;$f&quot;\ndone',
+        ' class'
+      )
+    )
+    const tag = /<code[^>]*>/.exec(out)?.[0] ?? ''
+    expect(tag.match(/\sclass\b/g)).toHaveLength(1)
+    expect(attr(codeOf(out), 'class')).toBe('hljs language-bash')
+  })
+
+  it('keeps quote characters in existing class tokens', () => {
+    const out = highlightCode(
+      block('const x = 1', ` class='language-javascript token"quoted'`)
+    )
+    expect(attr(codeOf(out), 'class')?.split(' ')).toEqual([
+      'language-javascript',
+      'token"quoted',
+      'hljs',
+    ])
+  })
+
+  it('leaves everything outside the code blocks of an article as it was', () => {
+    const article =
+      '<h2 id="setup">Setting up</h2>' +
+      '<p>First, read <a href="https://example.org/a?b=1&amp;c=2" target="_blank" rel="noopener">the guide</a> &amp; the <em>notes</em>.</p>' +
+      '<figure class="wp-block-image"><img src="/a.png" alt="A &quot;diagram&quot;" width="640" height="480"><figcaption>Fig. 1</figcaption></figure>' +
+      '<ul><li>One <code>ls</code></li><li>Two&nbsp;words</li></ul>' +
+      block(
+        '#!/usr/bin/env bash\nfor f in *.txt; do\n  echo &quot;$f&quot;\ndone',
+        '',
+        ' class="wp-block-code"'
+      ) +
+      '<p>Then the configuration:</p>' +
+      block('{\n  &quot;name&quot;: &quot;cdcf&quot;\n}') +
+      '<blockquote><p>Done.</p></blockquote>'
+    const out = highlightCode(article)
+    expect(out).toContain('language-bash')
+    expect(out).toContain('language-json')
+    const outside = (html: string) => html.split(/<pre[\s\S]*?<\/pre>/)
+    expect(outside(out)).toEqual(outside(article))
+    expect(outside(out)).toEqual(outside(serialize(parseFragment(article))))
+  })
+
+  it('returns HTML without code blocks as the very same string', () => {
+    const html = "<p class=x>It&#8217;s <b>bold<br/></p><img src='a.png'>"
+    expect(highlightCode(html) === html).toBe(true)
   })
 
   it('handles a long hostile input quickly', () => {

@@ -1,7 +1,12 @@
 import hljs from 'highlight.js/lib/common'
 import dockerfile from 'highlight.js/lib/languages/dockerfile'
 import nginx from 'highlight.js/lib/languages/nginx'
-import { decodeEntities } from './decode-entities'
+import {
+  type DefaultTreeAdapterTypes,
+  html,
+  parseFragment,
+  serialize,
+} from 'parse5'
 
 // The common bundle has neither; GUESSES and `language-x` classes need them.
 hljs.registerLanguage('nginx', nginx)
@@ -30,53 +35,71 @@ const GUESSES = [
 /** Below this, a guess is too unsure to colour: the block stays plain. */
 const MIN_RELEVANCE = 5
 
-/**
- * One attribute: whitespace, a name, and optionally `=` with a double-quoted,
- * single-quoted or bare value. The name and the bare value exclude whitespace
- * and quotes, and the next attribute must start with whitespace, so each
- * piece of text can be matched in only one way and the match is linear.
- */
-const ATTR = String.raw`\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?`
+type Element = DefaultTreeAdapterTypes.Element
+type ChildNode = DefaultTreeAdapterTypes.ChildNode
 
-// A tag whose attributes cannot be read this way does not match: untouched.
-const BLOCK = new RegExp(
-  `<pre((?:${ATTR})*)\\s*>\\s*<code((?:${ATTR})*)\\s*>([\\s\\S]*?)</code>\\s*</pre>`,
-  'gi'
-)
+const isElement = (node: ChildNode): node is Element => 'tagName' in node
+const isText = (node: ChildNode): node is DefaultTreeAdapterTypes.TextNode =>
+  node.nodeName === '#text'
 
-/** Each attribute of a tag matched by ATTR: name and quoted or bare value. */
-const ATTR_TOKEN =
-  /(\s+)([^\s"'<>/=]+)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+/** ASCII whitespace, which separates the tokens of a class attribute. */
+const CLASS_SEPARATOR = /[\t\n\f\r ]+/
 
-function attributes(attrs: string) {
-  return [...attrs.matchAll(ATTR_TOKEN)].map((m) => ({
-    name: m[2].toLowerCase(),
-    value: m[4] ?? m[5] ?? m[6] ?? '',
-  }))
+function classTokens(el: Element): string[] {
+  const value = el.attrs.find((a) => a.name === 'class')?.value ?? ''
+  return value.split(CLASS_SEPARATOR).filter(Boolean)
 }
 
-function namedLanguage(attrs: string): string | null {
-  const cls = attributes(attrs).find((a) => a.name === 'class')?.value ?? ''
+function namedLanguage(code: Element): string | null {
+  const cls = classTokens(code).join(' ')
   const name = /(?:^|\s)lang(?:uage)?-([\w+#-]+)/i.exec(cls)?.[1]
   return name && hljs.getLanguage(name) ? name.toLowerCase() : null
 }
 
-/** The code element's attributes, its class list merged with the highlighting classes. */
-function withHighlightClasses(attrs: string, language: string): string {
-  const added = ['hljs', `language-${language}`]
-  let found = false
-  const out = attrs.replace(
-    ATTR_TOKEN,
-    (whole, space, name, eq, dq, sq, bare) => {
-      if (found || name.toLowerCase() !== 'class' || eq === undefined)
-        return whole
-      found = true
-      const kept = (dq ?? sq ?? bare).split(/\s+/).filter(Boolean)
-      const all = [...kept, ...added.filter((c) => !kept.includes(c))]
-      return `${space}${name}${eq}"${all.join(' ').replaceAll('"', '')}"`
-    }
+/** Merges the highlighting classes into the code element's class tokens. */
+function addHighlightClasses(code: Element, language: string): void {
+  const kept = classTokens(code)
+  const added = ['hljs', `language-${language}`].filter(
+    (c) => !kept.includes(c)
   )
-  return found ? out : `${attrs} class="${added.join(' ')}"`
+  const value = [...kept, ...added].join(' ')
+  const existing = code.attrs.find((a) => a.name === 'class')
+  if (existing) existing.value = value
+  else code.attrs.push({ name: 'class', value })
+}
+
+/**
+ * The code element of a block, `<pre><code>…</code></pre>` with nothing but
+ * whitespace beside the code, and only text inside it; null otherwise.
+ */
+function blockCode(pre: Element): Element | null {
+  let code: Element | null = null
+  for (const node of pre.childNodes) {
+    if (isElement(node)) {
+      if (code || node.tagName !== 'code') return null
+      code = node
+    } else if (isText(node)) {
+      if (node.value.trim() !== '') return null
+    } else return null
+  }
+  if (!code?.childNodes.every(isText)) return null
+  return code
+}
+
+/** Every pre element of the fragment, without recursion. */
+function preElements(
+  root: DefaultTreeAdapterTypes.DocumentFragment
+): Element[] {
+  const found: Element[] = []
+  const stack: ChildNode[] = [...root.childNodes]
+  while (stack.length) {
+    const node = stack.pop() as ChildNode
+    if (!isElement(node)) continue
+    if (node.tagName === 'pre' && node.namespaceURI === html.NS.HTML)
+      found.push(node)
+    stack.push(...node.childNodes)
+  }
+  return found
 }
 
 function isJson(text: string): boolean {
@@ -117,13 +140,27 @@ function colour(
  * language with a `language-…` class; otherwise the language is guessed from
  * GUESSES, and a block that cannot be told confidently, or that already
  * holds markup, is left as it was. Inline code is not touched.
+ *
+ * The HTML is parsed with parse5, so only real elements are blocks (never
+ * text inside an attribute), and attributes are read and written as the
+ * browser would. HTML without a block, or whose blocks all stay plain, is
+ * returned as it came; otherwise the whole fragment is serialised again.
  */
-export function highlightCode(html: string): string {
-  return html.replace(BLOCK, (whole, preAttrs = '', codeAttrs = '', inner) => {
-    if (/</.test(inner)) return whole
-    const text = decodeEntities(inner)
-    const result = colour(text, namedLanguage(codeAttrs))
-    if (!result) return whole
-    return `<pre${preAttrs}><code${withHighlightClasses(codeAttrs, result.language)}>${result.html}</code></pre>`
-  })
+export function highlightCode(source: string): string {
+  if (!/<pre/i.test(source)) return source
+  const fragment = parseFragment(source)
+  let changed = false
+  for (const pre of preElements(fragment)) {
+    const code = blockCode(pre)
+    if (!code) continue
+    const text = code.childNodes.map((n) => (isText(n) ? n.value : '')).join('')
+    const result = colour(text, namedLanguage(code))
+    if (!result) continue
+    addHighlightClasses(code, result.language)
+    const coloured = parseFragment(code, result.html, {}).childNodes
+    for (const node of coloured) node.parentNode = code
+    code.childNodes = coloured
+    changed = true
+  }
+  return changed ? serialize(fragment) : source
 }
