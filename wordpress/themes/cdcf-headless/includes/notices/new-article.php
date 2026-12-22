@@ -12,6 +12,8 @@
 defined('ABSPATH') || exit;
 
 const CDCF_NOTICE_JOB = 'cdcf_notice';
+/** Set once an article's announcement is claimed (see cdcf_new_article_claim()). */
+const CDCF_NEW_ARTICLE_NOTICED_META = '_cdcf_new_article_noticed';
 
 /** Remember when announcing began, so that older articles stay silent. */
 function cdcf_new_article_maybe_upgrade(): void {
@@ -73,24 +75,63 @@ function cdcf_new_article_original_id(int $post_id): int {
     return 0;
 }
 
+/**
+ * Claim the announcement of an article: true for exactly one caller. The
+ * marker is added under a per-post lock, because add_post_meta()'s unique
+ * check and its insert are two statements, and two overlapping publish
+ * requests could otherwise both pass it.
+ */
+function cdcf_new_article_claim(int $post_id): bool {
+    global $wpdb;
+    $lock = 'cdcf_new_article_' . $post_id;
+    if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, 2)) !== '1') {
+        error_log('[cdcf-notice] could not claim an article announcement');
+        return false;
+    }
+    try {
+        return add_post_meta($post_id, CDCF_NEW_ARTICLE_NOTICED_META, '1', true) !== false;
+    } finally {
+        $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+    }
+}
+
+/** Give up the claim, so that a later publication can announce the article. */
+function cdcf_new_article_release(int $post_id): void {
+    delete_post_meta($post_id, CDCF_NEW_ARTICLE_NOTICED_META);
+}
+
+/** The article's language, '' while Polylang has not assigned one. */
+function cdcf_new_article_language(int $post_id): string {
+    return function_exists('pll_get_post_language') ? (string) pll_get_post_language($post_id, 'slug') : '';
+}
+
 /** `transition_post_status`: queue the announcement of a first publication. */
 function cdcf_new_article_on_publish(string $new, string $old, WP_Post $post): void {
     if ($new !== 'publish' || $old === 'publish' || $post->post_type !== 'post') {
         return;
     }
     $post_id = (int) $post->ID;
-    if (get_post_meta($post_id, '_cdcf_new_article_noticed', true) !== '') {
+    if (get_post_meta($post_id, CDCF_NEW_ARTICLE_NOTICED_META, true) !== '') {
         return;
     }
     $since = (string) get_option('cdcf_new_article_notices_since', '');
     if ($since === '') {
         return;
     }
+    // Readers are chosen by language: without one yet, the article is not
+    // claimed, so that the publication that has one can announce it.
+    if (cdcf_new_article_language($post_id) === '') {
+        return;
+    }
+    // The original's date decides, so a new translation of an article
+    // published before the launch stays silent.
     $original_id = cdcf_new_article_original_id($post_id);
     if ($original_id <= 0 || (string) get_post_field('post_date_gmt', $original_id) < $since) {
         return;
     }
-    update_post_meta($post_id, '_cdcf_new_article_noticed', '1');
+    if (!cdcf_new_article_claim($post_id)) {
+        return;
+    }
     $payload = ['article' => ['post_id' => $post_id]];
     if (!cdcf_notice_enqueue($payload)) {
         try {
@@ -132,16 +173,24 @@ function cdcf_new_article_recipients(int $post_id, string $lang): array {
 }
 
 /**
- * Write the notices of a published article.
+ * Write the notices of a published article. Run by the queued job, or inline
+ * without the queue, after the publication claimed the announcement. The
+ * claim is given up when the article is no longer published or no longer
+ * qualifies, and when nothing at all could be written, so that a later
+ * publication announces it; a partly written broadcast keeps it, since
+ * writing it again would repeat the notices already written.
  *
  * @return int Rows written; 0 when the article is no longer public.
  */
 function cdcf_new_article_deliver(int $post_id): int {
     if (get_post_status($post_id) !== 'publish') {
+        cdcf_new_article_release($post_id);
         return 0;
     }
-    $lang = function_exists('pll_get_post_language') ? (string) pll_get_post_language($post_id, 'slug') : '';
+    // Read now, not at publication: the language is then final.
+    $lang = cdcf_new_article_language($post_id);
     if (!in_array($lang, cdcf_reader_languages(), true)) {
+        cdcf_new_article_release($post_id);
         return 0;
     }
     $recipients = cdcf_new_article_recipients($post_id, $lang);
@@ -156,9 +205,14 @@ function cdcf_new_article_deliver(int $post_id): int {
             $link = $substack;
         }
     }
-    return cdcf_notify($recipients, 'new_article', $post_id, [
+    $written = cdcf_notify($recipients, 'new_article', $post_id, [
         'title' => (string) get_post_field('post_title', $post_id),
         'lang'  => $lang,
         'link'  => $link,
     ]);
+    if ($written === 0) {
+        error_log('[cdcf-notice] no article notice could be written');
+        cdcf_new_article_release($post_id);
+    }
+    return $written;
 }

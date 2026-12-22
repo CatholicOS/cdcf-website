@@ -24,15 +24,28 @@ final class NewArticleNoticeTest extends TestCase
         parent::setUp();
         Monkey\setUp();
         $this->wpdb = new FakeWpdb();
+        $this->wpdb->grantLocks = true;
         $GLOBALS['wpdb'] = $this->wpdb;
         $this->meta = [];
         $this->queued = [];
         $this->notified = [];
 
         Functions\when('get_option')->justReturn('2026-12-01 00:00:00');
+        Functions\when('error_log')->justReturn(true);
         Functions\when('get_post_meta')->alias(fn($id, $key) => $this->meta[$id][$key] ?? '');
         Functions\when('update_post_meta')->alias(function ($id, $key, $value) {
             $this->meta[$id][$key] = $value;
+            return true;
+        });
+        Functions\when('add_post_meta')->alias(function ($id, $key, $value, $unique = false) {
+            if ($unique && isset($this->meta[$id][$key])) {
+                return false;
+            }
+            $this->meta[$id][$key] = $value;
+            return 1;
+        });
+        Functions\when('delete_post_meta')->alias(function ($id, $key) {
+            unset($this->meta[$id][$key]);
             return true;
         });
         Functions\when('get_field')->alias(fn($key, $id) => $this->meta[$id]['acf:' . $key] ?? '');
@@ -225,5 +238,94 @@ final class NewArticleNoticeTest extends TestCase
 
         $this->assertSame(0, cdcf_new_article_deliver(10));
         $this->assertSame([], $this->notified);
+    }
+
+    public function test_the_claim_adds_the_marker_once_under_a_lock(): void
+    {
+        $added = [];
+        Functions\when('add_post_meta')->alias(function ($id, $key, $value, $unique = false) use (&$added) {
+            $added[] = [$id, $key, $value, $unique];
+            return 1;
+        });
+
+        $this->assertTrue(cdcf_new_article_claim(10));
+        $this->assertSame([[10, '_cdcf_new_article_noticed', '1', true]], $added);
+        $this->assertSame(['get:cdcf_new_article_10', 'release:cdcf_new_article_10'], $this->wpdb->locks);
+    }
+
+    public function test_the_claim_fails_when_the_marker_exists(): void
+    {
+        Functions\when('add_post_meta')->justReturn(false);
+
+        $this->assertFalse(cdcf_new_article_claim(10));
+        $this->assertSame(['get:cdcf_new_article_10', 'release:cdcf_new_article_10'], $this->wpdb->locks);
+    }
+
+    public function test_the_claim_fails_without_the_lock(): void
+    {
+        Functions\expect('add_post_meta')->never();
+        Functions\when('error_log')->justReturn(true);
+        $this->wpdb->grantLocks = false;
+        $this->wpdb->results = ['0'];
+
+        $this->assertFalse(cdcf_new_article_claim(10));
+        $this->assertCount(1, $this->wpdb->queries);
+    }
+
+    public function test_an_article_without_a_language_yet_is_not_claimed(): void
+    {
+        Functions\when('pll_get_post_language')->justReturn('');
+
+        cdcf_new_article_on_publish('publish', 'draft', $this->post());
+
+        $this->assertSame([], $this->queued);
+        $this->assertArrayNotHasKey('_cdcf_new_article_noticed', $this->meta[10]);
+    }
+
+    public function test_an_article_unpublished_before_the_job_ran_can_be_announced_later(): void
+    {
+        $this->meta[10]['_cdcf_new_article_noticed'] = '1';
+        Functions\when('get_post_status')->justReturn('draft');
+
+        $this->assertSame(0, cdcf_new_article_deliver(10));
+        $this->assertArrayNotHasKey('_cdcf_new_article_noticed', $this->meta[10]);
+    }
+
+    public function test_an_article_that_no_longer_qualifies_releases_the_claim(): void
+    {
+        $this->meta[10]['_cdcf_new_article_noticed'] = '1';
+        Functions\when('pll_get_post_language')->justReturn('xx');
+
+        $this->assertSame(0, cdcf_new_article_deliver(10));
+        $this->assertArrayNotHasKey('_cdcf_new_article_noticed', $this->meta[10]);
+    }
+
+    public function test_a_broadcast_with_nothing_written_releases_the_claim(): void
+    {
+        $this->meta[10]['_cdcf_new_article_noticed'] = '1';
+        $this->wpdb->results = [['2', '4']];
+        Functions\when('cdcf_notify')->justReturn(0);
+
+        $this->assertSame(0, cdcf_new_article_deliver(10));
+        $this->assertArrayNotHasKey('_cdcf_new_article_noticed', $this->meta[10]);
+    }
+
+    public function test_a_partly_written_broadcast_keeps_the_claim(): void
+    {
+        $this->meta[10]['_cdcf_new_article_noticed'] = '1';
+        $this->wpdb->results = [['2', '4']];
+        Functions\when('cdcf_notify')->justReturn(1);
+
+        $this->assertSame(1, cdcf_new_article_deliver(10));
+        $this->assertSame('1', $this->meta[10]['_cdcf_new_article_noticed']);
+    }
+
+    public function test_no_readers_keeps_the_claim(): void
+    {
+        $this->meta[10]['_cdcf_new_article_noticed'] = '1';
+        $this->wpdb->results = [[]];
+
+        $this->assertSame(0, cdcf_new_article_deliver(10));
+        $this->assertSame('1', $this->meta[10]['_cdcf_new_article_noticed']);
     }
 }

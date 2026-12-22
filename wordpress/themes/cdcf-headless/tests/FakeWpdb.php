@@ -25,6 +25,13 @@ final class FakeWpdb
     /** @var list<mixed> */
     public array $results = [];
     public bool $failInsert = false;
+    /**
+     * When set, GET_LOCK and RELEASE_LOCK succeed without consuming
+     * $results, and each is recorded in $locks as "get:name"/"release:name".
+     */
+    public bool $grantLocks = false;
+    /** @var list<string> */
+    public array $locks = [];
     /** Whether errors were suppressed when insert() ran. */
     public ?bool $insertSuppressed = null;
     private bool $suppress = false;
@@ -71,9 +78,22 @@ final class FakeWpdb
         return 1;
     }
 
+    /** The answer to a lock statement when $grantLocks is set, else null. */
+    private function lockAnswer(string $sql): ?string
+    {
+        if (!$this->grantLocks || !preg_match("/SELECT (GET|RELEASE)_LOCK\\('([^']*)'/", $sql, $m)) {
+            return null;
+        }
+        $this->locks[] = strtolower($m[1]) . ':' . $m[2];
+        return '1';
+    }
+
     public function query(string $sql): int|bool
     {
         $this->queries[] = $sql;
+        if ($this->lockAnswer($sql) !== null) {
+            return 1;
+        }
         if ($this->failInsert && str_starts_with($sql, 'INSERT')) {
             $this->last_error = 'Duplicate entry';
             return false;
@@ -117,6 +137,10 @@ final class FakeWpdb
     public function get_var(string $sql): mixed
     {
         $this->queries[] = $sql;
+        $lock = $this->lockAnswer($sql);
+        if ($lock !== null) {
+            return $lock;
+        }
         return array_shift($this->results);
     }
 }
