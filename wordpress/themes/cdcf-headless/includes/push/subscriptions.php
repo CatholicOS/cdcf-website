@@ -184,6 +184,10 @@ function cdcf_push_save_subscription(int $user_id, string $endpoint, string $p25
     }
     $owner = $wpdb->get_var($wpdb->prepare("SELECT user_id FROM {$table} WHERE endpoint_hash = %s", $hash));
     if ($owner === null || $owner === false) {
+        // Residual: the upsert may already have committed (a refresh, or a
+        // same-key handoff to the caller) when only this read fails. The
+        // browser then hears of a failure for a row that may be the
+        // caller's; its next save, or daily refresh, settles it.
         return 'failed';
     }
     if ((int) $owner !== $user_id) {
@@ -201,26 +205,31 @@ function cdcf_push_save_subscription(int $user_id, string $endpoint, string $p25
     ));
     if ($pruned === false) {
         error_log('[cdcf-push] removing the oldest devices failed');
-        if ((int) $affected === 1) {
-            // This save added a device: take it back, so the limit holds.
-            // Only that row, and only while no other save has refreshed it
-            // since, which that save has already reported as saved.
-            $row_id = (int) $wpdb->insert_id;
-            if ($row_id <= 0) {
-                $row_id = (int) $wpdb->get_var($wpdb->prepare(
-                    "SELECT id FROM {$table} WHERE endpoint_hash = %s AND user_id = %d",
-                    $hash,
-                    $user_id
-                ));
-            }
-            if ($row_id > 0) {
-                $wpdb->query($wpdb->prepare(
-                    "DELETE FROM {$table} WHERE id = %d AND user_id = %d AND refreshed_at = %s",
-                    $row_id,
-                    $user_id,
-                    $now
-                ));
-            }
+        if ((int) $affected !== 1) {
+            // An existing endpoint, refreshed or handed to the caller with
+            // its own keys: the change is committed and stays, so the save
+            // reports it. The count did not grow, or the device legitimately
+            // moved; the next save that succeeds prunes.
+            return 'saved';
+        }
+        // This save added a device: take it back, so the limit holds.
+        // Only that row, and only while no other save has refreshed it
+        // since, which that save has already reported as saved.
+        $row_id = (int) $wpdb->insert_id;
+        if ($row_id <= 0) {
+            $row_id = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$table} WHERE endpoint_hash = %s AND user_id = %d",
+                $hash,
+                $user_id
+            ));
+        }
+        if ($row_id > 0) {
+            $wpdb->query($wpdb->prepare(
+                "DELETE FROM {$table} WHERE id = %d AND user_id = %d AND refreshed_at = %s",
+                $row_id,
+                $user_id,
+                $now
+            ));
         }
         return 'failed';
     }

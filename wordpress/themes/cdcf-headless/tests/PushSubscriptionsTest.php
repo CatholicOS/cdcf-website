@@ -129,12 +129,28 @@ final class PushSubscriptionsTest extends TestCase
         $this->assertStringStartsWith('DELETE FROM wp_cdcf_push_subscriptions WHERE id = 42 AND user_id = 9', $this->wpdb->queries[4]);
     }
 
-    public function test_a_failed_prune_after_a_refresh_fails_without_removing_the_device(): void
+    public function test_a_failed_prune_after_a_refresh_or_handoff_is_logged_and_saved(): void
     {
-        Brain\Monkey\Functions\when('error_log')->justReturn(true);
+        $logged = [];
+        Brain\Monkey\Functions\when('error_log')->alias(function (string $m) use (&$logged): bool {
+            $logged[] = $m;
+            return true;
+        });
+        // A refresh of the caller's row, or a same-key handoff to the caller
+        // (owner read back as 9): the upsert is committed, nothing is undone.
         $this->wpdb->results = [2, '9', false];
 
-        $this->assertSame('failed', cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en'));
+        $this->assertSame('saved', cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en'));
+        $this->assertCount(3, $this->wpdb->queries);
+        $this->assertSame(['[cdcf-push] removing the oldest devices failed'], $logged);
+    }
+
+    public function test_a_failed_prune_after_an_unchanged_row_is_saved(): void
+    {
+        Brain\Monkey\Functions\when('error_log')->justReturn(true);
+        $this->wpdb->results = [0, '9', false];
+
+        $this->assertSame('saved', cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en'));
         $this->assertCount(3, $this->wpdb->queries);
     }
 

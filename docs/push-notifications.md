@@ -46,12 +46,15 @@ again.
 
 Each user keeps at most 10 devices (`CDCF_PUSH_MAX_DEVICES_PER_USER`). Saving
 another removes the user's devices refreshed longest ago; registering an
-endpoint already stored only refreshes it. When that removal fails, the save
-fails (500) and a device the save added is removed again, so success is never
-reported while a user is over the limit. A device removed this way still shows
-its switch as on, since the browser checks its own subscription: it is
-registered again by its next daily refresh, which in turn removes the device
-refreshed longest ago.
+endpoint already stored only refreshes it. When that removal fails after the
+save added a device, the save fails (500) and that device is removed again, so
+a new device never takes a user over the limit. When it fails after an
+endpoint already stored was refreshed, or moved to the caller with its own
+keys (below), the failure is only logged and the save succeeds: the change is
+already made, and the next save that succeeds removes the oldest devices. A
+new device removed again still shows its switch as on, since the browser
+checks its own subscription: it is registered again by its next daily refresh,
+which in turn removes the device refreshed longest ago.
 
 An endpoint already stored for another account moves to the caller only when
 the submitted keys (`p256dh`, `auth`) equal the stored ones, which only the
