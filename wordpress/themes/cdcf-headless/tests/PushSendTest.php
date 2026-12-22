@@ -20,6 +20,8 @@ final class PushSendTest extends TestCase
     private array $statuses = [];
     private array $payloads = [];
     private array $staleDeleted = [];
+    /** @var list<float> request timeouts handed to cdcf_push_transmit */
+    private array $timeouts = [];
     /** @var list<array<string, mixed>> rows handed to the cleanup functions */
     private array $snapshots = [];
 
@@ -28,7 +30,7 @@ final class PushSendTest extends TestCase
         parent::setUp();
         Monkey\setUp();
         $this->snapshots = [];
-        $this->deleted = $this->results = $this->transmitted = $this->statuses = $this->payloads = $this->staleDeleted = [];
+        $this->deleted = $this->results = $this->transmitted = $this->statuses = $this->payloads = $this->staleDeleted = $this->timeouts = [];
         $this->event = ['id' => 3, 'project_id' => 42, 'type' => 'decision_recorded', 'actor_user_id' => 8, 'entry_id' => null, 'data' => [], 'created_at' => 'x'];
         $this->subs = [];
         Functions\when('cdcf_review_get_event')->alias(fn(int $id) => $id === 3 ? $this->event : null);
@@ -50,8 +52,9 @@ final class PushSendTest extends TestCase
             $this->results[] = [$sub['id'], $ok];
             $this->snapshots[] = $sub;
         });
-        Functions\when('cdcf_push_transmit')->alias(function (array $sub, string $json): int {
+        Functions\when('cdcf_push_transmit')->alias(function (array $sub, string $json, float $timeout = 10.0): int {
             $this->transmitted[] = [$sub['id'], $json];
+            $this->timeouts[] = $timeout;
             return $this->statuses[$sub['id']] ?? 201;
         });
         $this->noticeQueue = [];
@@ -429,5 +432,94 @@ final class PushSendTest extends TestCase
 
         $this->assertSame([3, 4], $delivered);
         $this->assertSame(['[cdcf-push] inline push time budget spent; 2 pushes skipped'], $logged);
+    }
+
+    /** A clock that reads the given values in turn, then a late time. */
+    private function clock(array $readings): void
+    {
+        Functions\when('cdcf_push_clock')->alias(function () use (&$readings): float {
+            return array_shift($readings) ?? 999.0;
+        });
+    }
+
+    public function test_without_a_budget_each_device_gets_the_full_timeout(): void
+    {
+        $this->subs = [$this->sub(1), $this->sub(2)];
+        $this->clock([]);
+
+        cdcf_push_deliver_json(7, '{}');
+
+        $this->assertSame([10.0, 10.0], $this->timeouts);
+    }
+
+    public function test_a_budget_caps_each_request_and_skips_devices_past_it(): void
+    {
+        $this->subs = [$this->sub(1), $this->sub(2), $this->sub(3), $this->sub(4)];
+        // Deadline 105; readings before devices 1-4.
+        $this->clock([94.0, 103.5, 104.5, 106.0]);
+        $budget = new CDCF_Push_Inline_Budget(105.0);
+
+        $this->assertSame('sent', cdcf_push_deliver_json(7, '{}', $budget));
+
+        $this->assertSame([1, 2], array_column($this->transmitted, 0));
+        $this->assertSame([10.0, 1.5], $this->timeouts);
+        $this->assertSame(2, $budget->skipped);
+    }
+
+    public function test_a_budget_spent_before_any_device_sends_nothing(): void
+    {
+        $this->subs = [$this->sub(1)];
+        $this->clock([110.0]);
+        $budget = new CDCF_Push_Inline_Budget(105.0);
+
+        $this->assertSame('skipped', cdcf_push_deliver_json(7, '{}', $budget));
+
+        $this->assertSame([], $this->transmitted);
+        $this->assertSame(1, $budget->skipped);
+    }
+
+    public function test_inline_notices_share_one_budget_across_recipients(): void
+    {
+        $this->noticeQueued = false;
+        $this->subs = [$this->sub(1), $this->sub(2)];
+        $this->noticeSetup();
+        // Start 100 (deadline 105); recipient 3: check 100, devices 101 and
+        // 104.2 (under the floor); recipient 4: check 105.5, both devices.
+        $this->clock([100.0, 100.0, 101.0, 104.2, 105.5]);
+        $logged = [];
+        Functions\when('error_log')->alias(function (string $m) use (&$logged): bool {
+            $logged[] = $m;
+            return true;
+        });
+
+        cdcf_push_send_notices('new_article', 77, [3, 4], [3 => 11, 4 => 11]);
+
+        $this->assertCount(1, $this->transmitted);
+        $this->assertSame([4.0], $this->timeouts);
+        $this->assertSame(['[cdcf-push] inline push time budget spent; 3 pushes skipped'], $logged);
+        unset($GLOBALS['wpdb']);
+    }
+
+    public function test_an_inline_review_push_past_its_budget_is_skipped(): void
+    {
+        $this->subs = [$this->sub(1)];
+        $this->clock([110.0]);
+        $budget = new CDCF_Push_Inline_Budget(105.0);
+
+        $this->assertSame('skipped', cdcf_push_send_review(7, 3, $budget));
+
+        $this->assertSame([], $this->transmitted);
+        $this->assertSame(1, $budget->skipped);
+    }
+
+    public function test_an_inline_review_push_within_its_budget_caps_the_timeout(): void
+    {
+        $this->subs = [$this->sub(1)];
+        $this->clock([102.0, 102.0]);
+        $budget = new CDCF_Push_Inline_Budget(105.0);
+
+        $this->assertSame('sent', cdcf_push_send_review(7, 3, $budget));
+
+        $this->assertSame([3.0], $this->timeouts);
     }
 }

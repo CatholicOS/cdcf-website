@@ -282,4 +282,19 @@ final class ReviewMemberEmailsTest extends TestCase
         $this->assertSame([], $this->pushed);
         $this->assertSame([], $this->mails);
     }
+
+    public function test_the_event_s_pushes_share_one_inline_budget(): void
+    {
+        $budgets = [];
+        Functions\when('cdcf_push_send_review')->alias(function (int $uid, int $eid, ?CDCF_Push_Inline_Budget $budget = null) use (&$budgets): string {
+            $budgets[] = $budget;
+            return 'sent';
+        });
+
+        cdcf_review_email_members_on_event(3, 40, 'decision_recorded', 8, null, ['decision' => 'cdcf']);
+
+        $this->assertCount(2, $budgets);
+        $this->assertInstanceOf(CDCF_Push_Inline_Budget::class, $budgets[0]);
+        $this->assertSame($budgets[0], $budgets[1]);
+    }
 }

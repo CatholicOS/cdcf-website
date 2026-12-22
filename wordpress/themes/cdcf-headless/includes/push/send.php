@@ -17,10 +17,36 @@ const CDCF_PUSH_TTL = 86400;
  * that a queue outage never holds up publishing or a translation round.
  */
 const CDCF_PUSH_INLINE_BUDGET_SECONDS = 5;
+/** Seconds one push request may take. */
+const CDCF_PUSH_REQUEST_TIMEOUT_SECONDS = 10.0;
+/** Under an inline budget, a device is skipped when less than this is left. */
+const CDCF_PUSH_MIN_REQUEST_SECONDS = 1.0;
 
 /** Seconds, for the inline budget. */
 function cdcf_push_clock(): float {
     return microtime(true);
+}
+
+/**
+ * The time left to one inline fanout, shared by every recipient and device
+ * it reaches, and how many device pushes it skipped. Queued delivery has none.
+ */
+final class CDCF_Push_Inline_Budget {
+    public float $deadline;
+    public int $skipped = 0;
+
+    public function __construct(float $deadline) {
+        $this->deadline = $deadline;
+    }
+
+    /** A budget that ends CDCF_PUSH_INLINE_BUDGET_SECONDS from now. */
+    public static function start(): self {
+        return new self(cdcf_push_clock() + CDCF_PUSH_INLINE_BUDGET_SECONDS);
+    }
+
+    public function remaining(): float {
+        return $this->deadline - cdcf_push_clock();
+    }
 }
 
 /** Event type => title in a language; null for a type that is not notified. */
@@ -77,7 +103,7 @@ function cdcf_push_build_subscription(array $row): \Minishlink\WebPush\Subscript
  *
  * @param array{endpoint:string, p256dh:string, auth:string} $subscription
  */
-function cdcf_push_transmit(array $subscription, string $json): int {
+function cdcf_push_transmit(array $subscription, string $json, float $timeout = CDCF_PUSH_REQUEST_TIMEOUT_SECONDS): int {
     if (!class_exists(\Minishlink\WebPush\WebPush::class) || !cdcf_push_enabled()) {
         return 0;
     }
@@ -92,7 +118,7 @@ function cdcf_push_transmit(array $subscription, string $json): int {
                 'publicKey'  => cdcf_push_public_key(),
                 'privateKey' => (string) CDCF_PUSH_VAPID_PRIVATE_KEY,
             ],
-        ], ['TTL' => CDCF_PUSH_TTL, 'urgency' => 'high'], 10, ['allow_redirects' => false]);
+        ], ['TTL' => CDCF_PUSH_TTL, 'urgency' => 'high'], null, ['allow_redirects' => false, 'timeout' => $timeout]);
         $report = $webPush->sendOneNotification(
             cdcf_push_build_subscription($subscription),
             $json
@@ -108,11 +134,13 @@ function cdcf_push_transmit(array $subscription, string $json): int {
 
 /**
  * Send one JSON payload to every device of one user now, dropping devices
- * that are stale or gone.
+ * that are stale or gone. Under an inline budget each request gets at most
+ * the time left, and a device is skipped (and counted) once less than
+ * CDCF_PUSH_MIN_REQUEST_SECONDS is left.
  *
  * @return 'sent'|'skipped'|'failed' 'sent' when any device got it.
  */
-function cdcf_push_deliver_json(int $user_id, string $json): string {
+function cdcf_push_deliver_json(int $user_id, string $json, ?CDCF_Push_Inline_Budget $budget = null): string {
     $any_sent = false;
     $any_failed = false;
     $cutoff = time() - CDCF_PUSH_STALE_DAYS * DAY_IN_SECONDS;
@@ -122,7 +150,16 @@ function cdcf_push_deliver_json(int $user_id, string $json): string {
             cdcf_push_delete_if_stale($sub['id'], gmdate('Y-m-d H:i:s', $cutoff));
             continue;
         }
-        $status = cdcf_push_transmit($sub, $json);
+        $timeout = CDCF_PUSH_REQUEST_TIMEOUT_SECONDS;
+        if ($budget !== null) {
+            $remaining = $budget->remaining();
+            if ($remaining < CDCF_PUSH_MIN_REQUEST_SECONDS) {
+                $budget->skipped++;
+                continue;
+            }
+            $timeout = min($timeout, $remaining);
+        }
+        $status = cdcf_push_transmit($sub, $json, $timeout);
         if ($status >= 200 && $status < 300) {
             cdcf_push_record_result($sub, true);
             $any_sent = true;
@@ -141,7 +178,7 @@ function cdcf_push_deliver_json(int $user_id, string $json): string {
  *
  * @return 'sent'|'skipped'|'failed' 'sent' when any device got it.
  */
-function cdcf_push_deliver_review(int $user_id, int $event_id): string {
+function cdcf_push_deliver_review(int $user_id, int $event_id, ?CDCF_Push_Inline_Budget $budget = null): string {
     // Keys removed after the job was queued: not a device failure.
     if (!cdcf_push_enabled()) {
         return 'skipped';
@@ -150,23 +187,29 @@ function cdcf_push_deliver_review(int $user_id, int $event_id): string {
     if ($payload === null) {
         return 'skipped';
     }
-    return cdcf_push_deliver_json($user_id, (string) wp_json_encode($payload));
+    return cdcf_push_deliver_json($user_id, (string) wp_json_encode($payload), $budget);
 }
 
 /**
- * Queue (or, without the queue, run) one member's push for an event.
+ * Queue (or, without the queue, run) one member's push for an event. An
+ * inline push spends the given budget, shared by the event's recipients.
  *
  * @return 'queued'|'sent'|'skipped'|'failed'
  */
-function cdcf_push_send_review(int $user_id, int $event_id): string {
+function cdcf_push_send_review(int $user_id, int $event_id, ?CDCF_Push_Inline_Budget $budget = null): string {
     // No devices: nothing to send, so no queue record either.
-    if (!cdcf_push_enabled() || cdcf_push_user_subscriptions($user_id) === []) {
+    $subscriptions = cdcf_push_enabled() ? cdcf_push_user_subscriptions($user_id) : [];
+    if ($subscriptions === []) {
         return 'skipped';
     }
     if (cdcf_review_enqueue_email(['push' => ['user_id' => $user_id, 'event_id' => $event_id]])) {
         return 'queued';
     }
-    return cdcf_push_deliver_review($user_id, $event_id);
+    if ($budget !== null && $budget->remaining() <= 0) {
+        $budget->skipped += count($subscriptions);
+        return 'skipped';
+    }
+    return cdcf_push_deliver_review($user_id, $event_id, $budget);
 }
 
 /** Notice kinds that are pushed here, in every language. */
@@ -221,7 +264,7 @@ function cdcf_push_notice_payload(int $user_id, int $notice_id): ?array {
  *
  * @return 'sent'|'skipped'|'failed'
  */
-function cdcf_push_deliver_notice(int $user_id, int $notice_id): string {
+function cdcf_push_deliver_notice(int $user_id, int $notice_id, ?CDCF_Push_Inline_Budget $budget = null): string {
     if (!cdcf_push_enabled()) {
         return 'skipped';
     }
@@ -229,13 +272,14 @@ function cdcf_push_deliver_notice(int $user_id, int $notice_id): string {
     if ($payload === null) {
         return 'skipped';
     }
-    return cdcf_push_deliver_json($user_id, (string) wp_json_encode($payload));
+    return cdcf_push_deliver_json($user_id, (string) wp_json_encode($payload), $budget);
 }
 
 /**
  * Queue (or, without the queue, deliver now) a push of a general notice to
  * each recipient who has a device. Hooked on `cdcf_notification_written`.
- * Inline delivery stops after CDCF_PUSH_INLINE_BUDGET_SECONDS.
+ * Inline delivery shares one CDCF_PUSH_INLINE_BUDGET_SECONDS budget across
+ * every recipient and device.
  *
  * @param list<int>        $user_ids
  * @param array<int, int>  $ids_by_user user id => notice id
@@ -245,29 +289,29 @@ function cdcf_push_send_notices(string $kind, int $post_id, array $user_ids, arr
     if (!in_array($kind, cdcf_push_notice_kinds(), true) || !cdcf_push_enabled()) {
         return;
     }
-    $started = null;
-    $skipped = 0;
+    $budget = null;
     foreach (array_unique(array_map('intval', $user_ids)) as $user_id) {
         $notice_id = (int) ($ids_by_user[$user_id] ?? 0);
-        if ($user_id <= 0 || $notice_id <= 0 || cdcf_push_user_subscriptions($user_id) === []) {
+        $subscriptions = $user_id > 0 && $notice_id > 0 ? cdcf_push_user_subscriptions($user_id) : [];
+        if ($subscriptions === []) {
             continue;
         }
         if (cdcf_notice_enqueue(['push' => ['user_id' => $user_id, 'notice_id' => $notice_id]])) {
             continue;
         }
-        $started ??= cdcf_push_clock();
-        if (cdcf_push_clock() - $started >= CDCF_PUSH_INLINE_BUDGET_SECONDS) {
-            $skipped++;
+        $budget ??= CDCF_Push_Inline_Budget::start();
+        if ($budget->remaining() <= 0) {
+            $budget->skipped += count($subscriptions);
             continue;
         }
         try {
-            cdcf_push_deliver_notice($user_id, $notice_id);
+            cdcf_push_deliver_notice($user_id, $notice_id, $budget);
         } catch (\Throwable $e) {
             // Fixed message: exception text can carry the endpoint.
             error_log('[cdcf-push] inline notice raised an error');
         }
     }
-    if ($skipped > 0) {
-        error_log(sprintf('[cdcf-push] inline push time budget spent; %d pushes skipped', $skipped));
+    if ($budget !== null && $budget->skipped > 0) {
+        error_log(sprintf('[cdcf-push] inline push time budget spent; %d pushes skipped', $budget->skipped));
     }
 }
