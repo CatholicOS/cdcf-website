@@ -24,6 +24,12 @@ vi.mock('@/src/i18n/navigation', () => ({
   ),
 }))
 
+const refreshPush = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {})
+vi.mock('@/lib/push-client', async (original) => ({
+  ...(await original<typeof import('@/lib/push-client')>()),
+  refreshPushSubscription: (...args: unknown[]) => refreshPush(...args),
+}))
+
 import { BELL_POLL_MS, NotificationBell } from './NotificationBell'
 import { INBOX_CHANGED_EVENT } from '@/lib/review-inbox'
 import { NOTICE_EVENT } from '@/lib/activity-client'
@@ -675,5 +681,18 @@ describe('NotificationBell with general notices', () => {
     })
     await flush()
     expect(bell(c).getAttribute('aria-label')).toBe('Notifications, 1 unread')
+  })
+})
+
+describe('NotificationBell push refresh', () => {
+  it("passes the session's sign-in time with the member", async () => {
+    fetchMock.mockImplementation(async () => new Response('{}'))
+    refreshPush.mockClear()
+    const r = renderDom(
+      <NotificationBell userKey="a@example.org" signedInAt={123} />
+    )
+    unmount = r.unmount
+    await flush()
+    expect(refreshPush).toHaveBeenCalledWith('en', 'a@example.org', 123)
   })
 })

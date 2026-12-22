@@ -532,6 +532,7 @@
       "pushLabel": "Phone notifications",
       "pushUnsupported": "Not available in this browser. On an iPhone, add the site to the Home Screen first.",
       "pushDenied": "Blocked in this browser. Allow notifications for this site in the browser's site settings.",
+      "pushResume": "Turned off when you signed out. Tap to turn them on again.",
       "event": {
         "submission_received": "New submission: {title}",
         "referral_received": "New community referral: {title}",

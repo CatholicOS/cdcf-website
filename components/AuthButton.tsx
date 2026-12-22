@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSession, signIn } from 'next-auth/react'
+import { useSession, signIn, getSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 import { ChevronDownIcon, UserIcon } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
@@ -10,6 +10,35 @@ import { NotificationBell } from '@/components/review/NotificationBell'
 import { ActivityIndicator } from '@/components/activity/ActivityIndicator'
 import { removeThisDevice } from '@/lib/push-client'
 import type { ActivityRole } from '@/lib/activity'
+
+/** How long sign-out waits for the current session before using the cached one. */
+const SESSION_READ_TIMEOUT_MS = 1000
+
+/**
+ * The sign-in time of the session that sign-out is about to end: the shared
+ * cookie session, which another tab may have renewed since this tab cached
+ * `cached`. Falls back to `cached` when it cannot be read in time.
+ */
+async function departingSignedInAt(
+  cached: number | undefined
+): Promise<number | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const current = await Promise.race([
+      // No broadcast: the other tabs need not refetch for this read.
+      getSession({ broadcast: false }),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), SESSION_READ_TIMEOUT_MS)
+      }),
+    ])
+    const at = current?.signedInAt
+    return typeof at === 'number' && Number.isFinite(at) ? at : cached
+  } catch {
+    return cached
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /**
  * Header sign-in / sign-out control.
@@ -123,7 +152,7 @@ export default function AuthButton() {
     return (
       <button
         type="button"
-        onClick={() => signIn('zitadel')}
+        onClick={() => void signIn('zitadel')}
         className="rounded-md px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
       >
         {t('signIn')}
@@ -137,6 +166,7 @@ export default function AuthButton() {
       {(hasReviewAccess || hasNotices) && (
         <NotificationBell
           userKey={session.user.email ?? session.user.name ?? undefined}
+          signedInAt={session.signedInAt}
           review={hasReviewAccess}
           notices={hasNotices}
         />
@@ -223,14 +253,16 @@ export default function AuthButton() {
               className="block"
               onSubmit={(e) => {
                 // Drop this device's push subscription first (best effort,
-                // at most 2 s), then POST a fresh form appended to <body>:
+                // at most 2 s, the session read included), then POST a fresh form appended to <body>:
                 // the menu may unmount during the wait, and submitting a
                 // detached form does nothing.
                 e.preventDefault()
                 if (signingOut.current) return
                 signingOut.current = true
                 void Promise.race([
-                  removeThisDevice(),
+                  departingSignedInAt(session.signedInAt).then(
+                    removeThisDevice
+                  ),
                   new Promise<void>((resolve) => setTimeout(resolve, 2000)),
                 ]).finally(() => {
                   const form = document.createElement('form')

@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import clsx from 'clsx'
 import {
   disablePush,
   enablePush,
+  PUSH_CHANGED_EVENT,
+  pushResumable,
   pushState,
   type PushState,
 } from '@/lib/push-client'
@@ -19,17 +21,32 @@ export function PushToggle({ userKey }: { userKey?: string }) {
   const locale = useLocale()
   const [state, setState] = useState<PushState | null>(null)
   const [busy, setBusy] = useState(false)
+  // Turned on here by this member, then turned off by signing out.
+  const [resumable, setResumable] = useState(false)
   const labelId = useId()
+  // Only the newest read may set the state; a tap makes every read older.
+  const reads = useRef(0)
 
   useEffect(() => {
     let live = true
-    void pushState().then((s) => {
-      if (live) setState(s)
-    })
+    const read = () => {
+      const mine = ++reads.current
+      const current = () => live && mine === reads.current
+      void pushState().then((s) => {
+        if (current()) setState(s)
+      })
+      void pushResumable(userKey).then((r) => {
+        if (current()) setResumable(r)
+      })
+    }
+    read()
+    // Subscribed again without a tap (signed in again) while open.
+    window.addEventListener(PUSH_CHANGED_EVENT, read)
     return () => {
       live = false
+      window.removeEventListener(PUSH_CHANGED_EVENT, read)
     }
-  }, [])
+  }, [userKey])
 
   if (state === null || state === 'disabled') return null
 
@@ -41,11 +58,15 @@ export function PushToggle({ userKey }: { userKey?: string }) {
         : null
 
   const flip = async () => {
+    reads.current += 1
     setBusy(true)
+    setResumable(false)
     try {
-      setState(
+      const next =
         state === 'on' ? await disablePush() : await enablePush(locale, userKey)
-      )
+      setState(next)
+      // Still off after a tap: the hint applies again if it did before.
+      if (next === 'off') setResumable(await pushResumable(userKey))
     } finally {
       setBusy(false)
     }
@@ -81,6 +102,9 @@ export function PushToggle({ userKey }: { userKey?: string }) {
             />
           </button>
         </div>
+      )}
+      {!hint && state === 'off' && resumable && (
+        <p className="mt-1 text-xs text-gray-500">{t('pushResume')}</p>
       )}
     </div>
   )

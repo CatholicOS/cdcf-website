@@ -2,12 +2,16 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+let session: { status: string; data: unknown } = {
+  status: 'authenticated',
+  data: { user: { name: 'A', email: 'a@example.org' } },
+}
+const order: string[] = []
+let getSession: () => Promise<unknown> = async () => session.data
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({
-    status: 'authenticated',
-    data: { user: { name: 'A', email: 'a@example.org' } },
-  }),
-  signIn: vi.fn(),
+  useSession: () => session,
+  signIn: vi.fn(() => order.push('signIn')),
+  getSession: () => getSession(),
 }))
 vi.mock('@/src/i18n/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -17,8 +21,12 @@ vi.mock('@/src/i18n/navigation', () => ({
   ),
 }))
 let finish: () => void = () => {}
+const removed: unknown[] = []
 vi.mock('@/lib/push-client', () => ({
-  removeThisDevice: () => new Promise<void>((r) => (finish = r)),
+  removeThisDevice: (at: unknown) => {
+    removed.push(at)
+    return new Promise<void>((r) => (finish = r))
+  },
   refreshPushSubscription: async () => {},
 }))
 
@@ -73,6 +81,93 @@ describe('AuthButton sign-out', () => {
     expect(posted.getAttribute('action')).toBe('/api/auth/zitadel-signout')
     expect(posted.method.toLowerCase()).toBe('post')
     expect(posted.isConnected).toBe(true)
+  })
+})
+
+describe('AuthButton sign-out cutoff', () => {
+  const signOut = async () => {
+    const { container } = renderDom(<AuthButton />)
+    await act(async () => {})
+    const trigger = present(
+      container.querySelector<HTMLElement>('button[aria-haspopup]')
+    )
+    act(() => trigger.focus())
+    const btn = present(container.querySelector('form button'))
+    act(() => (btn as HTMLElement).click())
+  }
+  let before: typeof session
+  beforeEach(() => {
+    before = session
+    session = {
+      status: 'authenticated',
+      data: { user: { name: 'A', email: 'a@example.org' }, signedInAt: 100 },
+    }
+    removed.length = 0
+  })
+  afterEach(() => {
+    session = before
+    getSession = async () => session.data
+    vi.useRealTimers()
+  })
+
+  // The sign-out ends the shared cookie session, which may be newer than
+  // this tab's cached copy.
+  it("passes the current session's sign-in time", async () => {
+    getSession = async () => ({ user: { name: 'A' }, signedInAt: 200 })
+    await signOut()
+    await act(async () => {})
+    expect(removed).toEqual([200])
+  })
+
+  it('falls back to the cached time when the read fails', async () => {
+    getSession = async () => {
+      throw new Error('offline')
+    }
+    await signOut()
+    await act(async () => {})
+    expect(removed).toEqual([100])
+  })
+
+  it('falls back to the cached time when the read returns no time', async () => {
+    getSession = async () => null
+    await signOut()
+    await act(async () => {})
+    expect(removed).toEqual([100])
+  })
+
+  it('falls back to the cached time when the read takes too long', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    getSession = () => new Promise(() => {})
+    await signOut()
+    await act(async () => {})
+    expect(removed).toEqual([])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(removed).toEqual([100])
+    // The sign-out still posts within the overall 2 s.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('AuthButton sign-in', () => {
+  // The new session's sign-in time, not the button, lets notifications be
+  // restored (see refreshPushSubscription).
+  it('only signs in', () => {
+    const before = session
+    session = { status: 'unauthenticated', data: null }
+    order.length = 0
+    try {
+      const { container } = renderDom(<AuthButton />)
+      const btn = present(container.querySelector('button'))
+      act(() => btn.click())
+      expect(order).toEqual(['signIn'])
+    } finally {
+      session = before
+    }
   })
 })
 

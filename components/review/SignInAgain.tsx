@@ -12,7 +12,7 @@ export function SignInAgain() {
   return (
     <button
       type="button"
-      onClick={() => signIn('zitadel')}
+      onClick={() => void signIn('zitadel')}
       className="font-medium underline"
     >
       {t('signIn')}
