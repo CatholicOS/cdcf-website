@@ -345,10 +345,12 @@ async function subscribeAndSave(
   let created: PushSubscription | null = null
   const before = readSavedEndpoint()
   // A save failed: remove what this attempt created, unless another tab has
-  // saved that same subscription since (it is then that tab's device).
+  // saved that same subscription since (it is then that tab's device). That
+  // keeps it on only while this attempt is still the latest action: an Off
+  // or sign-out started since has removed it, or is about to.
   const abandon = async (): Promise<PushState> => {
     if (!created) return 'off'
-    if (savedSince(before, created.endpoint)) return 'on'
+    if (savedSince(before, created.endpoint)) return current() ? 'on' : 'off'
     await created.unsubscribe().catch(() => false)
     return 'off'
   }
@@ -368,13 +370,15 @@ async function subscribeAndSave(
       })
       created = sub
     }
+    // Before the save: a successful save is recorded with no wait in
+    // between, so that a failed save in another tab sees it (see abandon).
+    const who = await fingerprint(userKey)
     // Superseded meanwhile: do not keep or save what was just created.
     if (!current()) {
       await created?.unsubscribe().catch(() => false)
       return 'off'
     }
     if (!(await save(sub, lang))) return await abandon()
-    const who = await fingerprint(userKey)
     // Superseded while saving (switched off or signed out): the save may have
     // landed after the removal, so remove this device again.
     if (!current()) {

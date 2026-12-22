@@ -907,6 +907,96 @@ describe('across tabs', () => {
       fetchMock.mock.calls.filter(([, i]) => i?.method === 'DELETE')
     ).toHaveLength(0)
   })
+
+  it('a save is recorded as soon as it succeeds, before any other wait', async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    // Once B's save has succeeded, every fingerprint waits until released.
+    const realDigest = crypto.subtle.digest.bind(crypto.subtle)
+    let hold = false
+    let releaseDigests: () => void = () => {}
+    const digestsReleased = new Promise<void>((r) => (releaseDigests = r))
+    const digest = vi
+      .spyOn(crypto.subtle, 'digest')
+      .mockImplementation(async (...args) => {
+        if (hold) await digestsReleased
+        return realDigest(...args)
+      })
+    let failA: (e: Error) => void = () => undefined
+    let post = 0
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method !== 'POST') return json({ deleted: true })
+      post += 1
+      if (post === 1)
+        return new Promise<Response>((_, reject) => (failA = reject))
+      hold = true
+      return json({ saved: true }, 201)
+    })
+    let releaseB: () => void = () => {}
+    const gate = new Promise<void>((r) => (releaseB = r))
+    let registers = 0
+    register.mockImplementation(async () => {
+      registers += 1
+      if (registers === 2) await gate
+      return registration
+    })
+    try {
+      const tabA = await otherTab()
+      const tabB = await otherTab()
+      const a = tabA.refreshPushSubscription('en', 'a@example.org', 1)
+      const b = tabB.refreshPushSubscription('en', 'a@example.org', 1)
+      await vi.waitFor(() => expect(post).toBe(1))
+      const created = subscription
+      releaseB()
+      await vi.waitFor(() => expect(post).toBe(2))
+      await new Promise((r) => setTimeout(r, 0))
+      // A's save fails while B's successful save goes on.
+      failA(new Error('offline'))
+      await a
+      expect(created?.unsubscribe).not.toHaveBeenCalled()
+      expect(subscription).toBe(created)
+      releaseDigests()
+      await b
+      expect(subscription).toBe(created)
+    } finally {
+      releaseDigests()
+      digest.mockRestore()
+    }
+  })
+})
+
+describe('an Off while a save is out', () => {
+  it("is not reported as on when another tab's save is recorded", async () => {
+    permission = 'granted'
+    let failPost: (e: Error) => void = () => undefined
+    let finishDelete: () => void = () => {}
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method === 'POST')
+        return new Promise<Response>((_, reject) => (failPost = reject))
+      return new Promise<Response>(
+        (r) => (finishDelete = () => r(json({ deleted: true })))
+      )
+    })
+    const pending = enablePush('en', 'a@example.org')
+    await vi.waitFor(() => expect(posts()).toHaveLength(1))
+    const created = subscription
+    // Another tab's refresh saved this same subscription meanwhile.
+    localStorage.setItem(
+      'cdcf_push_saved_endpoint',
+      JSON.stringify({ endpoint: 'https://push.example/1', save: 'other' })
+    )
+    // Off: unsubscribes at once, then waits for its DELETE.
+    const off = disablePush()
+    await vi.waitFor(() => expect(created?.unsubscribe).toHaveBeenCalled())
+    const unsubscribes = created?.unsubscribe.mock.calls.length
+    failPost(new Error('offline'))
+    expect(await pending).toBe('off')
+    expect(created?.unsubscribe.mock.calls.length).toBe(unsubscribes)
+    finishDelete()
+    await off
+  })
 })
 
 describe('the signed-out mark', () => {
