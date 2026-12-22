@@ -759,4 +759,35 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame([1, 3, 9], array_column($this->notices(), 'user_id'));
         $this->assertTrue($this->meta[self::ORIGINAL]['_cdcf_translation_round']['announced']);
     }
+
+    public function test_a_reported_failure_of_a_lone_retry_moves_its_holder_boundary(): void
+    {
+        $this->wpdb->grantLocks = true;
+        $this->queue('it', 'es', 'fr', 'pt', 'de');
+        foreach (['it', 'es', 'fr', 'pt'] as $lang) {
+            $this->complete($lang);
+        }
+        $first = $this->meta[self::ORIGINAL]['_cdcf_translation_round'];
+        // Stored for no one, then retried alone, and that retry fails for good.
+        $this->wpdb->failInsert = true;
+        $this->complete('de');
+        $this->wpdb->failInsert = false;
+        $this->queue('de');
+        $this->meta[self::TARGETS['de']]['_cdcf_translation_status'] = 'failed';
+        cdcf_translation_round_on_gave_up(self::TARGETS['de'], 'de');
+        $boundary = (string) $this->meta[self::ORIGINAL]['_cdcf_translation_round']['notice_since'];
+        $this->assertGreaterThan($first['notice_from'], $boundary);
+        $this->wpdb->inserts = [];
+
+        // The Retry that succeeds is news to those who held the earlier
+        // notice: only notices written since the failure count as held.
+        $this->queue('de');
+        $this->complete('de');
+
+        $held = array_values(array_filter($this->wpdb->queries, static fn ($q) => str_starts_with($q, 'SELECT DISTINCT user_id')));
+        $this->assertCount(1, $held);
+        $this->assertStringContainsString("created_at >= '" . $boundary . "'", $held[0]);
+        $this->assertSame([1, 3, 9], array_column($this->notices(), 'user_id'));
+        $this->assertTrue($this->meta[self::ORIGINAL]['_cdcf_translation_round']['announced']);
+    }
 }

@@ -228,12 +228,18 @@ function cdcf_translation_round_settle(int $original_id, string $lang, string $s
  * the worker gave up or the queue refused the job, is now the last thing
  * shown about this language, so its next success is news: it no longer
  * counts as announced, even when the failure is of a job from an earlier
- * round. Call it holding the round lock.
+ * round. For the same reason, a success notice written before the failure
+ * no longer counts as held: a lone retry that then succeeds tells those who
+ * had it again, and leaves out only who holds a notice written since.
+ * Call it holding the round lock.
  */
 function cdcf_translation_round_settle_failed(int $original_id, string $lang): void {
     cdcf_translation_round_update($original_id, static function (?array $round) use ($lang): ?array {
         if ($round === null) {
             return null;
+        }
+        if ((string) ($round['notice_since'] ?? '') !== '') {
+            $round['notice_since'] = cdcf_translation_round_now();
         }
         if (array_key_exists($lang, $round['languages'])) {
             $round['languages'][$lang] = 'failed';
