@@ -1,12 +1,7 @@
 import hljs from 'highlight.js/lib/common'
 import dockerfile from 'highlight.js/lib/languages/dockerfile'
 import nginx from 'highlight.js/lib/languages/nginx'
-import {
-  type DefaultTreeAdapterTypes,
-  html,
-  parseFragment,
-  serialize,
-} from 'parse5'
+import { type DefaultTreeAdapterTypes, html, parseFragment } from 'parse5'
 
 // The common bundle has neither; GUESSES and `language-x` classes need them.
 hljs.registerLanguage('nginx', nginx)
@@ -56,16 +51,27 @@ function namedLanguage(code: Element): string | null {
   return name && hljs.getLanguage(name) ? name.toLowerCase() : null
 }
 
-/** Merges the highlighting classes into the code element's class tokens. */
-function addHighlightClasses(code: Element, language: string): void {
+/** A value escaped for a double-quoted attribute. */
+const escapeAttribute = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+
+/**
+ * The opening tag of the code element, its attributes as parsed with the
+ * highlighting classes merged into its class tokens.
+ */
+function openingTag(code: Element, language: string): string {
   const kept = classTokens(code)
   const added = ['hljs', `language-${language}`].filter(
     (c) => !kept.includes(c)
   )
-  const value = [...kept, ...added].join(' ')
-  const existing = code.attrs.find((a) => a.name === 'class')
-  if (existing) existing.value = value
-  else code.attrs.push({ name: 'class', value })
+  const classes = kept.concat(added).join(' ')
+  const attrs = code.attrs.map((a) =>
+    a.name === 'class' ? { name: a.name, value: classes } : a
+  )
+  if (!attrs.some((a) => a.name === 'class'))
+    attrs.push({ name: 'class', value: classes })
+  const text = attrs.map((a) => ` ${a.name}="${escapeAttribute(a.value)}"`)
+  return `<code${text.join('')}>`
 }
 
 /**
@@ -91,13 +97,13 @@ function preElements(
   root: DefaultTreeAdapterTypes.DocumentFragment
 ): Element[] {
   const found: Element[] = []
-  const stack: ChildNode[] = [...root.childNodes]
+  const stack: ChildNode[] = root.childNodes.slice()
   while (stack.length) {
     const node = stack.pop() as ChildNode
     if (!isElement(node)) continue
     if (node.tagName === 'pre' && node.namespaceURI === html.NS.HTML)
       found.push(node)
-    stack.push(...node.childNodes)
+    for (const child of node.childNodes) stack.push(child)
   }
   return found
 }
@@ -134,6 +140,9 @@ function colour(
   return { html: guess.value, language: guess.language }
 }
 
+/** A range of the source, `[start, end)`, and the text replacing it. */
+type Splice = { start: number; end: number; text: string }
+
 /**
  * Colours the code blocks (`<pre><code>`) of article HTML with highlight.js,
  * on the server, so readers load no script for it. A block names its
@@ -142,25 +151,44 @@ function colour(
  * holds markup, is left as it was. Inline code is not touched.
  *
  * The HTML is parsed with parse5, so only real elements are blocks (never
- * text inside an attribute), and attributes are read and written as the
- * browser would. HTML without a block, or whose blocks all stay plain, is
- * returned as it came; otherwise the whole fragment is serialised again.
+ * text inside an attribute), and attributes are read as the browser would.
+ * Only the opening tag and the content of each coloured code element are
+ * rewritten, in the source string itself; every other byte of the article
+ * stays as it came, so nothing outside the blocks is normalised. A code
+ * element without an end tag in the source is left plain. HTML without a
+ * block, or whose blocks all stay plain, is returned as the same string.
  */
 export function highlightCode(source: string): string {
   if (!/<pre/i.test(source)) return source
-  const fragment = parseFragment(source)
-  let changed = false
+  const fragment = parseFragment(source, { sourceCodeLocationInfo: true })
+  const splices: Splice[] = []
   for (const pre of preElements(fragment)) {
     const code = blockCode(pre)
-    if (!code) continue
+    const startTag = code?.sourceCodeLocation?.startTag
+    const endTag = code?.sourceCodeLocation?.endTag
+    if (!code || !startTag || !endTag) continue
     const text = code.childNodes.map((n) => (isText(n) ? n.value : '')).join('')
     const result = colour(text, namedLanguage(code))
     if (!result) continue
-    addHighlightClasses(code, result.language)
-    const coloured = parseFragment(code, result.html, {}).childNodes
-    for (const node of coloured) node.parentNode = code
-    code.childNodes = coloured
-    changed = true
+    splices.push({
+      start: startTag.startOffset,
+      end: startTag.endOffset,
+      text: openingTag(code, result.language),
+    })
+    splices.push({
+      start: startTag.endOffset,
+      end: endTag.startOffset,
+      text: result.html,
+    })
   }
-  return changed ? serialize(fragment) : source
+  if (!splices.length) return source
+  splices.sort((a, b) => a.start - b.start || a.end - b.end)
+  const parts: string[] = []
+  let at = 0
+  for (const { start, end, text } of splices) {
+    parts.push(source.slice(at, start), text)
+    at = end
+  }
+  parts.push(source.slice(at))
+  return parts.join('')
 }

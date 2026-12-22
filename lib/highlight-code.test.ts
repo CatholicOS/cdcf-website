@@ -1,4 +1,4 @@
-import { type DefaultTreeAdapterTypes, parseFragment, serialize } from 'parse5'
+import { type DefaultTreeAdapterTypes, parseFragment } from 'parse5'
 import { describe, expect, it } from 'vitest'
 import { highlightCode } from './highlight-code'
 
@@ -12,7 +12,8 @@ function elements(html: string): DefaultTreeAdapterTypes.Element[] {
     const node = stack.pop() as Node
     if (!('tagName' in node)) continue
     out.push(node)
-    stack.push(...[...node.childNodes].reverse())
+    for (let i = node.childNodes.length - 1; i >= 0; i--)
+      stack.push(node.childNodes[i])
   }
   return out
 }
@@ -171,14 +172,27 @@ describe('highlightCode', () => {
         ' id="sample" data-x="1" class="foo language-python" style="color:red"'
       )
     )
-    expect(out).toContain('id="sample"')
-    expect(out).toContain('data-x="1"')
-    expect(out).toContain('style="color:red"')
-    const cls = /<code[^>]*\sclass="([^"]*)"/.exec(out)?.[1].split(/\s+/)
-    expect(cls).toEqual(
-      expect.arrayContaining(['foo', 'hljs', 'language-python'])
+    expect(out).toBe(
+      '<pre><code id="sample" data-x="1" class="foo language-python hljs" style="color:red">' +
+        '<span class="hljs-keyword">def</span> <span class="hljs-title function_">f</span>():\n' +
+        '    <span class="hljs-keyword">return</span> <span class="hljs-number">1</span>' +
+        '</code></pre>'
     )
-    expect(cls?.filter((c) => c === 'language-python')).toHaveLength(1)
+  })
+
+  it('escapes the attribute values of the code element', () => {
+    const out = highlightCode(
+      block(
+        'const x = 1',
+        ` class="language-javascript" title='say "hi" &amp; go' data-u=a&amp;b`
+      )
+    )
+    expect(out).toBe(
+      '<pre><code class="language-javascript hljs" title="say &quot;hi&quot; &amp; go" data-u="a&amp;b">' +
+        '<span class="hljs-keyword">const</span> x = <span class="hljs-number">1</span>' +
+        '</code></pre>'
+    )
+    expect(attr(codeOf(out), 'title')).toBe('say "hi" & go')
   })
 
   it.each([
@@ -187,19 +201,22 @@ describe('highlightCode', () => {
   ])('keeps a %s-quoted attribute holding ">"', (_, q) => {
     const html = `<pre><code class=${q}language-javascript${q} title=${q}a > b${q}>const x = 1</code></pre><p>After</p>`
     const out = highlightCode(html)
-    expect(attr(codeOf(out), 'title')).toBe('a > b')
-    expect(out).toContain('<span class="hljs-')
-    expect(out.endsWith('</code></pre><p>After</p>')).toBe(true)
-    expect(out.match(/<p>After<\/p>/g)).toHaveLength(1)
-    expect(out).not.toMatch(/<code[^>]*title=[^>]*$/)
+    expect(out).toBe(
+      '<pre><code class="language-javascript hljs" title="a > b">' +
+        '<span class="hljs-keyword">const</span> x = <span class="hljs-number">1</span>' +
+        '</code></pre><p>After</p>'
+    )
   })
 
   it('does not mistake a class inside another attribute for the class', () => {
     const out = highlightCode(
       block('const x = 1', ` title="a class='b'" class="language-javascript"`)
     )
-    expect(out).toContain(`title="a class='b'"`)
-    expect(out).toContain('class="language-javascript hljs"')
+    expect(out).toBe(
+      `<pre><code title="a class='b'" class="language-javascript hljs">` +
+        '<span class="hljs-keyword">const</span> x = <span class="hljs-number">1</span>' +
+        '</code></pre>'
+    )
   })
 
   it('leaves the reviewer example intact', () => {
@@ -230,14 +247,16 @@ describe('highlightCode', () => {
         ' class'
       )
     )
-    const tag = /<code[^>]*>/.exec(out)?.[0] ?? ''
-    expect(tag.match(/\sclass\b/g)).toHaveLength(1)
+    expect(out).toMatch(/^<pre><code class="hljs language-bash">/)
     expect(attr(codeOf(out), 'class')).toBe('hljs language-bash')
   })
 
   it('keeps quote characters in existing class tokens', () => {
     const out = highlightCode(
       block('const x = 1', ` class='language-javascript token"quoted'`)
+    )
+    expect(out).toMatch(
+      /^<pre><code class="language-javascript token&quot;quoted hljs">/
     )
     expect(attr(codeOf(out), 'class')?.split(' ')).toEqual([
       'language-javascript',
@@ -246,26 +265,68 @@ describe('highlightCode', () => {
     ])
   })
 
-  it('leaves everything outside the code blocks of an article as it was', () => {
+  it('leaves everything outside the code elements byte for byte', () => {
     const article =
-      '<h2 id="setup">Setting up</h2>' +
-      '<p>First, read <a href="https://example.org/a?b=1&amp;c=2" target="_blank" rel="noopener">the guide</a> &amp; the <em>notes</em>.</p>' +
-      '<figure class="wp-block-image"><img src="/a.png" alt="A &quot;diagram&quot;" width="640" height="480"><figcaption>Fig. 1</figcaption></figure>' +
-      '<ul><li>One <code>ls</code></li><li>Two&nbsp;words</li></ul>' +
-      block(
-        '#!/usr/bin/env bash\nfor f in *.txt; do\n  echo &quot;$f&quot;\ndone',
-        '',
-        ' class="wp-block-code"'
-      ) +
+      '<!-- wp:heading --><H2 id=setup>It&#8217;s set up</H2><!-- /wp:heading -->' +
+      "<p>First, read <a href='https://example.org/a?b=1&amp;c=2' target=_blank>the guide</a> &amp; the <em>notes</em>.<br />Then&nbsp;go.</p>" +
+      "<figure class='wp-block-image'><img src='/a.png' alt='A \"diagram\"' width=640><figcaption>Fig. 1</figcaption></figure>" +
+      '<ul><li>One <code>ls</code></li><li>Two&#160;words</li></ul>' +
+      "<PRE CLASS='wp-block-code'>\n" +
+      "<CODE data-x='1'>#!/usr/bin/env bash\nfor f in *.txt; do\n  echo &quot;$f&quot;\ndone</CODE>\n" +
+      '</PRE>' +
       '<p>Then the configuration:</p>' +
       block('{\n  &quot;name&quot;: &quot;cdcf&quot;\n}') +
-      '<blockquote><p>Done.</p></blockquote>'
+      '<blockquote><p>Done.<br/></p></blockquote>'
     const out = highlightCode(article)
-    expect(out).toContain('language-bash')
+    expect(out).toContain(`<code data-x="1" class="hljs language-bash">`)
     expect(out).toContain('language-json')
-    const outside = (html: string) => html.split(/<pre[\s\S]*?<\/pre>/)
+    const codeElement = /<code\b[^>]*>[\s\S]*?<\/code>/gi
+    const outside = (html: string) => html.split(codeElement)
     expect(outside(out)).toEqual(outside(article))
-    expect(outside(out)).toEqual(outside(serialize(parseFragment(article))))
+    expect(outside(article)).toHaveLength(4)
+  })
+
+  it('keeps the leading newlines of other preformatted text', () => {
+    const first = '<pre>\n\nline</pre>'
+    const out = highlightCode(
+      `${first}<pre><code class="language-json">{}</code></pre>`
+    )
+    expect(out.startsWith(first)).toBe(true)
+    expect(out).toContain('hljs')
+  })
+
+  it('keeps the leading newlines of a textarea', () => {
+    const first = '<textarea>\n\nx</textarea>'
+    const out = highlightCode(
+      `${first}<pre><code class="language-json">{}</code></pre>`
+    )
+    expect(out.startsWith(first)).toBe(true)
+    expect(out).toContain('hljs')
+  })
+
+  it('keeps a newline at the start of the code', () => {
+    const out = highlightCode(
+      '<pre>\n<code class="language-json">\n{}</code></pre>'
+    )
+    expect(out).toBe(
+      '<pre>\n<code class="language-json hljs">\n' +
+        '<span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span>' +
+        '</code></pre>'
+    )
+  })
+
+  it('skips a code element without an end tag', () => {
+    const html = '<pre><code class="language-json">{}</pre><p>After</p>'
+    expect(highlightCode(html)).toBe(html)
+  })
+
+  it('handles a very wide fragment quickly', () => {
+    const html = `<div>${'<b></b>'.repeat(150000)}</div>${block('{}', ' class="language-json"')}`
+    const start = Date.now()
+    const out = highlightCode(html)
+    expect(Date.now() - start).toBeLessThan(2000)
+    expect(out.startsWith(`<div>${'<b></b>'.repeat(150000)}</div>`)).toBe(true)
+    expect(out).toContain('<code class="language-json hljs">')
   })
 
   it('returns HTML without code blocks as the very same string', () => {
