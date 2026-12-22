@@ -652,8 +652,15 @@ final class CallbacksTest extends TestCase
         return ['queried_type' => (string) $queried, 'result' => $result];
     }
 
-    private function stubCreatePost(array &$calls, $updateResult = 77): void
+    /** @param list<string> $granted capabilities the caller holds; every one when null */
+    private function stubCreatePost(array &$calls, $updateResult = 77, ?array $granted = null): void
     {
+        Functions\when('current_user_can')->alias(
+            static fn(string $cap): bool => $granted === null || in_array($cap, $granted, true)
+        );
+        Functions\when('get_post_type_object')->alias(
+            static fn(string $type) => (object) ['cap' => (object) ['publish_posts' => $type === 'page' ? 'publish_pages' : 'publish_posts']]
+        );
         Functions\when('sanitize_text_field')->returnArg();
         Functions\when('wp_kses_post')->returnArg();
         Functions\when('sanitize_key')->returnArg();
@@ -704,5 +711,47 @@ final class CallbacksTest extends TestCase
 
         $this->assertInstanceOf(WP_Error::class, $out);
         $this->assertSame('db', $out->get_error_code());
+    }
+
+    /** @return array<string, array{0:string}> */
+    public static function publishingStatuses(): array
+    {
+        return ['publish' => ['publish'], 'private' => ['private']];
+    }
+
+    /** @dataProvider publishingStatuses */
+    public function test_a_caller_who_may_not_publish_is_refused_and_nothing_is_created(string $status): void
+    {
+        $calls = [];
+        $this->stubCreatePost($calls, 77, ['edit_posts']);
+
+        $out = cdcf_mcp_cb_create_post(['title' => 'Post', 'status' => $status, 'language' => 'it']);
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame('rest_cannot_publish', $out->get_error_code());
+        $this->assertSame(403, $out->get_error_data()['status']);
+        $this->assertSame([], $calls);
+    }
+
+    public function test_a_caller_who_may_not_publish_can_still_create_a_draft_or_submit_for_review(): void
+    {
+        $calls = [];
+        $this->stubCreatePost($calls, 77, ['edit_posts']);
+
+        cdcf_mcp_cb_create_post(['title' => 'Post']);
+        cdcf_mcp_cb_create_post(['title' => 'Post', 'status' => 'pending']);
+
+        $this->assertSame(['insert:draft', 'language:77:en', 'insert:draft', 'language:77:en', 'status:77:pending'], $calls);
+    }
+
+    public function test_publishing_a_page_needs_the_right_to_publish_pages(): void
+    {
+        $calls = [];
+        $this->stubCreatePost($calls, 77, ['edit_pages', 'publish_posts']);
+
+        $out = cdcf_mcp_cb_create_page(['title' => 'Page', 'status' => 'publish']);
+
+        $this->assertSame('rest_cannot_publish', $out->get_error_code());
+        $this->assertSame([], $calls);
     }
 }

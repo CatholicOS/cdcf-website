@@ -460,6 +460,21 @@ function cdcf_mcp_create_simple(string $post_type, array $input) {
         $status = 'draft';
     }
 
+    // The abilities need only edit_posts/edit_pages, as core does to write a
+    // draft; publishing (which tells readers of a new article) needs the
+    // post type's own right to publish, as core's REST API requires.
+    if (in_array($status, ['publish', 'future', 'private'], true)) {
+        $type        = get_post_type_object($post_type);
+        $publish_cap = (string) ($type->cap->publish_posts ?? 'publish_posts');
+        if (!current_user_can($publish_cap)) {
+            return new WP_Error(
+                'rest_cannot_publish',
+                "You are not allowed to publish this {$post_type}; create it as a draft or submit it for review (pending).",
+                ['status' => 403]
+            );
+        }
+    }
+
     $postarr = [
         'post_type'    => $post_type,
         'post_status'  => 'draft',
