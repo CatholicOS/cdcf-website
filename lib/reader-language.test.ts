@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { recordBrowsingLanguage } from './reader-language'
+import { recordBrowsingLanguage, SENT_LIFETIME_MS } from './reader-language'
 
 let fetchMock: ReturnType<typeof vi.fn>
 beforeEach(() => {
@@ -24,6 +24,19 @@ describe('recordBrowsingLanguage', () => {
     await recordBrowsingLanguage('it', 'a@example.org')
     await recordBrowsingLanguage('it', 'a@example.org')
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends again once the marker has expired', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    await recordBrowsingLanguage('it', 'a@example.org')
+    now.mockReturnValue(1_000_000 + SENT_LIFETIME_MS - 1)
+    await recordBrowsingLanguage('it', 'a@example.org')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // Another device may have recorded another language meanwhile.
+    now.mockReturnValue(1_000_000 + SENT_LIFETIME_MS)
+    await recordBrowsingLanguage('it', 'a@example.org')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    now.mockRestore()
   })
 
   it('sends again for another locale', async () => {
