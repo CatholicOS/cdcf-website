@@ -47,9 +47,11 @@ emailed. Devices that turned notifications on also receive them as push.
   reader language by the time the job runs, or when no notice at all could be
   written. A partly written broadcast keeps it. Readers who follow their
   browsing language are chosen by the language last recorded for them: a
-  browser sends the same language at most once an hour, so a reader who
-  switched devices can be chosen by the other device's language for up to an
-  hour.
+  browser sends the same language at most once an hour, and the hour passing
+  sends nothing by itself. After it, the browser sends the language again the
+  next time it records it (on sign-in, a change of language or a page load), so
+  a reader who switched devices can be chosen by the other device's language
+  until then.
 
 ## Panel rules
 
@@ -158,3 +160,14 @@ scripts/.venv/bin/python scripts/cdcf_api.py --target production \
   rest-post cdcf/v1/activity/retry \
   --data '{"post_id": TARGET_ID, "original_id": ORIGINAL_ID}'
 ```
+
+Notices have their own jobs (`cdcf_notice`: new-article broadcasts and phone
+notices), which a theme from before this feature cannot run, and which
+draining the translations does not wait for: a translation can be finished,
+or an article published, while its notice job is still queued. Before rolling
+the theme back past the new-article notices, also stop what queues them:
+publish no articles, and let no translation finish (the drain above). Then
+check that no `cdcf_notice` job is pending in the queue (an administrator's
+activity panel lists the queue's other jobs with their state, from the
+queue plugin's `redis_queue_jobs` table), and roll back only once none is. Whether a job left pending would run after reinstalling this
+version depends on the queue keeping it, so do not count on it.

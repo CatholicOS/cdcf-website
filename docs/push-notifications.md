@@ -30,6 +30,13 @@ only council and Board members. Their devices receive the general notices
 website refreshes the device's subscription for them too. Review events keep
 their own recipients and path.
 
+The one switch covers every bell notice; there is no switch per kind of
+notice. A device a member turned on for review notices before general notices
+existed receives them too, without being asked again: the product owner chose
+this, and the design records it
+(`docs/superpowers/specs/2026-12-21-new-article-notices-design.md`). Turning
+the switch off stops all of them.
+
 A phone notice opens the website only when its link is on the website's own
 host (`CDCF_FRONTEND_URL`); a link to the CMS, Substack or any other host opens
 `/notifications` instead. Its tag is `notice-<kind>-<post id>`, so a notice of
