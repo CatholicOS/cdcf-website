@@ -125,34 +125,70 @@ function cdcf_push_now(): string {
 }
 
 /**
- * Insert a subscription, or take over an existing one for the same
- * endpoint (a shared browser changing hands): user, keys and language are
- * replaced, the refresh time is bumped and the failure count reset.
+ * Insert a subscription, or refresh the existing row for the same endpoint:
+ * keys and language are replaced, the refresh time is bumped and the
+ * failure count reset.
+ *
+ * A row of another user is taken over (a shared browser changing hands)
+ * only when the submitted keys equal the stored ones, which only the
+ * browser holding that subscription has; otherwise nothing changes and the
+ * answer is 'conflict'. An ownerless row may be taken.
+ *
+ * Saving an eleventh device removes the oldest. When that fails the answer
+ * is 'failed', and a row this save added is removed again, so that success
+ * is never reported while the user is over the limit.
+ *
+ * @return 'saved'|'conflict'|'failed'
  */
-function cdcf_push_save_subscription(int $user_id, string $endpoint, string $p256dh, string $auth, string $lang): bool {
+function cdcf_push_save_subscription(int $user_id, string $endpoint, string $p256dh, string $auth, string $lang): string {
     global $wpdb;
     $table = cdcf_push_table();
     $now   = cdcf_push_now();
-    $sql   = $wpdb->prepare(
+    $hash  = hash('sha256', $endpoint);
+    // MySQL applies the assignments left to right, each seeing the ones
+    // before it: user_id goes last, so the condition holds for every column
+    // or for none.
+    $may    = '(user_id IS NULL OR user_id = VALUES(user_id) OR (p256dh = VALUES(p256dh) AND auth = VALUES(auth)))';
+    $update = [];
+    foreach ([
+        'lang'            => 'VALUES(lang)',
+        'refreshed_at'    => 'VALUES(refreshed_at)',
+        'failures'        => '0',
+        'last_success_at' => 'NULL',
+        'p256dh'          => 'VALUES(p256dh)',
+        'auth'            => 'VALUES(auth)',
+        'user_id'         => 'VALUES(user_id)',
+    ] as $column => $value) {
+        $update[] = "{$column} = IF({$may}, {$value}, {$column})";
+    }
+    $sql = $wpdb->prepare(
         "INSERT INTO {$table} (user_id, endpoint, endpoint_hash, p256dh, auth, lang, created_at, refreshed_at, failures)
          VALUES (%d, %s, %s, %s, %s, %s, %s, %s, 0)
-         ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), p256dh = VALUES(p256dh), auth = VALUES(auth),
-           lang = VALUES(lang), refreshed_at = VALUES(refreshed_at), failures = 0, last_success_at = NULL",
+         ON DUPLICATE KEY UPDATE ",
         $user_id,
         $endpoint,
-        hash('sha256', $endpoint),
+        $hash,
         $p256dh,
         $auth,
         $lang,
         $now,
         $now
-    );
-    if ($wpdb->query($sql) === false) {
-        return false;
+    ) . implode(",\n           ", $update);
+    // 1 when a row was added, 2 when one was changed, 0 when none was.
+    $affected = $wpdb->query($sql);
+    if ($affected === false) {
+        return 'failed';
+    }
+    $owner = $wpdb->get_var($wpdb->prepare("SELECT user_id FROM {$table} WHERE endpoint_hash = %s", $hash));
+    if ($owner === null || $owner === false) {
+        return 'failed';
+    }
+    if ((int) $owner !== $user_id) {
+        return 'conflict';
     }
     // An existing endpoint was only refreshed, so it never adds a device.
     // The derived table is needed: MariaDB has no LIMIT inside IN (...).
-    $wpdb->query($wpdb->prepare(
+    $pruned = $wpdb->query($wpdb->prepare(
         "DELETE FROM {$table} WHERE user_id = %d AND id NOT IN (
            SELECT id FROM (SELECT id FROM {$table} WHERE user_id = %d ORDER BY refreshed_at DESC, id DESC LIMIT %d) keep
          )",
@@ -160,7 +196,19 @@ function cdcf_push_save_subscription(int $user_id, string $endpoint, string $p25
         $user_id,
         CDCF_PUSH_MAX_DEVICES_PER_USER
     ));
-    return true;
+    if ($pruned === false) {
+        error_log('[cdcf-push] removing the oldest devices failed');
+        if ((int) $affected === 1) {
+            // This save added a device: take it back, so the limit holds.
+            $wpdb->query($wpdb->prepare(
+                "DELETE FROM {$table} WHERE user_id = %d AND endpoint_hash = %s",
+                $user_id,
+                $hash
+            ));
+        }
+        return 'failed';
+    }
+    return 'saved';
 }
 
 /**

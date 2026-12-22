@@ -34,30 +34,58 @@ final class PushSubscriptionsTest extends TestCase
         $this->assertSame('wp_cdcf_push_subscriptions', cdcf_push_table());
     }
 
-    public function test_save_upserts_by_hash_and_moves_the_row_to_the_new_user(): void
+    public function test_save_upserts_by_hash_and_refreshes_the_row(): void
     {
         $ep = 'https://push.example/abc';
-        $this->assertTrue(cdcf_push_save_subscription(9, $ep, 'P', 'A', 'it'));
+        $this->wpdb->results = [1, '9'];
+        $this->assertSame('saved', cdcf_push_save_subscription(9, $ep, 'P', 'A', 'it'));
 
         $sql = $this->wpdb->queries[0];
         $this->assertStringContainsString('INSERT INTO wp_cdcf_push_subscriptions', $sql);
         $this->assertStringContainsString(hash('sha256', $ep), $sql);
         $this->assertStringContainsString('ON DUPLICATE KEY UPDATE', $sql);
-        // Same endpoint saved by another user: user_id, keys, lang
-        // replaced and the failure count reset.
-        $this->assertStringContainsString('user_id = VALUES(user_id)', $sql);
-        $this->assertStringContainsString('failures = 0', $sql);
-        $this->assertStringContainsString('lang = VALUES(lang)', $sql);
-        $this->assertStringContainsString('last_success_at = NULL', $sql);
+        $this->assertStringContainsString('failures = IF(', $sql);
+        $this->assertStringContainsString('lang = IF(', $sql);
+        $this->assertStringContainsString('last_success_at = IF(', $sql);
+    }
+
+    public function test_another_users_row_moves_only_with_the_same_keys(): void
+    {
+        $this->wpdb->results = [2, '9'];
+        cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en');
+
+        $sql = $this->wpdb->queries[0];
+        $may = '(user_id IS NULL OR user_id = VALUES(user_id) OR (p256dh = VALUES(p256dh) AND auth = VALUES(auth)))';
+        // Every column changes only when the caller owns the row, or holds
+        // the browser subscription itself (its keys); user_id goes last, as
+        // MySQL applies the assignments in order.
+        $this->assertSame(7, substr_count($sql, "IF($may,"));
+        $this->assertMatchesRegularExpression('/user_id = IF\([^\n]*\)\s*$/', trim($sql));
+    }
+
+    public function test_a_row_kept_by_its_owner_is_a_conflict(): void
+    {
+        // The guarded update changed nothing: the row still belongs to 4.
+        $this->wpdb->results = [0, '4'];
+        $this->assertSame('conflict', cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en'));
+        $this->assertCount(2, $this->wpdb->queries);
+        $this->assertStringContainsString('SELECT user_id FROM wp_cdcf_push_subscriptions', $this->wpdb->queries[1]);
+    }
+
+    public function test_an_unreadable_owner_is_a_failure(): void
+    {
+        $this->wpdb->results = [1];
+        $this->assertSame('failed', cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en'));
     }
 
     public function test_an_eleventh_device_removes_the_oldest_ones(): void
     {
         $this->assertSame(10, CDCF_PUSH_MAX_DEVICES_PER_USER);
-        $this->assertTrue(cdcf_push_save_subscription(9, 'https://x/eleven', 'P', 'A', 'en'));
+        $this->wpdb->results = [1, '9', 1];
+        $this->assertSame('saved', cdcf_push_save_subscription(9, 'https://x/eleven', 'P', 'A', 'en'));
 
-        $this->assertCount(2, $this->wpdb->queries);
-        $sql = $this->wpdb->queries[1];
+        $this->assertCount(3, $this->wpdb->queries);
+        $sql = $this->wpdb->queries[2];
         $this->assertStringContainsString('DELETE FROM wp_cdcf_push_subscriptions', $sql);
         $this->assertStringContainsString('user_id = 9', $sql);
         // Keeps the ten most recently refreshed; the oldest go.
@@ -66,17 +94,67 @@ final class PushSubscriptionsTest extends TestCase
         $this->assertStringContainsString('NOT IN', $sql);
     }
 
+    public function test_a_failed_prune_removes_the_new_row_and_fails(): void
+    {
+        Brain\Monkey\Functions\when('error_log')->justReturn(true);
+        $ep = 'https://x/eleven';
+        $this->wpdb->results = [1, '9', false];
+
+        $this->assertSame('failed', cdcf_push_save_subscription(9, $ep, 'P', 'A', 'en'));
+
+        $this->assertCount(4, $this->wpdb->queries);
+        $rollback = $this->wpdb->queries[3];
+        $this->assertStringContainsString('DELETE FROM wp_cdcf_push_subscriptions WHERE user_id = 9', $rollback);
+        $this->assertStringContainsString(hash('sha256', $ep), $rollback);
+    }
+
+    public function test_a_failed_prune_after_a_refresh_fails_without_removing_the_device(): void
+    {
+        Brain\Monkey\Functions\when('error_log')->justReturn(true);
+        $this->wpdb->results = [2, '9', false];
+
+        $this->assertSame('failed', cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en'));
+        $this->assertCount(3, $this->wpdb->queries);
+    }
+
     public function test_a_failed_save_prunes_nothing(): void
     {
         $this->wpdb->results[] = false;
-        cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en');
+        $this->assertSame('failed', cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en'));
         $this->assertCount(1, $this->wpdb->queries);
     }
 
-    public function test_save_reports_a_failed_query(): void
+    /** @return WP_REST_Response|WP_Error */
+    private function subscribe(string $outcome)
     {
-        $this->wpdb->results[] = false;
-        $this->assertFalse(cdcf_push_save_subscription(9, 'https://x/y', 'P', 'A', 'en'));
+        Brain\Monkey\Functions\when('cdcf_push_enabled')->justReturn(true);
+        Brain\Monkey\Functions\when('get_current_user_id')->justReturn(9);
+        Brain\Monkey\Functions\when('cdcf_push_save_subscription')->justReturn($outcome);
+        $request = new WP_REST_Request();
+        foreach (['endpoint' => 'https://fcm.googleapis.com/fcm/send/x', 'p256dh' => 'P', 'auth' => 'A', 'lang' => 'it'] as $k => $v) {
+            $request->set_param($k, $v);
+        }
+        return cdcf_rest_push_subscribe($request);
+    }
+
+    public function test_the_route_answers_201_when_saved(): void
+    {
+        $this->assertSame(201, $this->subscribe('saved')->status);
+    }
+
+    public function test_the_route_answers_409_for_another_accounts_device(): void
+    {
+        $out = $this->subscribe('conflict');
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame('push_endpoint_taken', $out->get_error_code());
+        $this->assertSame(409, $out->get_error_data()['status']);
+    }
+
+    public function test_the_route_answers_500_when_the_save_failed(): void
+    {
+        $out = $this->subscribe('failed');
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame(500, $out->get_error_data()['status']);
     }
 
     public function test_list_returns_typed_rows(): void
