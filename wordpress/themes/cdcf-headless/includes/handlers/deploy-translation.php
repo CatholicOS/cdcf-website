@@ -42,7 +42,29 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
     $translations = pll_get_post_translations($source_id);
     $post_id = $translations[$target_lang] ?? 0;
 
+    // The translation takes the source's status, so publishing it can
+    // announce it to readers: the caller needs the rights to edit both
+    // posts and, for a published or scheduled source, to publish.
+    $denied = cdcf_deploy_translation_denied($source, (int) $post_id);
+    if ($denied !== null) {
+        return $denied;
+    }
+
+    // Only an original may be translated, as on every other path.
+    $refusal = cdcf_refuse_unless_original($source_id);
+    if ($refusal !== null) {
+        return $refusal;
+    }
+
+    $records_origin = $source->post_type === 'post' && function_exists('update_field');
+    $source_lang    = (string) pll_get_post_language($source_id);
+
     if ($post_id) {
+        // A translation deployed earlier without its mark would pass for its
+        // own original once published: repaired before the update.
+        if ($records_origin && !cdcf_ensure_translation_origin((int) $post_id, $source_lang)) {
+            return cdcf_deploy_translation_origin_error();
+        }
         $update_result = wp_update_post([
             'ID'           => $post_id,
             'post_title'   => $title ?: $source->post_title,
@@ -81,14 +103,14 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         }
 
         pll_set_post_language($post_id, $target_lang);
-        $source_lang = pll_get_post_language($source_id);
         $translations[$source_lang] = $source_id;
         $translations[$target_lang] = $post_id;
         pll_save_post_translations($translations);
 
-        // Without it the new article would pass for its own original.
-        if ($source->post_type === 'post' && function_exists('update_field')) {
-            cdcf_record_translation_origin((int) $post_id, (string) $source_lang);
+        // Without it the new article would pass for its own original, so
+        // it stays a draft when the mark cannot be stored.
+        if ($records_origin && !cdcf_ensure_translation_origin((int) $post_id, $source_lang)) {
+            return cdcf_deploy_translation_origin_error();
         }
 
         // Children translated before this parent existed were created
@@ -110,4 +132,33 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         'message' => 'Translation deployed.',
         'errors'  => $errors,
     ]);
+}
+
+/**
+ * The refusal for a caller who may not deploy this translation, or null.
+ * Checked before anything is written.
+ */
+function cdcf_deploy_translation_denied(object $source, int $target_id): ?WP_Error {
+    $allowed = current_user_can('edit_post', (int) $source->ID)
+        && ($target_id <= 0 || current_user_can('edit_post', $target_id));
+    if ($allowed && in_array($source->post_status, ['publish', 'future'], true)) {
+        $type    = get_post_type_object($source->post_type);
+        $allowed = current_user_can((string) ($type->cap->publish_posts ?? 'publish_posts'));
+    }
+    if ($allowed) {
+        return null;
+    }
+    return new WP_Error(
+        'rest_forbidden',
+        'You are not allowed to edit these posts or to give the translation the source\'s status.',
+        ['status' => 403]
+    );
+}
+
+function cdcf_deploy_translation_origin_error(): WP_Error {
+    return new WP_Error(
+        'origin_failed',
+        'The translation\'s original language could not be recorded, so it was left unpublished.',
+        ['status' => 500]
+    );
 }

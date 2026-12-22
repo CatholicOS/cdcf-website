@@ -17,6 +17,18 @@ use PHPUnit\Framework\TestCase;
  */
 final class DeployTranslationHandlerTest extends TestCase
 {
+    /** @var array<int, string> post id => stored translated_from */
+    private array $origin = [];
+    /** @var list<array{0:string, 1:int|null}> capability checks */
+    private array $capChecks = [];
+
+    /** Keep the stored origin in step with an update_field write. */
+    private function storeField($key, $value, $id): void
+    {
+        if ($key === 'field_translated_from') {
+            $this->origin[(int) $id] = (string) $value;
+        }
+    }
     protected function setUp(): void
     {
         parent::setUp();
@@ -41,7 +53,21 @@ final class DeployTranslationHandlerTest extends TestCase
         Functions\when('pll_get_post_language')->justReturn('en');
         Functions\when('pll_get_post_translations')->justReturn([]);
         Functions\when('wp_update_post')->justReturn(1);
-        Functions\when('update_field')->justReturn(true);
+        $this->origin = [];
+        Functions\when('update_field')->alias(function ($key, $value, $id): bool {
+            $this->storeField($key, $value, $id);
+            return true;
+        });
+        Functions\when('get_field')->alias(fn($name, $id) => $name === 'translated_from' ? ($this->origin[(int) $id] ?? '') : null);
+        $this->capChecks = [];
+        Functions\when('current_user_can')->alias(function (string $cap, $id = null): bool {
+            $this->capChecks[] = [$cap, $id];
+            return true;
+        });
+        Functions\when('get_post_type_object')->alias(
+            static fn(string $type) => (object) ['cap' => (object) ['publish_posts' => $type === 'page' ? 'publish_pages' : 'publish_posts']]
+        );
+        Functions\when('cdcf_refuse_unless_original')->justReturn(null);
         // The reparent backfill sweep only runs for hierarchical types; these
         // tests exercise flat posts, so it must no-op.
         Functions\when('is_post_type_hierarchical')->justReturn(false);
@@ -246,7 +272,6 @@ final class DeployTranslationHandlerTest extends TestCase
                 return true;
             }
         );
-        Functions\when('update_field')->justReturn(true);
         $this->allowAllFunctionsToExist();
 
         $response = cdcf_rest_deploy_translation($this->makeRequest());
@@ -286,6 +311,7 @@ final class DeployTranslationHandlerTest extends TestCase
         });
         Functions\when('update_field')->alias(function ($key, $value, $id) use (&$calls): bool {
             $calls[] = "field:$key:$value:$id";
+            $this->storeField($key, $value, $id);
             return true;
         });
         Functions\when('wp_update_post')->alias(function (array $args) use (&$calls): int {
@@ -314,7 +340,6 @@ final class DeployTranslationHandlerTest extends TestCase
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'draft']));
         Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
         Functions\when('wp_insert_post')->justReturn(999);
-        Functions\when('update_field')->justReturn(true);
         $updates = 0;
         Functions\when('wp_update_post')->alias(function () use (&$updates): int {
             $updates++;
@@ -349,7 +374,6 @@ final class DeployTranslationHandlerTest extends TestCase
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
         Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
         Functions\when('wp_insert_post')->justReturn(999);
-        Functions\when('update_field')->justReturn(true);
         Functions\when('wp_update_post')->justReturn(0);
         $this->allowAllFunctionsToExist();
 
@@ -430,5 +454,165 @@ final class DeployTranslationHandlerTest extends TestCase
         cdcf_rest_deploy_translation($this->makeRequest());
 
         $this->assertArrayNotHasKey('post_parent', $insertArgs);
+    }
+
+    // ─── Source, permissions and origin ───────────────────────────
+
+    public function test_a_translated_source_is_refused_before_anything_is_written(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        Functions\when('cdcf_refuse_unless_original')->justReturn(
+            new WP_Error('not_the_original', 'Only the original…', ['status' => 409])
+        );
+        Functions\expect('wp_insert_post')->never();
+        Functions\expect('wp_update_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame('not_the_original', $response->get_error_code());
+    }
+
+    /** @return array<string, array{0:string, 1:array<string, mixed>}> */
+    public static function deniedCapabilities(): array
+    {
+        return [
+            'source not editable'       => ['edit_post:100', []],
+            'existing target not editable' => ['edit_post:500', ['it' => 500]],
+            'no right to publish'       => ['publish_posts:', []],
+        ];
+    }
+
+    /** @dataProvider deniedCapabilities */
+    public function test_a_caller_without_the_rights_is_refused_and_nothing_changes(string $denied, array $existing): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100] + $existing);
+        Functions\when('current_user_can')->alias(
+            static fn(string $cap, $id = null): bool => "$cap:" . ($id ?? '') !== $denied
+        );
+        Functions\expect('wp_insert_post')->never();
+        Functions\expect('wp_update_post')->never();
+        Functions\expect('update_field')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame('rest_forbidden', $response->get_error_code());
+        $this->assertSame(403, $response->get_error_data()['status']);
+    }
+
+    public function test_a_scheduled_source_also_needs_the_right_to_publish(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'future']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        Functions\when('current_user_can')->alias(static fn(string $cap): bool => $cap !== 'publish_posts');
+        Functions\expect('wp_insert_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertSame('rest_forbidden', $response->get_error_code());
+    }
+
+    public function test_a_draft_source_needs_no_right_to_publish(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'draft']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        Functions\when('current_user_can')->alias(static fn(string $cap): bool => $cap === 'edit_post');
+        Functions\when('wp_insert_post')->justReturn(999);
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame(999, cdcf_rest_deploy_translation($this->makeRequest())['post_id']);
+    }
+
+    public function test_the_publish_right_is_the_post_types_own(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'page']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        Functions\when('wp_insert_post')->justReturn(999);
+        $this->allowAllFunctionsToExist();
+
+        cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertContains(['edit_post', 100], $this->capChecks);
+        $this->assertContains(['publish_pages', null], $this->capChecks);
+    }
+
+    public function test_a_failed_origin_write_leaves_the_new_translation_a_draft(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100]);
+        Functions\when('wp_insert_post')->justReturn(999);
+        // The write is lost: nothing is stored.
+        Functions\when('update_field')->justReturn(false);
+        Functions\expect('wp_update_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame('origin_failed', $response->get_error_code());
+        $this->assertSame(500, $response->get_error_data()['status']);
+    }
+
+    public function test_an_existing_translation_without_its_origin_is_repaired_before_the_update(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        $calls = [];
+        Functions\when('update_field')->alias(function ($key, $value, $id) use (&$calls): bool {
+            $calls[] = "field:$key:$value:$id";
+            $this->storeField($key, $value, $id);
+            return true;
+        });
+        Functions\when('wp_update_post')->alias(function (array $args) use (&$calls): int {
+            $calls[] = 'update:' . $args['post_status'];
+            return 500;
+        });
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame(500, cdcf_rest_deploy_translation($this->makeRequest())['post_id']);
+        $this->assertSame([
+            'field:field_translated_from:en:500',
+            'field:field_translation_reviewed:0:500',
+            'update:publish',
+        ], $calls);
+    }
+
+    public function test_an_existing_translation_keeps_an_intact_origin_and_its_review(): void
+    {
+        $this->stubCommonFunctions();
+        $this->origin[500] = 'en';
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        Functions\expect('update_field')->never();
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame(500, cdcf_rest_deploy_translation($this->makeRequest())['post_id']);
+    }
+
+    public function test_an_existing_translation_whose_origin_cannot_be_repaired_is_not_updated(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 100, 'it' => 500]);
+        Functions\when('update_field')->justReturn(false);
+        Functions\expect('wp_update_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertSame('origin_failed', $response->get_error_code());
     }
 }

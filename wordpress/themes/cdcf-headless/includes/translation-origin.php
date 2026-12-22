@@ -30,6 +30,22 @@ function cdcf_record_translation_origin(int $post_id, string $source_lang): void
 }
 
 /**
+ * Make sure an article carries its original's language, writing it (and so
+ * clearing any review) only when the stored mark is missing or different.
+ * Reads the mark back, since ACF's update_field() returns false both on a
+ * failed write and on an unchanged value.
+ *
+ * @return bool Whether the stored mark is now $source_lang.
+ */
+function cdcf_ensure_translation_origin(int $post_id, string $source_lang): bool {
+    if ((string) get_field('translated_from', $post_id) === $source_lang) {
+        return true;
+    }
+    cdcf_record_translation_origin($post_id, $source_lang);
+    return (string) get_field('translated_from', $post_id) === $source_lang;
+}
+
+/**
  * The language an article was written in, or '' when that is not recorded.
  *
  * The original carries no mark, so it is known by the marks on the others.
