@@ -28,8 +28,15 @@ function fromCodePoint(codePoint: number): string {
  * that name no character become U+FFFD.
  */
 export function decodeEntities(text: string): string {
-  return text
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => fromCodePoint(parseInt(d, 10)))
-    .replace(/&[a-z]+;/gi, (m) => NAMED[m.toLowerCase()] ?? m)
+  // One pass: each entity is replaced once and its output is never decoded
+  // again, so `&#x26;lt;` is the text `&lt;`, not `<`.
+  return text.replace(
+    /&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi,
+    (m, hex, dec, name) =>
+      hex !== undefined
+        ? fromCodePoint(parseInt(hex, 16))
+        : dec !== undefined
+          ? fromCodePoint(parseInt(dec, 10))
+          : (NAMED[`&${name.toLowerCase()};`] ?? m)
+  )
 }

@@ -64,7 +64,40 @@ beforeEach(() => {
   ])
 })
 
+/** The HTML a page element sets with dangerouslySetInnerHTML, if any. */
+function innerHtml(node: ReactNode): string | undefined {
+  if (Array.isArray(node)) {
+    return node.map((child) => innerHtml(child)).find(Boolean)
+  }
+  if (
+    !isValidElement<{
+      children?: ReactNode
+      dangerouslySetInnerHTML?: { __html: string }
+    }>(node)
+  )
+    return
+  return (
+    node.props.dangerouslySetInnerHTML?.__html ?? innerHtml(node.props.children)
+  )
+}
+
 describe('/blog/[slug]', () => {
+  it('colours the code blocks of the article', async () => {
+    api.getPostBySlug.mockResolvedValue({
+      title: 'Code',
+      slug: 'code',
+      date: '2026-06-06T00:00:00',
+      content:
+        '<p>Run <code>ls</code></p><pre><code>#!/usr/bin/env bash\nfor f in *.txt; do\n  echo &quot;$f&quot;\ndone</code></pre>',
+    })
+    const page = await BlogPostPage({
+      params: Promise.resolve({ lang: 'en', slug: 'code' }),
+    })
+    const html = innerHtml(page)
+    expect(html).toContain('<code class="hljs language-bash">')
+    expect(html).toContain('<p>Run <code>ls</code></p>')
+  })
+
   it('links only the tags that have a page', async () => {
     const page = await BlogPostPage({
       params: Promise.resolve({ lang: 'it', slug: 'nascosto' }),

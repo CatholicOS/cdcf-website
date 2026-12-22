@@ -26,4 +26,10 @@ describe('decodeEntities', () => {
   ])('replaces the invalid code point %s with U+FFFD', (entity) => {
     expect(decodeEntities(`a${entity}b`)).toBe('a�b')
   })
+
+  it('decodes in one pass: a decoded entity is never decoded again', () => {
+    expect(decodeEntities('&#x26;lt;')).toBe('&lt;')
+    expect(decodeEntities('&#38;gt;')).toBe('&gt;')
+    expect(decodeEntities('&amp;#x41;')).toBe('&#x41;')
+  })
 })

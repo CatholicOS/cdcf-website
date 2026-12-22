@@ -127,6 +127,71 @@ h6 {
   font-family: var(--font-merriweather), Georgia, serif;
 }
 
+/* Inline code: no backticks (the typography plugin adds them), a light
+   background instead. Code blocks keep the plugin's dark background. */
+.prose :where(code)::before,
+.prose :where(code)::after {
+  content: none;
+}
+
+.prose :where(code):not(:where(pre *)) {
+  background-color: #f3f4f6;
+  border-radius: 0.25rem;
+  padding: 0.125em 0.375em;
+  font-weight: 500;
+}
+
+/* Code blocks coloured by lib/highlight-code.ts (highlight.js classes).
+   Every colour reads at 5.8:1 or more on the block's background. */
+.prose pre code.hljs .hljs-comment,
+.prose pre code.hljs .hljs-quote {
+  color: #9ca3af;
+  font-style: italic;
+}
+
+.prose pre code.hljs .hljs-keyword,
+.prose pre code.hljs .hljs-selector-tag,
+.prose pre code.hljs .hljs-type,
+.prose pre code.hljs .hljs-section {
+  color: #ff7b72;
+}
+
+.prose pre code.hljs .hljs-string,
+.prose pre code.hljs .hljs-regexp,
+.prose pre code.hljs .hljs-symbol {
+  color: #a5d6ff;
+}
+
+.prose pre code.hljs .hljs-number,
+.prose pre code.hljs .hljs-literal,
+.prose pre code.hljs .hljs-meta {
+  color: #79c0ff;
+}
+
+.prose pre code.hljs .hljs-title,
+/* stylelint-disable-next-line selector-class-pattern */
+.prose pre code.hljs .hljs-title.function_,
+.prose pre code.hljs .hljs-built_in {
+  color: #d2a8ff;
+}
+
+.prose pre code.hljs .hljs-attr,
+.prose pre code.hljs .hljs-attribute,
+.prose pre code.hljs .hljs-variable,
+.prose pre code.hljs .hljs-template-variable,
+.prose pre code.hljs .hljs-params,
+.prose pre code.hljs .hljs-name {
+  color: #ffa657;
+}
+
+.prose pre code.hljs .hljs-addition {
+  color: #7ee787;
+}
+
+.prose pre code.hljs .hljs-deletion {
+  color: #ffa198;
+}
+
 /* Prose customization for WordPress content */
 .prose {
   --tw-prose-links: #213463;
