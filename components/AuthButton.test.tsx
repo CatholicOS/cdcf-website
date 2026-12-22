@@ -290,6 +290,8 @@ describe('AuthButton menu with focus inside', () => {
 
   it('stays open on mouseleave while the language select has focus', async () => {
     const { container } = await openMenu()
+    // The select is enabled once its stored choice has been read.
+    await act(async () => {})
     const select = present(container.querySelector('select'))
     act(() => select.focus())
     const menu = present(container.querySelector('[role="menu"]'))

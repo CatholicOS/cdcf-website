@@ -73,4 +73,75 @@ describe('ReaderLanguageChoice', () => {
     await act(async () => {})
     expect(puts()).toEqual([{ lang: 'en', chosen: false, follow: true }])
   })
+
+  it('stays disabled until the stored choice has been read', async () => {
+    let answer: (r: Response) => void = () => {}
+    fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((resolve) => {
+          if (init?.method === 'PUT') resolve(new Response('{}'))
+          else answer = resolve
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = renderDom(<ReaderLanguageChoice />)
+    await act(async () => {})
+    const select = container.querySelector('select') as HTMLSelectElement
+    expect(select.disabled).toBe(true)
+    await act(async () => {
+      answer(new Response(JSON.stringify({ lang: 'it', chosen: true })))
+    })
+    expect(select.disabled).toBe(false)
+    expect(select.value).toBe('it')
+  })
+
+  it('is enabled after a failed read', async () => {
+    fetchMock = vi.fn(async () => new Response('', { status: 500 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = renderDom(<ReaderLanguageChoice />)
+    await act(async () => {})
+    const select = container.querySelector('select') as HTMLSelectElement
+    expect(select.disabled).toBe(false)
+  })
+
+  it('takes no other choice while a save is pending, then keeps it', async () => {
+    let saved: (r: Response) => void = () => {}
+    fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((resolve) => {
+          if (init?.method === 'PUT') saved = resolve
+          else
+            resolve(new Response(JSON.stringify({ lang: 'it', chosen: true })))
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = renderDom(<ReaderLanguageChoice />)
+    await act(async () => {})
+    const select = container.querySelector('select') as HTMLSelectElement
+    pick(select, 'de')
+    expect(select.disabled).toBe(true)
+    expect(select.value).toBe('de')
+    await act(async () => {
+      saved(new Response('{}'))
+    })
+    expect(select.disabled).toBe(false)
+    expect(select.value).toBe('de')
+    expect(puts()).toEqual([{ lang: 'de', chosen: true }])
+  })
+
+  it('goes back to the earlier value when the save fails', async () => {
+    fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT'
+        ? new Response('', { status: 500 })
+        : new Response(JSON.stringify({ lang: 'it', chosen: true }))
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = renderDom(<ReaderLanguageChoice />)
+    await act(async () => {})
+    const select = container.querySelector('select') as HTMLSelectElement
+    pick(select, 'de')
+    await act(async () => {})
+    expect(select.value).toBe('it')
+    expect(select.disabled).toBe(false)
+  })
 })

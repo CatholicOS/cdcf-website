@@ -19,6 +19,10 @@ export default function ReaderLanguageChoice() {
   const id = useId()
   // '' follows the language the reader browses in.
   const [value, setValue] = useState('')
+  // Disabled until the stored choice is read, so the answer never replaces a
+  // newer selection, and while a save is pending, so saves land in order.
+  const [loaded, setLoaded] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -35,12 +39,17 @@ export default function ReaderLanguageChoice() {
       .catch(() => {
         /* aborted or network error: leave as is */
       })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoaded(true)
+      })
     return () => controller.abort()
   }, [])
 
   function change(next: string) {
+    if (!loaded || saving) return
     const previous = value
     setValue(next)
+    setSaving(true)
     const body =
       next === ''
         ? { lang: locale, chosen: false, follow: true }
@@ -54,6 +63,7 @@ export default function ReaderLanguageChoice() {
         if (!res.ok) setValue(previous)
       })
       .catch(() => setValue(previous))
+      .finally(() => setSaving(false))
   }
 
   return (
@@ -64,6 +74,7 @@ export default function ReaderLanguageChoice() {
       <select
         id={id}
         value={value}
+        disabled={!loaded || saving}
         onChange={(e) => change(e.target.value)}
         className="mt-1 block w-full rounded border border-gray-300 bg-white px-2 py-1 text-sm text-gray-700"
       >
