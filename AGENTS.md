@@ -457,15 +457,22 @@ setup: [docs/translation-activity.md](docs/translation-activity.md).
   A failure is noticed only after the last automatic retry has failed.
   A `new_article` notice (`data` `{title, lang, link}`; `link` is the article, or
   its Substack address for a Substack original) goes to every signed-in reader
-  whose reader language is the article's, when it is published, except its
-  author. Articles published before the launch cutoff (option
-  `cdcf_new_article_notices_since`) stay silent. Every signed-in user has the
+  whose reader language is the article's, when it is first published, except its
+  author and its original's author. The launch cutoff (option
+  `cdcf_new_article_notices_since`) is compared with the original's publication
+  date, so translations of older articles stay silent. The announcement is
+  claimed once, under a lock, and given up when the job finds the article
+  unpublished or without a reader language, or writes nothing.
+  `/deploy-translation` publishes a new translation only after its language,
+  links and origin are set. Every signed-in user has the
   bell and the phone switch. The queued notice job (`CDCF_Notice_Job`) is never
   retried, so a broadcast cannot write its notices twice; after one failed
   enqueue the rest of the request delivers inline without trying again, and an
   inline error is logged and never breaks publishing. A phone notice opens the
   website only when its link is on the website's own host; any other link opens
-  `/notifications`. A user keeps at most 10 devices (the oldest are removed).
+  `/notifications`. A user keeps at most 10 devices (the oldest are removed; a
+  failed removal fails the save). Another account's device moves only with its
+  keys (else `409`), and inline pushes stop after 5 seconds.
   Review notices keep their own tables.
 
 ### Zitadel bearer authentication

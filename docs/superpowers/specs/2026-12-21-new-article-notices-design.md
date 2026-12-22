@@ -111,8 +111,11 @@ de`) and `cdcf_reader_lang_chosen` (`1` when chosen in the menu).
 - Trigger: `transition_post_status` to `publish` from any other status
   (`new` included: the worker and the Substack import may create a post
   already published), for `post_type = post`, when
-  - the post has no `_cdcf_new_article_noticed` meta (set when its job is
-    queued, so a re-publish never repeats), and
+  - the post has no `_cdcf_new_article_noticed` meta (the claim, added
+    under a per-post `GET_LOCK` before its job is queued, so overlapping
+    publishes and a re-publish never repeat),
+  - the post has a Polylang language (otherwise it is not claimed, so the
+    publication that has one announces it), and
   - its original's `post_date_gmt` is on or after the option
     `cdcf_new_article_notices_since` (set to the time of the upgrade that
     creates it). Translations take their original's date, so this one rule
@@ -122,12 +125,16 @@ de`) and `cdcf_reader_lang_chosen` (`1` when chosen in the menu).
 - The hook only queues a job (`cdcf_article_notice`, payload
   `{ post_id }`); nothing else runs while publishing.
 - The job:
-  - re-reads the post; stops if it is no longer published;
-  - takes the post's Polylang language;
+  - re-reads the post; stops if it is no longer published, and gives up
+    the claim so that a later publication announces it;
+  - takes the post's Polylang language (given up the same way when it is
+    not a reader language);
   - recipients: users whose reader language is that language (users
     without the meta count as English), minus the author of the post and
     the author of its original;
-  - writes the rows with `cdcf_notify()` in batches of 500.
+  - writes the rows with `cdcf_notify()` in batches of 500; when none
+    could be written it gives up the claim, and a partly written broadcast
+    keeps it (writing it again would repeat what was written).
 - Consequence of "in their language": an article published in Italian
   reaches English readers when its English translation is published, and a
   translation that is never published is never announced.

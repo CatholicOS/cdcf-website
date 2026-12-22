@@ -39,7 +39,26 @@ again.
 
 Each user keeps at most 10 devices (`CDCF_PUSH_MAX_DEVICES_PER_USER`). Saving
 another removes the user's devices refreshed longest ago; registering an
-endpoint already stored only refreshes it.
+endpoint already stored only refreshes it. When that removal fails, the save
+fails (500) and a device the save added is removed again, so success is never
+reported while a user is over the limit. A device removed this way still shows
+its switch as on, since the browser checks its own subscription: it is
+registered again by its next daily refresh, which in turn removes the device
+refreshed longest ago.
+
+An endpoint already stored for another account moves to the caller only when
+the submitted keys (`p256dh`, `auth`) equal the stored ones, which only the
+browser holding that subscription has: a shared browser whose previous member
+did not sign out cleanly. Otherwise nothing changes and the save answers 409.
+After a send, a gone device (404/410) is deleted and failures are counted only
+while the row still holds the endpoint and `p256dh` that were sent, so a
+registration that replaced it is not touched.
+
+Without the queue, a notice's pushes run inline, and stop once
+`CDCF_PUSH_INLINE_BUDGET_SECONDS` (5) have passed; the number skipped is
+logged, and the bell notices are already written. When the ids of written
+notices cannot be read back after a second try, those readers get no push,
+and the count is logged.
 
 ## Configuration
 
@@ -106,7 +125,10 @@ the Home Screen:
 ## Privacy
 
 For the privacy policy: a device's push address is stored to send review
-notifications and deleted on sign-out or when the device turns them off.
+notifications and general notices (a new article in the reader's language,
+`new_article`, and the outcome of their translations, `translation_complete`
+and `translation_failed`), and deleted on sign-out or when the device turns
+them off.
 
 The device keeps only a SHA-256 fingerprint of the member who turned them on
 (`cdcf_push_wanted_by` in local storage), so that the same member signing in

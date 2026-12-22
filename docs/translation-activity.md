@@ -32,11 +32,17 @@ emailed. Devices that turned notifications on also receive them as push.
   completed. A round with a failure stays open until a Retry completes it.
 
 - **New article:** one per signed-in reader whose reader language is the
-  article's, when it is published; the author is not told. Articles published
-  before the launch cutoff (option `cdcf_new_article_notices_since`) stay
-  silent. Every signed-in user has the bell, not only those with an activity
-  role. The job that writes them is not retried, so a failed broadcast is never
-  written twice.
+  article's, when it is first published; neither its author nor, for a
+  translation, its original's author is told. The launch cutoff (option
+  `cdcf_new_article_notices_since`) is compared with the original article's
+  publication date: an article published before it stays silent, and so do
+  translations of it published later. Every signed-in user has the bell, not
+  only those with an activity role. The job that writes them is not retried, so
+  a broadcast is never written twice. An article is claimed for its
+  announcement once, under a lock; the claim is given up, so that a later
+  publication announces it, when the article is no longer published or has no
+  reader language by the time the job runs, or when no notice at all could be
+  written. A partly written broadcast keeps it.
 
 ## Panel rules
 
