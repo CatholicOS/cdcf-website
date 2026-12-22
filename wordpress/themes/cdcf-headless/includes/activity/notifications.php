@@ -53,7 +53,9 @@ function cdcf_notifications_maybe_upgrade(): void {
 /**
  * Write one notification per distinct user, then announce it. Rows go in
  * batches of 500, and their ids are read back after each batch (never
- * derived from insert_id) so listeners can act on each notice.
+ * derived from insert_id) so listeners can act on each notice. A short
+ * readback is read once more; ids still missing are logged by count, and
+ * those notices stay in the bell without a push.
  *
  * @param list<int>            $user_ids
  * @param array<string, mixed> $data     Small, display-ready details (JSON).
@@ -82,22 +84,49 @@ function cdcf_notify(array $user_ids, string $kind, int $post_id, array $data): 
             continue;
         }
         $written += count($batch);
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT id, user_id FROM {$table} WHERE kind = %s AND post_id = %d AND created_at = %s AND user_id IN ("
-                . implode(',', $batch) . ')',
-                $kind,
-                $post_id,
-                $now
-            ),
-            ARRAY_A
-        );
-        foreach (is_array($rows) ? $rows : [] as $row) {
-            $ids[(int) $row['user_id']] = (int) $row['id'];
+        $found = cdcf_notify_read_ids($kind, $post_id, $now, $batch);
+        if (count($found) < count($batch)) {
+            // Read once more: a push is owed to each of these readers.
+            $found += cdcf_notify_read_ids($kind, $post_id, $now, $batch);
         }
+        if (count($found) < count($batch)) {
+            // Counts only: never ids or addresses.
+            error_log(sprintf(
+                '[cdcf-notice] read back %d of %d notice ids; their pushes are skipped',
+                count($found),
+                count($batch)
+            ));
+        }
+        $ids += $found;
     }
     do_action('cdcf_notification_written', $kind, $post_id, $user_ids, $ids);
     return $written;
+}
+
+/**
+ * The ids of the notices just written to these users, by user.
+ *
+ * @param list<int> $users
+ * @return array<int, int>
+ */
+function cdcf_notify_read_ids(string $kind, int $post_id, string $created_at, array $users): array {
+    global $wpdb;
+    $table = cdcf_notifications_table();
+    $rows  = $wpdb->get_results(
+        $wpdb->prepare(
+            "SELECT id, user_id FROM {$table} WHERE kind = %s AND post_id = %d AND created_at = %s AND user_id IN ("
+            . implode(',', array_map('intval', $users)) . ')',
+            $kind,
+            $post_id,
+            $created_at
+        ),
+        ARRAY_A
+    );
+    $ids = [];
+    foreach (is_array($rows) ? $rows : [] as $row) {
+        $ids[(int) $row['user_id']] = (int) $row['id'];
+    }
+    return $ids;
 }
 
 /**

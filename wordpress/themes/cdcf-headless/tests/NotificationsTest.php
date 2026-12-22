@@ -12,6 +12,8 @@ use PHPUnit\Framework\TestCase;
 final class NotificationsTest extends TestCase
 {
     private FakeWpdb $wpdb;
+    /** @var list<string> */
+    private array $logged = [];
 
     protected function setUp(): void
     {
@@ -21,6 +23,11 @@ final class NotificationsTest extends TestCase
         $GLOBALS['wpdb'] = $this->wpdb;
         Functions\when('rest_ensure_response')->returnArg(1);
         Functions\when('get_current_user_id')->justReturn(3);
+        $this->logged = [];
+        Functions\when('error_log')->alias(function (string $m): bool {
+            $this->logged[] = $m;
+            return true;
+        });
     }
 
     protected function tearDown(): void
@@ -88,6 +95,31 @@ final class NotificationsTest extends TestCase
         $this->assertStringContainsString("kind = 'new_article'", $select);
         $this->assertStringContainsString('post_id = 20', $select);
         $this->assertStringContainsString('user_id IN (3,4)', $select);
+    }
+
+    public function test_a_short_readback_is_read_again_once(): void
+    {
+        $this->wpdb->results[] = [['id' => '7', 'user_id' => '3']];
+        $this->wpdb->results[] = [['id' => '7', 'user_id' => '3'], ['id' => '8', 'user_id' => '4']];
+        Monkey\Actions\expectDone('cdcf_notification_written')->once()->with('new_article', 20, [3, 4], [3 => 7, 4 => 8]);
+
+        $this->assertSame(2, cdcf_notify([3, 4], 'new_article', 20, []));
+
+        $selects = array_values(array_filter($this->wpdb->queries, fn($q) => str_starts_with($q, 'SELECT')));
+        $this->assertCount(2, $selects);
+        $this->assertSame([], $this->logged);
+    }
+
+    public function test_a_readback_still_short_is_logged_with_counts_only(): void
+    {
+        $this->wpdb->results[] = [['id' => '7', 'user_id' => '3']];
+        $this->wpdb->results[] = [];
+        Monkey\Actions\expectDone('cdcf_notification_written')->once()->with('new_article', 20, [3, 4], [3 => 7]);
+
+        // The rows were written: the bell counts them all.
+        $this->assertSame(2, cdcf_notify([3, 4], 'new_article', 20, []));
+
+        $this->assertSame(['[cdcf-notice] read back 1 of 2 notice ids; their pushes are skipped'], $this->logged);
     }
 
     public function test_list_is_newest_first_and_counts_unread(): void
