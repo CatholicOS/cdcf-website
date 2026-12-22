@@ -98,14 +98,35 @@ final class PushSubscriptionsTest extends TestCase
     {
         Brain\Monkey\Functions\when('error_log')->justReturn(true);
         $ep = 'https://x/eleven';
+        $this->wpdb->insert_id = 42;
         $this->wpdb->results = [1, '9', false];
 
         $this->assertSame('failed', cdcf_push_save_subscription(9, $ep, 'P', 'A', 'en'));
 
         $this->assertCount(4, $this->wpdb->queries);
         $rollback = $this->wpdb->queries[3];
-        $this->assertStringContainsString('DELETE FROM wp_cdcf_push_subscriptions WHERE user_id = 9', $rollback);
-        $this->assertStringContainsString(hash('sha256', $ep), $rollback);
+        // Only the row this save added, and only while no other save has
+        // refreshed it since: a second save of the same device is kept.
+        $this->assertMatchesRegularExpression(
+            "/^DELETE FROM wp_cdcf_push_subscriptions WHERE id = 42 AND user_id = 9 AND refreshed_at = '\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d'$/",
+            $rollback
+        );
+        $this->assertStringNotContainsString(hash('sha256', $ep), $rollback);
+    }
+
+    public function test_a_failed_prune_reads_back_the_new_rows_id_when_the_insert_gave_none(): void
+    {
+        Brain\Monkey\Functions\when('error_log')->justReturn(true);
+        $ep = 'https://x/eleven';
+        $this->wpdb->insert_id = 0;
+        $this->wpdb->results = [1, '9', false, '42'];
+
+        $this->assertSame('failed', cdcf_push_save_subscription(9, $ep, 'P', 'A', 'en'));
+
+        $this->assertCount(5, $this->wpdb->queries);
+        $this->assertStringContainsString('SELECT id FROM wp_cdcf_push_subscriptions', $this->wpdb->queries[3]);
+        $this->assertStringContainsString(hash('sha256', $ep), $this->wpdb->queries[3]);
+        $this->assertStringStartsWith('DELETE FROM wp_cdcf_push_subscriptions WHERE id = 42 AND user_id = 9', $this->wpdb->queries[4]);
     }
 
     public function test_a_failed_prune_after_a_refresh_fails_without_removing_the_device(): void

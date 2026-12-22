@@ -135,8 +135,11 @@ function cdcf_push_now(): string {
  * answer is 'conflict'. An ownerless row may be taken.
  *
  * Saving an eleventh device removes the oldest. When that fails the answer
- * is 'failed', and a row this save added is removed again, so that success
- * is never reported while the user is over the limit.
+ * is 'failed', and a row this save added is removed again, by its id and
+ * only while its refresh time is still this save's, so that success is never
+ * reported while the user is over the limit and a second save of the same
+ * device, already reported as saved, is kept. The refresh time is to the
+ * second: a second save within the same second is not told apart.
  *
  * @return 'saved'|'conflict'|'failed'
  */
@@ -200,11 +203,24 @@ function cdcf_push_save_subscription(int $user_id, string $endpoint, string $p25
         error_log('[cdcf-push] removing the oldest devices failed');
         if ((int) $affected === 1) {
             // This save added a device: take it back, so the limit holds.
-            $wpdb->query($wpdb->prepare(
-                "DELETE FROM {$table} WHERE user_id = %d AND endpoint_hash = %s",
-                $user_id,
-                $hash
-            ));
+            // Only that row, and only while no other save has refreshed it
+            // since, which that save has already reported as saved.
+            $row_id = (int) $wpdb->insert_id;
+            if ($row_id <= 0) {
+                $row_id = (int) $wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM {$table} WHERE endpoint_hash = %s AND user_id = %d",
+                    $hash,
+                    $user_id
+                ));
+            }
+            if ($row_id > 0) {
+                $wpdb->query($wpdb->prepare(
+                    "DELETE FROM {$table} WHERE id = %d AND user_id = %d AND refreshed_at = %s",
+                    $row_id,
+                    $user_id,
+                    $now
+                ));
+            }
         }
         return 'failed';
     }
