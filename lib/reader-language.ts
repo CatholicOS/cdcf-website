@@ -43,3 +43,48 @@ export async function recordBrowsingLanguage(
     /* best effort */
   }
 }
+
+/** A notice-language choice being saved: the value shown, and what it settles to. */
+export interface PendingReaderLanguageChoice {
+  value: string
+  settled: Promise<string>
+}
+
+// Kept here rather than in the menu, which unmounts when it closes: a menu
+// reopened while a save is pending must wait for it, so saves land in order.
+let pendingChoice: PendingReaderLanguageChoice | null = null
+
+/** The choice being saved, or null when none is. */
+export function pendingReaderLanguageChoice(): PendingReaderLanguageChoice | null {
+  return pendingChoice
+}
+
+/**
+ * Save the reader's notice language ('' follows the browsing language
+ * `locale`). Resolves to the value that holds afterwards: `next` once saved,
+ * `previous` when the save failed. While one save is pending, another call
+ * starts nothing and gets the pending one.
+ */
+export function saveReaderLanguageChoice(
+  next: string,
+  previous: string,
+  locale: string
+): PendingReaderLanguageChoice {
+  if (pendingChoice) return pendingChoice
+  const body =
+    next === ''
+      ? { lang: locale, chosen: false, follow: true }
+      : { lang: next, chosen: true }
+  const settled = fetch('/api/me/reader-language', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+    .then((res) => (res.ok ? next : previous))
+    .catch(() => previous)
+    .finally(() => {
+      pendingChoice = null
+    })
+  pendingChoice = { value: next, settled }
+  return pendingChoice
+}

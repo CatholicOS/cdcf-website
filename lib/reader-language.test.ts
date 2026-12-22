@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { recordBrowsingLanguage, SENT_LIFETIME_MS } from './reader-language'
+import {
+  pendingReaderLanguageChoice,
+  recordBrowsingLanguage,
+  saveReaderLanguageChoice,
+  SENT_LIFETIME_MS,
+} from './reader-language'
 
 let fetchMock: ReturnType<typeof vi.fn>
 beforeEach(() => {
@@ -63,5 +68,32 @@ describe('recordBrowsingLanguage', () => {
     await expect(recordBrowsingLanguage('it')).resolves.toBeUndefined()
     await recordBrowsingLanguage('it')
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('saveReaderLanguageChoice', () => {
+  it('starts no second save while one is pending, then clears it', async () => {
+    const first = saveReaderLanguageChoice('de', 'it', 'en')
+    expect(saveReaderLanguageChoice('fr', 'de', 'en')).toBe(first)
+    expect(pendingReaderLanguageChoice()).toBe(first)
+    await expect(first.settled).resolves.toBe('de')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(pendingReaderLanguageChoice()).toBeNull()
+  })
+
+  it('settles to the earlier value when the save fails', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 500 }))
+    await expect(
+      saveReaderLanguageChoice('de', 'it', 'en').settled
+    ).resolves.toBe('it')
+  })
+
+  it('follows the browsing language for the first entry', async () => {
+    await saveReaderLanguageChoice('', 'it', 'pt').settled
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      lang: 'pt',
+      chosen: false,
+      follow: true,
+    })
   })
 })

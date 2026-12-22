@@ -31,7 +31,10 @@ vi.mock('@/lib/push-client', () => ({
 }))
 
 const recordBrowsingLanguage = vi.hoisted(() => vi.fn(async () => {}))
-vi.mock('@/lib/reader-language', () => ({ recordBrowsingLanguage }))
+vi.mock('@/lib/reader-language', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/reader-language')>()),
+  recordBrowsingLanguage,
+}))
 
 import AuthButton from './AuthButton'
 import { renderDom } from '@/components/testing/renderDom'

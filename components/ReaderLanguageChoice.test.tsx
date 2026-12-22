@@ -144,4 +144,61 @@ describe('ReaderLanguageChoice', () => {
     expect(select.value).toBe('it')
     expect(select.disabled).toBe(false)
   })
+
+  it('keeps a pending save across the menu closing and reopening', async () => {
+    let saved: (r: Response) => void = () => {}
+    fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((resolve) => {
+          if (init?.method === 'PUT') saved = resolve
+          else
+            resolve(new Response(JSON.stringify({ lang: 'it', chosen: true })))
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const first = renderDom(<ReaderLanguageChoice />)
+    await act(async () => {})
+    pick(first.container.querySelector('select') as HTMLSelectElement, 'de')
+    first.unmount()
+
+    const { container } = renderDom(<ReaderLanguageChoice />)
+    await act(async () => {})
+    const select = container.querySelector('select') as HTMLSelectElement
+    expect(select.disabled).toBe(true)
+    expect(select.value).toBe('de')
+    pick(select, 'fr')
+    expect(puts()).toEqual([{ lang: 'de', chosen: true }])
+
+    await act(async () => {
+      saved(new Response('{}'))
+    })
+    expect(select.disabled).toBe(false)
+    expect(select.value).toBe('de')
+  })
+
+  it('a reopened menu shows the earlier value when the pending save fails', async () => {
+    let saved: (r: Response) => void = () => {}
+    fetchMock = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((resolve) => {
+          if (init?.method === 'PUT') saved = resolve
+          else
+            resolve(new Response(JSON.stringify({ lang: 'it', chosen: true })))
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const first = renderDom(<ReaderLanguageChoice />)
+    await act(async () => {})
+    pick(first.container.querySelector('select') as HTMLSelectElement, 'de')
+    first.unmount()
+
+    const { container } = renderDom(<ReaderLanguageChoice />)
+    await act(async () => {})
+    const select = container.querySelector('select') as HTMLSelectElement
+    await act(async () => {
+      saved(new Response('', { status: 500 }))
+    })
+    expect(select.value).toBe('it')
+    expect(select.disabled).toBe(false)
+  })
 })

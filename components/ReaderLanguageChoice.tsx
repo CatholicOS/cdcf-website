@@ -2,6 +2,10 @@
 
 import { useEffect, useId, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
+import {
+  pendingReaderLanguageChoice,
+  saveReaderLanguageChoice,
+} from '@/lib/reader-language'
 
 const LANGUAGES = [
   ['en', 'English'],
@@ -17,14 +21,29 @@ export default function ReaderLanguageChoice() {
   const t = useTranslations('Auth')
   const locale = useLocale()
   const id = useId()
+  // A save started before the menu last closed is still the reader's latest
+  // choice: shown, and waited for, instead of reading the stored one.
+  const [pending] = useState(pendingReaderLanguageChoice)
   // '' follows the language the reader browses in.
-  const [value, setValue] = useState('')
+  const [value, setValue] = useState(pending?.value ?? '')
   // Disabled until the stored choice is read, so the answer never replaces a
   // newer selection, and while a save is pending, so saves land in order.
   const [loaded, setLoaded] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const [saving, setSaving] = useState(pending !== null)
 
   useEffect(() => {
+    if (pending) {
+      let live = true
+      pending.settled.then((settled) => {
+        if (!live) return
+        setValue(settled)
+        setSaving(false)
+        setLoaded(true)
+      })
+      return () => {
+        live = false
+      }
+    }
     const controller = new AbortController()
     fetch('/api/me/reader-language', {
       signal: controller.signal,
@@ -43,27 +62,18 @@ export default function ReaderLanguageChoice() {
         if (!controller.signal.aborted) setLoaded(true)
       })
     return () => controller.abort()
-  }, [])
+  }, [pending])
 
   function change(next: string) {
-    if (!loaded || saving) return
+    if (!loaded || saving || pendingReaderLanguageChoice()) return
     const previous = value
     setValue(next)
     setSaving(true)
-    const body =
-      next === ''
-        ? { lang: locale, chosen: false, follow: true }
-        : { lang: next, chosen: true }
-    fetch('/api/me/reader-language', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+    // Kept outside this component, so that it outlives the menu closing.
+    saveReaderLanguageChoice(next, previous, locale).settled.then((settled) => {
+      setValue(settled)
+      setSaving(false)
     })
-      .then((res) => {
-        if (!res.ok) setValue(previous)
-      })
-      .catch(() => setValue(previous))
-      .finally(() => setSaving(false))
   }
 
   return (
