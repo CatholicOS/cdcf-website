@@ -124,8 +124,10 @@ final class ReaderLanguageTest extends TestCase
         $this->assertSame(['get:cdcf_reader_lang_5', 'release:cdcf_reader_lang_5'], $this->wpdb->locks);
         // The meta cache is dropped under the lock, so the check reads what
         // another request may just have saved.
-        $this->assertSame('cache:5:user_meta', $this->events[0]);
-        $this->assertSame('read:' . CDCF_READER_LANGUAGE_CHOSEN_META, $this->events[1]);
+        $this->assertSame(
+            ['cache:5:user_meta', 'read:' . CDCF_READER_LANGUAGE_META, 'read:' . CDCF_READER_LANGUAGE_CHOSEN_META],
+            array_slice($this->events, 0, 3)
+        );
         $this->assertSame('de', $this->meta['5:' . CDCF_READER_LANGUAGE_META]);
     }
 
@@ -195,6 +197,18 @@ final class ReaderLanguageTest extends TestCase
         Functions\when('error_log')->justReturn(true);
 
         $this->assertFalse(cdcf_set_reader_language(5, 'it', false, true));
+    }
+
+    public function test_a_follow_whose_language_is_not_stored_keeps_the_earlier_choice(): void
+    {
+        $this->meta['5:' . CDCF_READER_LANGUAGE_META] = 'de';
+        $this->meta['5:' . CDCF_READER_LANGUAGE_CHOSEN_META] = '1';
+        $this->loseWritesOf(CDCF_READER_LANGUAGE_META);
+
+        $this->assertFalse(cdcf_set_reader_language(5, 'it', false, true));
+        // The browser restores the earlier choice, so the server keeps it too.
+        $this->assertSame('1', $this->meta['5:' . CDCF_READER_LANGUAGE_CHOSEN_META] ?? null);
+        $this->assertSame('de', $this->meta['5:' . CDCF_READER_LANGUAGE_META] ?? null);
     }
 
     public function test_an_unchanged_choice_is_acknowledged_from_what_is_read_back(): void

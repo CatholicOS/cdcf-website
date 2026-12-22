@@ -56,6 +56,8 @@ function cdcf_set_reader_language(int $user_id, string $lang, bool $chosen, bool
     try {
         // Read the database, not what this request cached before the lock.
         wp_cache_delete($user_id, 'user_meta');
+        $before_lang   = (string) get_user_meta($user_id, CDCF_READER_LANGUAGE_META, true);
+        $before_chosen = cdcf_reader_language_is_chosen($user_id);
         if ($follow) {
             delete_user_meta($user_id, CDCF_READER_LANGUAGE_CHOSEN_META);
         }
@@ -77,12 +79,31 @@ function cdcf_set_reader_language(int $user_id, string $lang, bool $chosen, bool
             : ($saved['chosen'] ? !$follow : $saved['lang'] === $lang);
         if (!$held) {
             error_log('[cdcf-notice] reader language not stored as asked');
+            cdcf_restore_reader_language($user_id, $before_lang, $before_chosen);
             return false;
         }
         return $saved;
     } finally {
         $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
     }
+}
+
+/**
+ * Put back what was stored before a save that did not hold, so that the
+ * account matches the earlier state the browser goes back to (a follow
+ * whose language write was lost would otherwise leave follow mode stored
+ * under a selector that shows the old choice). Best effort.
+ */
+function cdcf_restore_reader_language(int $user_id, string $lang, bool $chosen): void {
+    if ($lang !== '') {
+        update_user_meta($user_id, CDCF_READER_LANGUAGE_META, $lang);
+    }
+    if ($chosen) {
+        update_user_meta($user_id, CDCF_READER_LANGUAGE_CHOSEN_META, '1');
+    } else {
+        delete_user_meta($user_id, CDCF_READER_LANGUAGE_CHOSEN_META);
+    }
+    wp_cache_delete($user_id, 'user_meta');
 }
 
 function cdcf_rest_reader_language_get(WP_REST_Request $request) {
