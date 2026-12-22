@@ -102,4 +102,11 @@ over earlier ones still running, and `cdcf_push_signed_out`, the sign-in time
 of the session that signed out last (0 when it had none), so that a tab left
 open from before the sign-out does not turn notifications on again. Both times
 are the server's, kept in the session cookie, and the browser's clock is never
-compared. A session signed in later clears it and gets them back.
+compared. A session signed in later clears it and gets them back. The mark is
+cleared only once that session has saved the device again, so a failed attempt
+leaves stale tabs held back.
+
+`cdcf_push_saved_endpoint` holds the device's push address as last saved here,
+with a random id written by each save, so that a save that fails in one tab
+does not remove a subscription another tab has saved meanwhile. Turning the
+switch off and signing out remove it.

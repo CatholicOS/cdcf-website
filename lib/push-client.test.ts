@@ -806,6 +806,107 @@ describe('across tabs', () => {
     expect(await tabA.pushState()).toBe('on')
     expect(await tabB.pushState()).toBe('on')
   })
+
+  it('a restoration whose save fails keeps the sign-out mark', async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    const departing = 1_700_000_000_000
+    const signer = await otherTab()
+    await signer.removeThisDevice(departing)
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === '/api/push/key'
+        ? json({ key: 'BAAA' })
+        : init?.method === 'POST'
+          ? json({ code: 'push_disabled' }, 503)
+          : json({ deleted: true })
+    )
+    const restorer = await otherTab()
+    await restorer.refreshPushSubscription(
+      'en',
+      'a@example.org',
+      departing + 1000
+    )
+    expect(subscription).toBeNull()
+    // A stale tab of the departing session must still be held back.
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe(String(departing))
+  })
+
+  it('a restoration superseded by a sign-out in another tab keeps the new mark', async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    const departing = 1_700_000_000_000
+    const signer = await otherTab()
+    await signer.removeThisDevice(departing)
+    let finishPost: () => void = () => {}
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method === 'POST')
+        return new Promise<Response>(
+          (r) => (finishPost = () => r(json({ saved: true }, 201)))
+        )
+      return json({ deleted: true })
+    })
+    const restorer = await otherTab()
+    const restoring = restorer.refreshPushSubscription(
+      'en',
+      'a@example.org',
+      departing + 1000
+    )
+    await vi.waitFor(() => expect(posts()).toHaveLength(1))
+    // The restoring session signs out in another tab while the save is out.
+    const second = await otherTab()
+    await second.removeThisDevice(departing + 1000)
+    finishPost()
+    await restoring
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe(
+      String(departing + 1000)
+    )
+    expect(subscription).toBeNull()
+  })
+
+  it("a failed save does not undo another tab's save of the same subscription", async () => {
+    permission = 'granted'
+    await markWanted('a@example.org')
+    // No Web Locks: both refreshes run side by side.
+    let failA: (e: Error) => void = () => undefined
+    let post = 0
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method !== 'POST') return json({ deleted: true })
+      post += 1
+      if (post === 1)
+        return new Promise<Response>((_, reject) => (failA = reject))
+      return json({ saved: true }, 201)
+    })
+    // B's registration waits until A's save is under way.
+    let releaseB: () => void = () => {}
+    const gate = new Promise<void>((r) => (releaseB = r))
+    let registers = 0
+    register.mockImplementation(async () => {
+      registers += 1
+      if (registers === 2) await gate
+      return registration
+    })
+    const tabA = await otherTab()
+    const tabB = await otherTab()
+    const a = tabA.refreshPushSubscription('en', 'a@example.org', 1)
+    const b = tabB.refreshPushSubscription('en', 'a@example.org', 1)
+    await vi.waitFor(() => expect(post).toBe(1))
+    const created = subscription
+    expect(created).not.toBeNull()
+    releaseB()
+    await b
+    expect(post).toBe(2)
+    // B adopted A's subscription rather than making one of its own.
+    expect(registration.pushManager.subscribe).toHaveBeenCalledTimes(1)
+    failA(new Error('offline'))
+    await a
+    expect(subscription).toBe(created)
+    expect(created?.unsubscribe).not.toHaveBeenCalled()
+    expect(
+      fetchMock.mock.calls.filter(([, i]) => i?.method === 'DELETE')
+    ).toHaveLength(0)
+  })
 })
 
 describe('the signed-out mark', () => {
@@ -816,6 +917,73 @@ describe('the signed-out mark', () => {
     expect(localStorage.getItem('cdcf_push_signed_out')).toBe('5000')
     expect(await enablePush('en', 'a@example.org')).toBe('on')
     expect(localStorage.getItem('cdcf_push_signed_out')).toBeNull()
+  })
+
+  it('a record of the address left from before does not keep a failed save', async () => {
+    permission = 'granted'
+    // Saved here once, then dropped by the browser without an Off.
+    localStorage.setItem(
+      'cdcf_push_saved_endpoint',
+      JSON.stringify({ endpoint: 'https://push.example/1', save: 'old' })
+    )
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === '/api/push/key'
+        ? json({ key: 'BAAA' })
+        : init?.method === 'POST'
+          ? json({ code: 'push_disabled' }, 503)
+          : json({ deleted: true })
+    )
+    expect(await enablePush('en', 'a@example.org')).toBe('off')
+    expect(subscription).toBeNull()
+  })
+
+  it('a save of another address meanwhile does not keep a failed save', async () => {
+    permission = 'granted'
+    let failSave: (e: Error) => void = () => undefined
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/push/key') return json({ key: 'BAAA' })
+      if (init?.method === 'POST')
+        return new Promise<Response>((_, reject) => (failSave = reject))
+      return json({ deleted: true })
+    })
+    const pending = enablePush('en', 'a@example.org')
+    await vi.waitFor(() => expect(posts()).toHaveLength(1))
+    const created = subscription
+    // Another tab saved a different subscription while this save was out.
+    localStorage.setItem(
+      'cdcf_push_saved_endpoint',
+      JSON.stringify({ endpoint: 'https://push.example/other', save: 'x' })
+    )
+    failSave(new Error('offline'))
+    expect(await pending).toBe('off')
+    expect(created?.unsubscribe).toHaveBeenCalled()
+  })
+
+  it('the saved address is recorded on save and cleared by Off and sign-out', async () => {
+    permission = 'granted'
+    await enablePush('en', 'a@example.org')
+    const record = localStorage.getItem('cdcf_push_saved_endpoint')
+    expect(JSON.parse(record ?? '{}').endpoint).toBe('https://push.example/1')
+    await disablePush()
+    expect(localStorage.getItem('cdcf_push_saved_endpoint')).toBeNull()
+    await enablePush('en', 'a@example.org')
+    expect(localStorage.getItem('cdcf_push_saved_endpoint')).not.toBe(record)
+    await removeThisDevice(5000)
+    expect(localStorage.getItem('cdcf_push_saved_endpoint')).toBeNull()
+  })
+
+  it('is kept when turning the switch on fails to save', async () => {
+    permission = 'granted'
+    await removeThisDevice(5000)
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === '/api/push/key'
+        ? json({ key: 'BAAA' })
+        : init?.method === 'POST'
+          ? json({ code: 'push_disabled' }, 503)
+          : json({ deleted: true })
+    )
+    expect(await enablePush('en', 'a@example.org')).toBe('off')
+    expect(localStorage.getItem('cdcf_push_signed_out')).toBe('5000')
   })
 })
 

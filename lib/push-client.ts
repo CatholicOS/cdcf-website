@@ -2,6 +2,13 @@ export type PushState = 'unsupported' | 'disabled' | 'denied' | 'off' | 'on'
 
 const SAVED_AT = 'cdcf_push_saved_at'
 const SAVED_FOR = 'cdcf_push_saved_for'
+/**
+ * The push address of the last successful save here, with a random id that
+ * each save writes anew. A save that fails then removes the subscription it
+ * created only when no other tab has saved that same subscription since it
+ * started (two refreshes without Web Locks can share one).
+ */
+const SAVED_ENDPOINT = 'cdcf_push_saved_endpoint'
 const RESAVE_MS = 24 * 60 * 60 * 1000
 /**
  * Fingerprint of the member who turned phone notifications on here. Signing
@@ -16,7 +23,8 @@ const WANTED_BY = 'cdcf_push_wanted_by'
  * not newer than that, it restores nothing: a tab opened before the sign-out
  * still shows the member signed in. Only the server's times are compared,
  * never the browser's clock. A restoration with a newer session clears it,
- * and so does turning the switch on.
+ * and so does turning the switch on, each only once its save has succeeded
+ * while it was still the latest action.
  */
 const SIGNED_OUT = 'cdcf_push_signed_out'
 
@@ -103,17 +111,44 @@ async function fingerprint(userKey?: string): Promise<string> {
   }
 }
 
-function remember(on: boolean, savedFor = '') {
+function remember(on: boolean, savedFor = '', endpoint = '') {
   try {
     if (on) {
       localStorage.setItem(SAVED_AT, String(Date.now()))
       localStorage.setItem(SAVED_FOR, savedFor)
+      localStorage.setItem(
+        SAVED_ENDPOINT,
+        JSON.stringify({ endpoint, save: randomId() })
+      )
     } else {
       localStorage.removeItem(SAVED_AT)
       localStorage.removeItem(SAVED_FOR)
+      localStorage.removeItem(SAVED_ENDPOINT)
     }
   } catch {
     /* storage unavailable */
+  }
+}
+
+function readSavedEndpoint(): string {
+  try {
+    return localStorage.getItem(SAVED_ENDPOINT) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Whether a save of `endpoint` succeeded after `before` was read from
+ * SAVED_ENDPOINT, in any tab.
+ */
+function savedSince(before: string, endpoint: string): boolean {
+  const now = readSavedEndpoint()
+  if (now === '' || now === before) return false
+  try {
+    return (JSON.parse(now) as { endpoint?: unknown }).endpoint === endpoint
+  } catch {
+    return false
   }
 }
 
@@ -283,7 +318,6 @@ export async function enablePush(
   // Taken at once, so that an Off or a sign-out started earlier in any tab
   // stops before it removes what this enable makes.
   const mine = startAction()
-  setSignedOut(false)
   try {
     // First, before any other await: iOS needs the user gesture.
     const permission = await Notification.requestPermission()
@@ -299,7 +333,9 @@ export async function enablePush(
 
 /**
  * Subscribes and saves while `current()` holds; once it no longer does (a
- * later action in any tab), removes what it made and returns 'off'.
+ * later action in any tab), removes what it made and returns 'off'. Only a
+ * save that succeeds while still current clears the sign-out mark: one that
+ * fails or is superseded leaves it, so a stale tab stays held back.
  */
 async function subscribeAndSave(
   lang: string,
@@ -307,6 +343,15 @@ async function subscribeAndSave(
   current: () => boolean
 ): Promise<PushState> {
   let created: PushSubscription | null = null
+  const before = readSavedEndpoint()
+  // A save failed: remove what this attempt created, unless another tab has
+  // saved that same subscription since (it is then that tab's device).
+  const abandon = async (): Promise<PushState> => {
+    if (!created) return 'off'
+    if (savedSince(before, created.endpoint)) return 'on'
+    await created.unsubscribe().catch(() => false)
+    return 'off'
+  }
   try {
     if (!current()) return 'off'
     const key = await serverKey()
@@ -328,10 +373,7 @@ async function subscribeAndSave(
       await created?.unsubscribe().catch(() => false)
       return 'off'
     }
-    if (!(await save(sub, lang))) {
-      await created?.unsubscribe().catch(() => false)
-      return 'off'
-    }
+    if (!(await save(sub, lang))) return await abandon()
     const who = await fingerprint(userKey)
     // Superseded while saving (switched off or signed out): the save may have
     // landed after the removal, so remove this device again.
@@ -340,13 +382,14 @@ async function subscribeAndSave(
       await deleteOnServer(sub.endpoint)
       return 'off'
     }
-    remember(true, who)
+    remember(true, who, sub.endpoint)
     if (who) setWantedBy(who)
+    // Saved and still current: no older session's sign-out applies here now.
+    setSignedOut(false)
     return 'on'
   } catch {
     // The save never completed: do not leave a device the server lacks.
-    await created?.unsubscribe().catch(() => false)
-    return 'off'
+    return await abandon().catch(() => 'off' as const)
   }
 }
 
@@ -448,8 +491,8 @@ export async function refreshPushSubscription(
       // member has signed out in another tab meanwhile.
       const current = () => readAction() === started && mayRestore(signedInAt)
       if (!current()) return
-      // This session is newer than the sign-out: it no longer applies.
-      setSignedOut(false)
+      // The sign-out mark stays until the restoration has saved (see
+      // subscribeAndSave), so a failed one leaves stale tabs held back.
       const state = await withPushLock(async () =>
         // Checked again under the lock: another tab may have switched off
         // or signed out.
@@ -483,7 +526,7 @@ export async function refreshPushSubscription(
         await deleteOnServer(sub.endpoint)
       return
     }
-    remember(true, who)
+    remember(true, who, sub.endpoint)
   } catch {
     /* best effort */
   }
