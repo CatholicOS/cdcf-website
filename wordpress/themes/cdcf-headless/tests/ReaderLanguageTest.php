@@ -13,13 +13,27 @@ final class ReaderLanguageTest extends TestCase
 {
     /** @var array<string, string> user meta, keyed "user:key" */
     private array $meta = [];
+    private FakeWpdb $wpdb;
+    /** @var list<string> */
+    private array $events = [];
 
     protected function setUp(): void
     {
         parent::setUp();
         Monkey\setUp();
         $this->meta = [];
-        Functions\when('get_user_meta')->alias(fn($u, $k) => $this->meta["$u:$k"] ?? '');
+        $this->events = [];
+        $this->wpdb = new FakeWpdb();
+        $this->wpdb->grantLocks = true;
+        $GLOBALS['wpdb'] = $this->wpdb;
+        Functions\when('wp_cache_delete')->alias(function ($id, $group) {
+            $this->events[] = "cache:$id:$group";
+            return true;
+        });
+        Functions\when('get_user_meta')->alias(function ($u, $k) {
+            $this->events[] = "read:$k";
+            return $this->meta["$u:$k"] ?? '';
+        });
         Functions\when('update_user_meta')->alias(function ($u, $k, $v) {
             $this->meta["$u:$k"] = $v;
             return true;
@@ -34,6 +48,7 @@ final class ReaderLanguageTest extends TestCase
 
     protected function tearDown(): void
     {
+        unset($GLOBALS['wpdb']);
         Monkey\tearDown();
         parent::tearDown();
     }
@@ -97,5 +112,43 @@ final class ReaderLanguageTest extends TestCase
         $this->meta['5:' . CDCF_READER_LANGUAGE_META] = 'pt';
 
         $this->assertSame(['lang' => 'pt', 'chosen' => false], cdcf_rest_reader_language_get($this->request([])));
+    }
+
+    public function test_the_check_and_the_write_hold_the_readers_lock(): void
+    {
+        $this->meta['5:' . CDCF_READER_LANGUAGE_CHOSEN_META] = '1';
+        $this->meta['5:' . CDCF_READER_LANGUAGE_META] = 'de';
+
+        cdcf_set_reader_language(5, 'it', false);
+
+        $this->assertSame(['get:cdcf_reader_lang_5', 'release:cdcf_reader_lang_5'], $this->wpdb->locks);
+        // The meta cache is dropped under the lock, so the check reads what
+        // another request may just have saved.
+        $this->assertSame('cache:5:user_meta', $this->events[0]);
+        $this->assertSame('read:' . CDCF_READER_LANGUAGE_CHOSEN_META, $this->events[1]);
+        $this->assertSame('de', $this->meta['5:' . CDCF_READER_LANGUAGE_META]);
+    }
+
+    public function test_without_the_lock_nothing_is_written(): void
+    {
+        $this->wpdb->grantLocks = false;
+        $this->wpdb->results = ['0'];
+        Functions\when('error_log')->justReturn(true);
+
+        $this->assertNull(cdcf_set_reader_language(5, 'fr', true));
+        $this->assertArrayNotHasKey('5:' . CDCF_READER_LANGUAGE_META, $this->meta);
+    }
+
+    public function test_put_answers_503_when_the_lock_is_busy(): void
+    {
+        $this->wpdb->grantLocks = false;
+        $this->wpdb->results = ['0'];
+        Functions\when('error_log')->justReturn(true);
+
+        $out = cdcf_rest_reader_language_put($this->request(['lang' => 'fr', 'chosen' => true, 'follow' => false]));
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame('reader_language_busy', $out->get_error_code());
+        $this->assertSame(503, $out->get_error_data()['status']);
     }
 }
