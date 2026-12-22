@@ -29,7 +29,10 @@ emailed. Devices that turned notifications on also receive them as push.
   attempt has failed, so a passing AI timeout notifies nobody. A Retry that fails
   again writes a new one.
 - **Success:** one per item, when every language of a translation round has
-  completed. A round with a failure stays open until a Retry completes it.
+  completed. A round with a failure stays open until a Retry completes it. When
+  a success notice was stored for only some recipients, the next retry writes
+  it, and pushes it, only to those who do not hold one since that round
+  started.
 
 - **New article:** one per signed-in reader whose reader language is the
   article's, when it is first published; neither its author nor, for a
@@ -42,7 +45,11 @@ emailed. Devices that turned notifications on also receive them as push.
   announcement once, under a lock; the claim is given up, so that a later
   publication announces it, when the article is no longer published or has no
   reader language by the time the job runs, or when no notice at all could be
-  written. A partly written broadcast keeps it.
+  written. A partly written broadcast keeps it. Readers who follow their
+  browsing language are chosen by the language last recorded for them: a
+  browser sends the same language at most once an hour, so a reader who
+  switched devices can be chosen by the other device's language for up to an
+  hour.
 
 ## Panel rules
 

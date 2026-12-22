@@ -128,7 +128,9 @@ For the privacy policy: a device's push address is stored to send review
 notifications and general notices (a new article in the reader's language,
 `new_article`, and the outcome of their translations, `translation_complete`
 and `translation_failed`), and deleted on sign-out or when the device turns
-them off.
+them off. Sign-out waits only briefly for that cleanup: when both the browser's
+unsubscribe and the server's removal fail, the device can still receive notices
+until it is next saved by another member, turned off, or dropped as stale.
 
 The device keeps only a SHA-256 fingerprint of the member who turned them on
 (`cdcf_push_wanted_by` in local storage), so that the same member signing in

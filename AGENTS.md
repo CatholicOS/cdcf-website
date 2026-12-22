@@ -464,7 +464,11 @@ setup: [docs/translation-activity.md](docs/translation-activity.md).
   claimed once, under a lock, and given up when the job finds the article
   unpublished or without a reader language, or writes nothing.
   `/deploy-translation` publishes a new translation only after its language,
-  links and origin are set. Every signed-in user has the
+  links and origin are set (a translation whose origin cannot be stored stays a
+  draft), refuses a source that is itself a translation, and answers `403`,
+  changing nothing, to a caller who may not edit the source and the existing
+  translation or, for a published or scheduled source, publish that post type.
+  Every signed-in user has the
   bell and the phone switch. The queued notice job (`CDCF_Notice_Job`) is never
   retried, so a broadcast cannot write its notices twice; after one failed
   enqueue the rest of the request delivers inline without trying again, and an
