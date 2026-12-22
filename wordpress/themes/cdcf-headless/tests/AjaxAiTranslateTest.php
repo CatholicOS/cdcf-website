@@ -26,6 +26,9 @@ final class AjaxAiTranslateTest extends TestCase
         parent::setUp();
         Monkey\setUp();
         $_POST = [];
+        // The caller-rights check looks at the source; with none found it
+        // leaves the request to the (stubbed) enqueue core.
+        Functions\when('get_post')->justReturn(null);
     }
 
     protected function tearDown(): void
@@ -144,6 +147,27 @@ final class AjaxAiTranslateTest extends TestCase
         } catch (CdcfAjaxSuccess $e) {
             $this->assertSame([100, 'es', 555], $forwarded);
             $this->assertSame(555, $e->data['post_id']);
+        }
+    }
+
+    public function test_refuses_a_caller_without_the_rights_to_the_posts(): void
+    {
+        Functions\when('check_ajax_referer')->justReturn(1);
+        Functions\when('sanitize_text_field')->returnArg(1);
+        Functions\when('current_user_can')->alias(static fn(string $cap, $id = null): bool => $cap === 'edit_posts');
+        Functions\when('get_post')->justReturn((object) ['ID' => 100, 'post_type' => 'post', 'post_status' => 'publish']);
+        Functions\when('pll_set_post_language')->justReturn(true);
+        Functions\when('pll_get_post')->justReturn(0);
+        Functions\expect('cdcf_enqueue_post_translation')->never();
+        $this->setExitToThrow();
+
+        $_POST = ['source_id' => 100, 'target_lang' => 'it'];
+
+        try {
+            cdcf_ajax_ai_translate();
+            $this->fail('expected CdcfAjaxError');
+        } catch (CdcfAjaxError $e) {
+            $this->assertStringContainsString('not allowed', $e->data);
         }
     }
 }

@@ -161,20 +161,7 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
  * Checked before anything is written.
  */
 function cdcf_deploy_translation_denied(object $source, int $target_id): ?WP_Error {
-    $allowed = current_user_can('edit_post', (int) $source->ID)
-        && ($target_id <= 0 || current_user_can('edit_post', $target_id));
-    if ($allowed && in_array($source->post_status, ['publish', 'future'], true)) {
-        $type    = get_post_type_object($source->post_type);
-        $allowed = current_user_can((string) ($type->cap->publish_posts ?? 'publish_posts'));
-    }
-    if ($allowed) {
-        return null;
-    }
-    return new WP_Error(
-        'rest_forbidden',
-        'You are not allowed to edit these posts or to give the translation the source\'s status.',
-        ['status' => 403]
-    );
+    return cdcf_translation_rights_denied($source, [$target_id]);
 }
 
 function cdcf_deploy_translation_origin_error(): WP_Error {

@@ -25,6 +25,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class TranslateHandlerTest extends TestCase
 {
+    /** @var list<array{0:string, 1:int|null}> capability checks */
+    private array $capChecks = [];
+    /** @var list<array{0:string, 1:int|null}> capabilities the caller lacks */
+    private array $lacks = [];
     protected function setUp(): void
     {
         parent::setUp();
@@ -62,6 +66,16 @@ final class TranslateHandlerTest extends TestCase
         // The reparent backfill sweep only runs for hierarchical types; these
         // tests exercise flat posts, so it must no-op.
         Functions\when('is_post_type_hierarchical')->justReturn(false);
+        Functions\when('pll_get_post')->justReturn(0);
+        $this->capChecks = [];
+        $this->lacks     = [];
+        Functions\when('current_user_can')->alias(function (string $cap, $id = null): bool {
+            $this->capChecks[] = [$cap, $id];
+            return !in_array([$cap, $id], $this->lacks, true);
+        });
+        Functions\when('get_post_type_object')->alias(
+            static fn(string $type) => (object) ['cap' => (object) ['publish_posts' => $type === 'page' ? 'publish_pages' : 'publish_posts']]
+        );
     }
 
     private function allowAllFunctionsToExist(): void
@@ -395,13 +409,8 @@ final class TranslateHandlerTest extends TestCase
         $this->stubCommonFunctions();
         $source = $this->makeSourcePost(['post_parent' => 50]);
         Functions\when('get_post')->justReturn($source);
-        // pll_get_post is called twice — once for the existing-translation
-        // check (returns 0) and once for the parent (returns 250).
-        $calls = 0;
-        Functions\when('pll_get_post')->alias(function () use (&$calls): int {
-            $calls++;
-            return $calls === 1 ? 0 : 250;
-        });
+        // No existing translation of the source; the parent's is 250.
+        Functions\when('pll_get_post')->alias(static fn(int $id): int => $id === 50 ? 250 : 0);
 
         $inserted = null;
         Functions\when('wp_insert_post')->alias(function (array $args) use (&$inserted): int {
@@ -460,6 +469,8 @@ final class TranslateHandlerTest extends TestCase
         Functions\when('get_post')->justReturn($this->makeSourcePost());
         Functions\when('pll_get_post')->justReturn(0);
         Functions\when('wp_insert_post')->justReturn(800);
+        Functions\when('current_user_can')->justReturn(true);
+        Functions\when('get_post_type_object')->justReturn((object) ['cap' => (object) ['publish_posts' => 'publish_posts']]);
         $this->allowAllFunctionsToExist();
 
         $response = cdcf_rest_translate($this->makeRequest());
@@ -482,6 +493,8 @@ final class TranslateHandlerTest extends TestCase
         Functions\when('get_post')->justReturn($this->makeSourcePost());
         Functions\when('pll_get_post')->justReturn(0);
         Functions\when('wp_insert_post')->justReturn(800);
+        Functions\when('current_user_can')->justReturn(true);
+        Functions\when('get_post_type_object')->justReturn((object) ['cap' => (object) ['publish_posts' => 'publish_posts']]);
         Functions\when('pll_save_post_translations')->justReturn(false);
         $deleted = null;
         Functions\when('wp_delete_post')->alias(function (int $id, bool $force) use (&$deleted): object {
@@ -655,6 +668,8 @@ final class TranslateHandlerTest extends TestCase
         Functions\when('get_post')->justReturn($this->makeSourcePost());
         Functions\when('pll_get_post')->justReturn(0);
         Functions\when('wp_insert_post')->justReturn(800);
+        Functions\when('current_user_can')->justReturn(true);
+        Functions\when('get_post_type_object')->justReturn((object) ['cap' => (object) ['publish_posts' => 'publish_posts']]);
         Functions\when('cdcf_enqueue_translation')->justReturn('redis');
         $this->allowAllFunctionsToExist();
 
@@ -701,6 +716,8 @@ final class TranslateHandlerTest extends TestCase
         Functions\when('get_post')->justReturn($this->makeSourcePost());
         Functions\when('pll_get_post')->justReturn(0);
         Functions\when('wp_insert_post')->justReturn(800);
+        Functions\when('current_user_can')->justReturn(true);
+        Functions\when('get_post_type_object')->justReturn((object) ['cap' => (object) ['publish_posts' => 'publish_posts']]);
         Functions\when('is_post_type_hierarchical')->justReturn(false);
         Functions\when('get_post_type')->justReturn('post');
         Functions\expect('wp_schedule_single_event')->once()->andReturn(true);
@@ -733,6 +750,8 @@ final class TranslateHandlerTest extends TestCase
         Functions\when('get_post')->justReturn($this->makeSourcePost());
         Functions\when('pll_get_post')->justReturn(0);
         Functions\when('wp_insert_post')->justReturn(800);
+        Functions\when('current_user_can')->justReturn(true);
+        Functions\when('get_post_type_object')->justReturn((object) ['cap' => (object) ['publish_posts' => 'publish_posts']]);
         Functions\when('is_post_type_hierarchical')->justReturn(false);
         Functions\when('get_post_type')->justReturn('post');
         Functions\when('update_post_meta')->justReturn(true);
@@ -746,5 +765,91 @@ final class TranslateHandlerTest extends TestCase
 
         $this->assertInstanceOf(WP_Error::class, $response);
         $this->assertSame(503, $response->get_error_data()['status']);
+    }
+
+    // ─── The caller's rights ──────────────────────────────────────
+
+    /** @return array<string, array{0: list<array{0:string, 1:int|null}>, 1: int, 2: int}> */
+    public static function missingRights(): array
+    {
+        return [
+            'the source'                 => [[['edit_post', 100]], 0, 0],
+            'the existing translation'   => [[['edit_post', 700]], 700, 0],
+            'the given translation'      => [[['edit_post', 555]], 555, 555],
+            'publishing'                 => [[['publish_posts', null]], 0, 0],
+        ];
+    }
+
+    /**
+     * @dataProvider missingRights
+     * @param list<array{0:string, 1:int|null}> $lacks
+     */
+    public function test_a_caller_without_the_rights_is_refused_and_nothing_is_queued(array $lacks, int $existing, int $given): void
+    {
+        $this->stubCommonFunctions();
+        $this->lacks = $lacks;
+        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        Functions\when('pll_get_post')->justReturn($existing);
+        Functions\expect('wp_insert_post')->never();
+        Functions\expect('pll_save_post_translations')->never();
+        Functions\expect('cdcf_enqueue_translation')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_translate($this->makeRequest(['post_id' => $given]));
+
+        $this->assertInstanceOf(WP_Error::class, $response);
+        $this->assertSame('rest_forbidden', $response->get_error_code());
+        $this->assertSame(403, $response->get_error_data()['status']);
+    }
+
+    public function test_a_scheduled_source_also_needs_the_right_to_publish(): void
+    {
+        $this->stubCommonFunctions();
+        $this->lacks = [['publish_posts', null]];
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'future']));
+        Functions\when('pll_get_post')->justReturn(0);
+        Functions\expect('cdcf_enqueue_translation')->never();
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_translate($this->makeRequest());
+
+        $this->assertSame(403, $response->get_error_data()['status']);
+    }
+
+    public function test_a_draft_source_needs_no_right_to_publish(): void
+    {
+        $this->stubCommonFunctions();
+        $this->lacks = [['publish_posts', null]];
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'draft']));
+        Functions\when('pll_get_post')->justReturn(700);
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame(202, cdcf_rest_translate($this->makeRequest())->get_status());
+    }
+
+    /** An author holds publish_posts and edit_post on their own article and its translations. */
+    public function test_an_author_translating_their_own_published_article_is_queued(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_status' => 'publish']));
+        Functions\when('pll_get_post')->justReturn(700);
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame(202, cdcf_rest_translate($this->makeRequest())->get_status());
+        $this->assertContains(['edit_post', 100], $this->capChecks);
+        $this->assertContains(['edit_post', 700], $this->capChecks);
+        $this->assertContains(['publish_posts', null], $this->capChecks);
+    }
+
+    public function test_the_publish_right_is_the_post_types_own(): void
+    {
+        $this->stubCommonFunctions();
+        $this->lacks = [['publish_pages', null]];
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'page']));
+        Functions\when('pll_get_post')->justReturn(0);
+        Functions\expect('cdcf_enqueue_translation')->never();
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame(403, cdcf_rest_translate($this->makeRequest())->get_error_data()['status']);
     }
 }
