@@ -651,4 +651,58 @@ final class CallbacksTest extends TestCase
         $result = $callback(['limit' => 5]);
         return ['queried_type' => (string) $queried, 'result' => $result];
     }
+
+    private function stubCreatePost(array &$calls, $updateResult = 77): void
+    {
+        Functions\when('sanitize_text_field')->returnArg();
+        Functions\when('wp_kses_post')->returnArg();
+        Functions\when('sanitize_key')->returnArg();
+        Functions\when('is_wp_error')->alias(static fn($t) => $t instanceof WP_Error);
+        Functions\when('get_post_status')->justReturn('publish');
+        Functions\when('get_edit_post_link')->justReturn('http://e');
+        Functions\when('wp_insert_post')->alias(function ($arr) use (&$calls) {
+            $calls[] = 'insert:' . $arr['post_status'];
+            return 77;
+        });
+        Functions\when('pll_set_post_language')->alias(function ($id, $lang) use (&$calls) {
+            $calls[] = "language:$id:$lang";
+            return true;
+        });
+        Functions\when('wp_update_post')->alias(function ($arr) use (&$calls, $updateResult) {
+            $calls[] = 'status:' . $arr['ID'] . ':' . $arr['post_status'];
+            return $updateResult;
+        });
+    }
+
+    public function test_a_published_post_gets_its_language_before_it_is_published(): void
+    {
+        $calls = [];
+        $this->stubCreatePost($calls);
+
+        $out = cdcf_mcp_cb_create_post(['title' => 'Post', 'content' => '<p>x</p>', 'status' => 'publish', 'language' => 'it']);
+
+        $this->assertSame(['insert:draft', 'language:77:it', 'status:77:publish'], $calls);
+        $this->assertSame('publish', $out['status']);
+    }
+
+    public function test_a_draft_needs_no_second_update(): void
+    {
+        $calls = [];
+        $this->stubCreatePost($calls);
+
+        cdcf_mcp_cb_create_post(['title' => 'Post', 'content' => '<p>x</p>']);
+
+        $this->assertSame(['insert:draft', 'language:77:en'], $calls);
+    }
+
+    public function test_a_failed_status_change_is_reported(): void
+    {
+        $calls = [];
+        $this->stubCreatePost($calls, new WP_Error('db', 'down'));
+
+        $out = cdcf_mcp_cb_create_post(['title' => 'Post', 'status' => 'publish']);
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame('db', $out->get_error_code());
+    }
 }

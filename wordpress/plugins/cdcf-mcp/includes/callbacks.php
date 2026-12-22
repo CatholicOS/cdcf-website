@@ -443,7 +443,10 @@ function cdcf_mcp_cb_list_submitted_community_projects(array $input) {
 }
 
 /**
- * Shared creator for plain page/post drafts.
+ * Shared creator for plain pages and posts. The post is inserted as a draft
+ * and given the requested status only once its language is set, so that
+ * whatever listens for the publication (new-article notices pick readers by
+ * language) sees the finished post.
  */
 function cdcf_mcp_create_simple(string $post_type, array $input) {
     $title = sanitize_text_field($input['title'] ?? '');
@@ -459,7 +462,7 @@ function cdcf_mcp_create_simple(string $post_type, array $input) {
 
     $postarr = [
         'post_type'    => $post_type,
-        'post_status'  => $status,
+        'post_status'  => 'draft',
         'post_title'   => $title,
         'post_content' => isset($input['content'])
             ? wp_kses_post(cdcf_mcp_protect_fragment_anchors((string) $input['content']))
@@ -482,6 +485,12 @@ function cdcf_mcp_create_simple(string $post_type, array $input) {
     }
     if (function_exists('pll_set_post_language')) {
         pll_set_post_language($post_id, sanitize_key($input['language'] ?? 'en'));
+    }
+    if ($status !== 'draft') {
+        $updated = wp_update_post(['ID' => $post_id, 'post_status' => $status], true);
+        if (is_wp_error($updated)) {
+            return $updated;
+        }
     }
 
     return [
