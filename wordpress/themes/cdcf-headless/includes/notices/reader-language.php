@@ -38,10 +38,15 @@ function cdcf_reader_language_is_chosen(int $user_id): bool {
  * The check and the writes hold a per-user lock, so a browse that read "no
  * choice" cannot write after a choice saved meanwhile by another request.
  *
- * @return array{lang:string, chosen:bool}|null null when the lock could not
- *   be taken; nothing was written.
+ * What is stored is read back afterwards, and the writes count only when it
+ * is what they asked for: update_user_meta() also answers false for a value
+ * it already holds, so its answer cannot tell.
+ *
+ * @return array{lang:string, chosen:bool}|false|null the state as read back;
+ *   false when it is not what was asked (a write was lost); null when the
+ *   lock could not be taken, and nothing was written.
  */
-function cdcf_set_reader_language(int $user_id, string $lang, bool $chosen, bool $follow = false): ?array {
+function cdcf_set_reader_language(int $user_id, string $lang, bool $chosen, bool $follow = false): array|false|null {
     global $wpdb;
     $lock = 'cdcf_reader_lang_' . $user_id;
     if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, 2)) !== '1') {
@@ -60,10 +65,21 @@ function cdcf_set_reader_language(int $user_id, string $lang, bool $chosen, bool
         } elseif (!cdcf_reader_language_is_chosen($user_id)) {
             update_user_meta($user_id, CDCF_READER_LANGUAGE_META, $lang);
         }
-        return [
+        wp_cache_delete($user_id, 'user_meta');
+        $saved = [
             'lang'   => cdcf_reader_language($user_id),
             'chosen' => cdcf_reader_language_is_chosen($user_id),
         ];
+        // A choice, or a follow, must hold as asked; a browse holds its
+        // language unless an earlier choice stays.
+        $held = $chosen
+            ? $saved === ['lang' => $lang, 'chosen' => true]
+            : ($saved['chosen'] ? !$follow : $saved['lang'] === $lang);
+        if (!$held) {
+            error_log('[cdcf-notice] reader language not stored as asked');
+            return false;
+        }
+        return $saved;
     } finally {
         $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
     }
@@ -86,6 +102,9 @@ function cdcf_rest_reader_language_put(WP_REST_Request $request) {
     $saved = cdcf_set_reader_language(get_current_user_id(), $lang, (bool) $request['chosen'], (bool) $request['follow']);
     if ($saved === null) {
         return new WP_Error('reader_language_busy', 'The language could not be saved now; try again.', ['status' => 503]);
+    }
+    if ($saved === false) {
+        return new WP_Error('reader_language_not_saved', 'The language could not be saved.', ['status' => 500]);
     }
     return rest_ensure_response($saved);
 }

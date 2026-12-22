@@ -73,6 +73,9 @@ describe('recordBrowsingLanguage', () => {
 
 describe('saveReaderLanguageChoice', () => {
   it('starts no second save while one is pending, then clears it', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ lang: 'de', chosen: true }))
+    )
     const first = saveReaderLanguageChoice('de', 'it', 'en')
     expect(saveReaderLanguageChoice('fr', 'de', 'en')).toBe(first)
     expect(pendingReaderLanguageChoice()).toBe(first)
@@ -86,6 +89,46 @@ describe('saveReaderLanguageChoice', () => {
     await expect(
       saveReaderLanguageChoice('de', 'it', 'en').settled
     ).resolves.toBe('it')
+  })
+
+  it('settles to the earlier value when a 200 answers another state', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ lang: 'de', chosen: false }), {
+        status: 200,
+      })
+    )
+    await expect(
+      saveReaderLanguageChoice('de', 'it', 'en').settled
+    ).resolves.toBe('it')
+  })
+
+  it('settles to the earlier value when a 200 answers no state', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }))
+    await expect(
+      saveReaderLanguageChoice('de', 'it', 'en').settled
+    ).resolves.toBe('it')
+  })
+
+  it('settles to the earlier value when a follow is answered as a choice', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ lang: 'pt', chosen: true }), {
+        status: 200,
+      })
+    )
+    await expect(
+      saveReaderLanguageChoice('', 'it', 'pt').settled
+    ).resolves.toBe('it')
+  })
+
+  it('settles to the followed entry when the follow is answered as asked', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ lang: 'pt', chosen: false }), {
+        status: 200,
+      })
+    )
+    await expect(
+      saveReaderLanguageChoice('', 'it', 'pt').settled
+    ).resolves.toBe('')
   })
 
   it('follows the browsing language for the first entry', async () => {

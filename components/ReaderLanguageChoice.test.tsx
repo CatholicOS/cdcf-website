@@ -122,7 +122,7 @@ describe('ReaderLanguageChoice', () => {
     expect(select.disabled).toBe(true)
     expect(select.value).toBe('de')
     await act(async () => {
-      saved(new Response('{}'))
+      saved(new Response(JSON.stringify({ lang: 'de', chosen: true })))
     })
     expect(select.disabled).toBe(false)
     expect(select.value).toBe('de')
@@ -133,6 +133,22 @@ describe('ReaderLanguageChoice', () => {
     fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
       init?.method === 'PUT'
         ? new Response('', { status: 500 })
+        : new Response(JSON.stringify({ lang: 'it', chosen: true }))
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const { container } = renderDom(<ReaderLanguageChoice />)
+    await act(async () => {})
+    const select = container.querySelector('select') as HTMLSelectElement
+    pick(select, 'de')
+    await act(async () => {})
+    expect(select.value).toBe('it')
+    expect(select.disabled).toBe(false)
+  })
+
+  it('goes back to the earlier value when the save answers another state', async () => {
+    fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT'
+        ? new Response(JSON.stringify({ lang: 'de', chosen: false }))
         : new Response(JSON.stringify({ lang: 'it', chosen: true }))
     )
     vi.stubGlobal('fetch', fetchMock)
@@ -170,7 +186,7 @@ describe('ReaderLanguageChoice', () => {
     expect(puts()).toEqual([{ lang: 'de', chosen: true }])
 
     await act(async () => {
-      saved(new Response('{}'))
+      saved(new Response(JSON.stringify({ lang: 'de', chosen: true })))
     })
     expect(select.disabled).toBe(false)
     expect(select.value).toBe('de')

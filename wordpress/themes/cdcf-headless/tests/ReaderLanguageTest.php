@@ -151,4 +151,80 @@ final class ReaderLanguageTest extends TestCase
         $this->assertSame('reader_language_busy', $out->get_error_code());
         $this->assertSame(503, $out->get_error_data()['status']);
     }
+
+    /** A write that WordPress reports as failed and that stores nothing. */
+    private function loseWritesOf(string $key): void
+    {
+        Functions\when('error_log')->justReturn(true);
+        Functions\when('update_user_meta')->alias(function ($u, $k, $v) use ($key) {
+            if ($k === $key) {
+                return false;
+            }
+            $this->meta["$u:$k"] = $v;
+            return true;
+        });
+    }
+
+    public function test_a_choice_whose_flag_is_not_stored_is_not_acknowledged(): void
+    {
+        $this->loseWritesOf(CDCF_READER_LANGUAGE_CHOSEN_META);
+
+        $this->assertFalse(cdcf_set_reader_language(5, 'fr', true));
+    }
+
+    public function test_a_choice_whose_language_is_not_stored_is_not_acknowledged(): void
+    {
+        $this->meta['5:' . CDCF_READER_LANGUAGE_META] = 'de';
+        $this->loseWritesOf(CDCF_READER_LANGUAGE_META);
+
+        $this->assertFalse(cdcf_set_reader_language(5, 'fr', true));
+    }
+
+    public function test_a_browse_whose_language_is_not_stored_is_not_acknowledged(): void
+    {
+        $this->loseWritesOf(CDCF_READER_LANGUAGE_META);
+
+        $this->assertFalse(cdcf_set_reader_language(5, 'it', false));
+    }
+
+    public function test_a_follow_whose_choice_is_not_cleared_is_not_acknowledged(): void
+    {
+        $this->meta['5:' . CDCF_READER_LANGUAGE_META] = 'de';
+        $this->meta['5:' . CDCF_READER_LANGUAGE_CHOSEN_META] = '1';
+        Functions\when('delete_user_meta')->justReturn(false);
+        Functions\when('error_log')->justReturn(true);
+
+        $this->assertFalse(cdcf_set_reader_language(5, 'it', false, true));
+    }
+
+    public function test_an_unchanged_choice_is_acknowledged_from_what_is_read_back(): void
+    {
+        // update_user_meta answers false for a value it already holds.
+        $this->meta['5:' . CDCF_READER_LANGUAGE_META] = 'fr';
+        $this->meta['5:' . CDCF_READER_LANGUAGE_CHOSEN_META] = '1';
+        Functions\when('update_user_meta')->justReturn(false);
+
+        $this->assertSame(['lang' => 'fr', 'chosen' => true], cdcf_set_reader_language(5, 'fr', true));
+    }
+
+    public function test_the_read_back_skips_the_meta_cache(): void
+    {
+        cdcf_set_reader_language(5, 'fr', true);
+
+        $this->assertSame(['cache:5:user_meta', 'cache:5:user_meta'], array_values(array_filter(
+            $this->events,
+            static fn (string $e): bool => str_starts_with($e, 'cache:')
+        )));
+    }
+
+    public function test_put_answers_500_when_the_choice_did_not_persist(): void
+    {
+        $this->loseWritesOf(CDCF_READER_LANGUAGE_CHOSEN_META);
+
+        $out = cdcf_rest_reader_language_put($this->request(['lang' => 'fr', 'chosen' => true, 'follow' => false]));
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame('reader_language_not_saved', $out->get_error_code());
+        $this->assertSame(500, $out->get_error_data()['status']);
+    }
 }

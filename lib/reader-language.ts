@@ -59,11 +59,24 @@ export function pendingReaderLanguageChoice(): PendingReaderLanguageChoice | nul
   return pendingChoice
 }
 
+/** Whether WordPress answered with the state the save asked for. */
+async function holdsAsAsked(
+  res: Response,
+  asked: { lang: string; chosen: boolean }
+): Promise<boolean> {
+  if (!res.ok) return false
+  const state: unknown = await res.json().catch(() => null)
+  if (typeof state !== 'object' || state === null) return false
+  const { lang, chosen } = state as Record<string, unknown>
+  return lang === asked.lang && chosen === asked.chosen
+}
+
 /**
  * Save the reader's notice language ('' follows the browsing language
  * `locale`). Resolves to the value that holds afterwards: `next` once saved,
- * `previous` when the save failed. While one save is pending, another call
- * starts nothing and gets the pending one.
+ * `previous` when the save failed, including a success whose returned state
+ * is not the one asked for. While one save is pending, another call starts
+ * nothing and gets the pending one.
  */
 export function saveReaderLanguageChoice(
   next: string,
@@ -80,7 +93,11 @@ export function saveReaderLanguageChoice(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-    .then((res) => (res.ok ? next : previous))
+    .then(async (res) =>
+      (await holdsAsAsked(res, { lang: body.lang, chosen: body.chosen }))
+        ? next
+        : previous
+    )
     .catch(() => previous)
     .finally(() => {
       pendingChoice = null
