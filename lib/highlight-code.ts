@@ -1,7 +1,12 @@
 import hljs from 'highlight.js/lib/common'
 import dockerfile from 'highlight.js/lib/languages/dockerfile'
 import nginx from 'highlight.js/lib/languages/nginx'
-import { type DefaultTreeAdapterTypes, html, parseFragment } from 'parse5'
+import {
+  type DefaultTreeAdapterTypes,
+  html,
+  parseFragment,
+  type Token,
+} from 'parse5'
 
 // The common bundle has neither; GUESSES and `language-x` classes need them.
 hljs.registerLanguage('nginx', nginx)
@@ -32,6 +37,7 @@ const MIN_RELEVANCE = 5
 
 type Element = DefaultTreeAdapterTypes.Element
 type ChildNode = DefaultTreeAdapterTypes.ChildNode
+type Location = Token.Location
 
 const isElement = (node: ChildNode): node is Element => 'tagName' in node
 const isText = (node: ChildNode): node is DefaultTreeAdapterTypes.TextNode =>
@@ -45,10 +51,15 @@ function classTokens(el: Element): string[] {
   return value.split(CLASS_SEPARATOR).filter(Boolean)
 }
 
+const LANGUAGE_CLASS = /^lang(?:uage)?-([\w+#-]+)$/i
+
+/** The first `language-…` (or `lang-…`) class naming a known language. */
 function namedLanguage(code: Element): string | null {
-  const cls = classTokens(code).join(' ')
-  const name = /(?:^|\s)lang(?:uage)?-([\w+#-]+)/i.exec(cls)?.[1]
-  return name && hljs.getLanguage(name) ? name.toLowerCase() : null
+  for (const token of classTokens(code)) {
+    const name = LANGUAGE_CLASS.exec(token)?.[1]
+    if (name && hljs.getLanguage(name)) return name.toLowerCase()
+  }
+  return null
 }
 
 /** A value escaped for a double-quoted attribute. */
@@ -56,22 +67,60 @@ const escapeAttribute = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 
 /**
- * The opening tag of the code element, its attributes as parsed with the
- * highlighting classes merged into its class tokens.
+ * The splice giving the code element its highlighting classes: the class
+ * attribute's own source replaced with the merged tokens, or, without one, a
+ * class attribute inserted after the tag name. The rest of the opening tag
+ * (other attributes, their quoting and entities, the case of the tag name)
+ * stays as it was. Null when parse5 gives no location for the class.
  */
-function openingTag(code: Element, language: string): string {
+function classSplice(
+  code: Element,
+  startTag: Location,
+  language: string
+): Splice | null {
   const kept = classTokens(code)
   const added = ['hljs', `language-${language}`].filter(
     (c) => !kept.includes(c)
   )
-  const classes = kept.concat(added).join(' ')
-  const attrs = code.attrs.map((a) =>
-    a.name === 'class' ? { name: a.name, value: classes } : a
+  const text = `class="${escapeAttribute(kept.concat(added).join(' '))}"`
+  if (!code.attrs.some((a) => a.name === 'class')) {
+    const at = startTag.startOffset + '<code'.length
+    return { start: at, end: at, text: ` ${text}` }
+  }
+  const range = code.sourceCodeLocation?.attrs?.class
+  if (
+    !range ||
+    range.startOffset <= startTag.startOffset ||
+    range.endOffset > startTag.endOffset
   )
-  if (!attrs.some((a) => a.name === 'class'))
-    attrs.push({ name: 'class', value: classes })
-  const text = attrs.map((a) => ` ${a.name}="${escapeAttribute(a.value)}"`)
-  return `<code${text.join('')}>`
+    return null
+  return { start: range.startOffset, end: range.endOffset, text }
+}
+
+/**
+ * Whether the code element's tags lie in the source between the pre
+ * element's own tags, and its start tag is really a `<code` tag there. An
+ * element the parser reconstructed (a code element left open in an earlier
+ * block) carries locations that do not, and is skipped.
+ */
+function insideBlock(
+  source: string,
+  pre: Element,
+  startTag: Location,
+  endTag: Location
+): boolean {
+  const preStart = pre.sourceCodeLocation?.startTag
+  const preEnd = pre.sourceCodeLocation?.endTag
+  return (
+    !!preStart &&
+    !!preEnd &&
+    startTag.startOffset >= preStart.endOffset &&
+    endTag.endOffset <= preEnd.startOffset &&
+    startTag.endOffset <= endTag.startOffset &&
+    source
+      .slice(startTag.startOffset, startTag.startOffset + 5)
+      .toLowerCase() === '<code'
+  )
 }
 
 /**
@@ -152,11 +201,12 @@ type Splice = { start: number; end: number; text: string }
  *
  * The HTML is parsed with parse5, so only real elements are blocks (never
  * text inside an attribute), and attributes are read as the browser would.
- * Only the opening tag and the content of each coloured code element are
- * rewritten, in the source string itself; every other byte of the article
- * stays as it came, so nothing outside the blocks is normalised. A code
- * element without an end tag in the source is left plain. HTML without a
- * block, or whose blocks all stay plain, is returned as the same string.
+ * Only the class attribute and the content of each coloured code element
+ * are rewritten, in the source string itself; every other byte of the
+ * article stays as it came, so nothing else is normalised. A code element
+ * without an end tag in the source, or whose tags the parser carried over
+ * from another block, is left plain. HTML without a block, or whose blocks
+ * all stay plain, is returned as the same string.
  */
 export function highlightCode(source: string): string {
   if (!/<pre/i.test(source)) return source
@@ -167,14 +217,13 @@ export function highlightCode(source: string): string {
     const startTag = code?.sourceCodeLocation?.startTag
     const endTag = code?.sourceCodeLocation?.endTag
     if (!code || !startTag || !endTag) continue
+    if (!insideBlock(source, pre, startTag, endTag)) continue
     const text = code.childNodes.map((n) => (isText(n) ? n.value : '')).join('')
     const result = colour(text, namedLanguage(code))
     if (!result) continue
-    splices.push({
-      start: startTag.startOffset,
-      end: startTag.endOffset,
-      text: openingTag(code, result.language),
-    })
+    const classes = classSplice(code, startTag, result.language)
+    if (!classes) continue
+    splices.push(classes)
     splices.push({
       start: startTag.endOffset,
       end: endTag.startOffset,

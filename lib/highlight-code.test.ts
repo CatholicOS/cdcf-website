@@ -60,6 +60,29 @@ describe('highlightCode', () => {
     expect(out).toContain('<span class="hljs-keyword">def</span>')
   })
 
+  it.each([
+    ['language-foo language-python', 'def'],
+    ['lang-x language-js', 'const'],
+  ])('uses the first language it knows in %s', (cls, keyword) => {
+    const out = highlightCode(
+      block(
+        keyword === 'def' ? 'def f():\n    return 1' : 'const x = 1',
+        ` class="${cls}"`
+      )
+    )
+    expect(out).toContain(`<code class="${cls} hljs">`)
+    expect(attr(codeOf(out), 'class')).toBe(`${cls} hljs`)
+    expect(out).toContain(`<span class="hljs-keyword">${keyword}</span>`)
+  })
+
+  it('reads only whole language class tokens', () => {
+    const out = highlightCode(
+      block('def f():\n    return 1', ' class="not-language-python"')
+    )
+    expect(out).not.toContain('language-python hljs')
+    expect(out).not.toContain('hljs-keyword">def')
+  })
+
   it('guesses when the named language is unknown', () => {
     const out = highlightCode(
       block(
@@ -180,7 +203,7 @@ describe('highlightCode', () => {
     )
   })
 
-  it('escapes the attribute values of the code element', () => {
+  it('keeps the other attribute values of the code element as written', () => {
     const out = highlightCode(
       block(
         'const x = 1',
@@ -188,7 +211,7 @@ describe('highlightCode', () => {
       )
     )
     expect(out).toBe(
-      '<pre><code class="language-javascript hljs" title="say &quot;hi&quot; &amp; go" data-u="a&amp;b">' +
+      `<pre><code class="language-javascript hljs" title='say "hi" &amp; go' data-u=a&amp;b>` +
         '<span class="hljs-keyword">const</span> x = <span class="hljs-number">1</span>' +
         '</code></pre>'
     )
@@ -202,7 +225,7 @@ describe('highlightCode', () => {
     const html = `<pre><code class=${q}language-javascript${q} title=${q}a > b${q}>const x = 1</code></pre><p>After</p>`
     const out = highlightCode(html)
     expect(out).toBe(
-      '<pre><code class="language-javascript hljs" title="a > b">' +
+      `<pre><code class="language-javascript hljs" title=${q}a > b${q}>` +
         '<span class="hljs-keyword">const</span> x = <span class="hljs-number">1</span>' +
         '</code></pre><p>After</p>'
     )
@@ -251,6 +274,52 @@ describe('highlightCode', () => {
     expect(attr(codeOf(out), 'class')).toBe('hljs language-bash')
   })
 
+  it('keeps an unrelated attribute verbatim', () => {
+    const out = highlightCode(block('{}', ' data-x="a&#13;b"'))
+    expect(out).toMatch(
+      /^<pre><code class="hljs language-json" data-x="a&#13;b">/
+    )
+    expect(attr(codeOf(out), 'data-x')).toBe('a\rb')
+  })
+
+  it('keeps the case of the tag and its attributes', () => {
+    const out = highlightCode('<pre><CODE ID=x>{}</CODE></pre>')
+    expect(out).toMatch(/^<pre><CODE class="hljs language-json" ID=x>/)
+    expect(out).toMatch(/<\/CODE><\/pre>$/)
+  })
+
+  it('fills a valueless class attribute in place', () => {
+    const out = highlightCode(block('{}', ' id=a class data-y'))
+    expect(out).toMatch(/^<pre><code id=a class="hljs language-json" data-y>/)
+  })
+
+  it('merges into a single-quoted class holding double quotes', () => {
+    const out = highlightCode(block('{}', ` class='a "b"' title='t'`))
+    expect(out).toMatch(
+      /^<pre><code class="a &quot;b&quot; hljs language-json" title='t'>/
+    )
+    expect(attr(codeOf(out), 'class')?.split(' ')).toEqual([
+      'a',
+      '"b"',
+      'hljs',
+      'language-json',
+    ])
+  })
+
+  it('inserts the class after the tag name when there is none', () => {
+    const out = highlightCode(block('{}', ' id="z"/'))
+    expect(out).toMatch(/^<pre><code class="hljs language-json" id="z"\/>/)
+  })
+
+  it('leaves a duplicate attribute as it was', () => {
+    const out = highlightCode(
+      block('{}', ' class="language-json" class="foo" id=1 id=2')
+    )
+    expect(out).toMatch(
+      /^<pre><code class="language-json hljs" class="foo" id=1 id=2>/
+    )
+  })
+
   it('keeps quote characters in existing class tokens', () => {
     const out = highlightCode(
       block('const x = 1', ` class='language-javascript token"quoted'`)
@@ -278,7 +347,7 @@ describe('highlightCode', () => {
       block('{\n  &quot;name&quot;: &quot;cdcf&quot;\n}') +
       '<blockquote><p>Done.<br/></p></blockquote>'
     const out = highlightCode(article)
-    expect(out).toContain(`<code data-x="1" class="hljs language-bash">`)
+    expect(out).toContain(`<CODE class="hljs language-bash" data-x='1'>`)
     expect(out).toContain('language-json')
     const codeElement = /<code\b[^>]*>[\s\S]*?<\/code>/gi
     const outside = (html: string) => html.split(codeElement)
@@ -317,6 +386,20 @@ describe('highlightCode', () => {
 
   it('skips a code element without an end tag', () => {
     const html = '<pre><code class="language-json">{}</pre><p>After</p>'
+    expect(highlightCode(html)).toBe(html)
+  })
+
+  it.each([
+    '<pre><code>{}</pre><p>Keep</p><pre>{}</code></pre>',
+    '<pre><code class="language-json">{}</pre><p>Keep</p><pre>{}</code></pre>',
+    '<pre><code>{}</pre><pre>{}</code></pre>',
+    '<p><code>a</p><pre>{}</code></pre>',
+  ])('skips a code element reconstructed across blocks: %s', (html) => {
+    expect(highlightCode(html)).toBe(html)
+  })
+
+  it('skips a block whose pre element is not closed', () => {
+    const html = '<pre><code class="language-json">{}</code>'
     expect(highlightCode(html)).toBe(html)
   })
 
