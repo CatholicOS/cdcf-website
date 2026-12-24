@@ -61,6 +61,7 @@ export default function AuthButton() {
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
   const [hasReviewAccess, setHasReviewAccess] = useState(false)
+  const [isWriter, setIsWriter] = useState(false)
   const signingOut = useRef(false)
   const closeTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -143,6 +144,22 @@ export default function AuthButton() {
       })
       .catch(() => {
         /* aborted or network error — leave hasReviewAccess as-is */
+      })
+    return () => controller.abort()
+  }, [status])
+
+  // And for those who may write articles.
+  useEffect(() => {
+    if (status !== 'authenticated') return
+    const controller = new AbortController()
+    fetch('/api/my-articles/check', {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => setIsWriter(body?.writer === true))
+      .catch(() => {
+        /* aborted or network error — leave isWriter as-is */
       })
     return () => controller.abort()
   }, [status])
@@ -238,6 +255,16 @@ export default function AuthButton() {
                 className="block px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
               >
                 {t('editMyBio')}
+              </Link>
+            )}
+            {isWriter && (
+              <Link
+                href="/my-articles"
+                role="menuitem"
+                onClick={() => setIsOpen(false)}
+                className="block px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+              >
+                {t('myArticles')}
               </Link>
             )}
             {hasReviewAccess && (

@@ -15,6 +15,7 @@ if (!defined('ABSPATH')) {
 // WP's time-unit constants the abuse-check helpers use in
 // set_transient TTL arguments.
 if (!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS', 60);
+if (!defined('YEAR_IN_SECONDS'))   define('YEAR_IN_SECONDS', 31536000);
 if (!defined('HOUR_IN_SECONDS'))   define('HOUR_IN_SECONDS', 3600);
 if (!defined('DAY_IN_SECONDS'))    define('DAY_IN_SECONDS', 86400);
 if (!defined('ARRAY_A'))           define('ARRAY_A', 'ARRAY_A');
@@ -264,6 +265,7 @@ require_once __DIR__ . '/../includes/handlers/submit-project.php';
 require_once __DIR__ . '/../includes/handlers/create-user.php';
 require_once __DIR__ . '/../includes/handlers/author-team-member.php';
 require_once __DIR__ . '/../includes/handlers/my-team-member.php';
+require_once __DIR__ . '/../includes/handlers/my-articles.php';
 require_once __DIR__ . '/../includes/review/schema.php';
 require_once __DIR__ . '/../includes/review/membership.php';
 require_once __DIR__ . '/../includes/review/referral.php';
@@ -288,6 +290,7 @@ require_once __DIR__ . '/../includes/handlers/notifications.php';
 require_once __DIR__ . '/../includes/notices/reader-language.php';
 require_once __DIR__ . '/../includes/notices/preferences.php';
 require_once __DIR__ . '/../includes/notices/new-article.php';
+require_once __DIR__ . '/../includes/scheduled-publish.php';
 require_once __DIR__ . '/../includes/push/subscriptions.php';
 require_once __DIR__ . '/../includes/handlers/push.php';
 require_once __DIR__ . '/../includes/push/strings.php';
@@ -355,6 +358,7 @@ require_once __DIR__ . '/stubs/AbstractBaseJobStub.php';
 require_once __DIR__ . '/stubs/PhpMailerSmtpStub.php';
 require_once __DIR__ . '/../includes/review/email-job.php';
 require_once __DIR__ . '/../includes/notices/notice-job.php';
+require_once __DIR__ . '/../includes/scheduled-publish-job.php';
 
 // Shared base classes. PHPUnit doesn't autoload test files via PSR-4,
 // so concrete subclasses can only find their parent if it's been

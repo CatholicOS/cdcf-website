@@ -1,0 +1,320 @@
+<?php
+/**
+ * Articles written on the website (/my-articles), for users who may write
+ * articles in WordPress. WordPress's own capabilities decide what each user
+ * can do: an author publishes, a contributor submits for review.
+ *
+ * Only an article last written here can be edited here: one from wp-admin or
+ * Substack may hold blocks and markup the website's editor would lose. The
+ * hash of the content as saved here (CDCF_WEB_EDITOR_META) tells them apart.
+ *
+ *   GET   /cdcf/v1/my-articles               the caller's own originals, newest first
+ *   POST  /cdcf/v1/my-articles               a new draft { lang }
+ *   GET   /cdcf/v1/my-articles/{id}          one article, to edit
+ *   PATCH /cdcf/v1/my-articles/{id}          save, and publish, schedule or take back to draft
+ *   POST  /cdcf/v1/my-articles/{id}/images   multipart `file`, `alt`
+ */
+
+defined('ABSPATH') || exit;
+
+const CDCF_WEB_EDITOR_META = '_cdcf_web_editor';
+const CDCF_MY_ARTICLES_PER_PAGE = 20;
+/** save: keep the status. draft: withdraw a scheduled or submitted article. */
+const CDCF_MY_ARTICLE_ACTIONS = ['save', 'publish', 'schedule', 'draft'];
+const CDCF_ARTICLE_IMAGE_MAX_BYTES = 5242880;
+const CDCF_ARTICLE_IMAGE_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+
+function cdcf_my_articles_permission(): bool {
+    return current_user_can('edit_posts');
+}
+
+/** What the caller may do with their articles. */
+function cdcf_my_articles_can(): array {
+    return ['publish' => current_user_can('publish_posts'), 'upload' => current_user_can('upload_files')];
+}
+
+/** Whether the content is as the website's editor saved it. */
+function cdcf_article_is_web_edited(WP_Post $post): bool {
+    return hash_equals(md5($post->post_content), (string) get_post_meta($post->ID, CDCF_WEB_EDITOR_META, true));
+}
+
+/** Changes whenever anything edited here changes, wherever it was changed. */
+function cdcf_article_version(WP_Post $post): string {
+    return md5((string) wp_json_encode([
+        $post->post_title,
+        $post->post_content,
+        $post->post_excerpt,
+        $post->post_status,
+        cdcf_article_scheduled_at($post),
+        (int) get_post_thumbnail_id($post->ID),
+    ]));
+}
+
+/** When a scheduled article goes public, in ISO 8601; '' for any other. */
+function cdcf_article_scheduled_at(WP_Post $post): string {
+    return $post->post_status === 'future' ? str_replace(' ', 'T', $post->post_date_gmt) . 'Z' : '';
+}
+
+/** WordPress stores `&` as an entity for users without `unfiltered_html`. */
+function cdcf_article_plain(string $text): string {
+    return html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+}
+
+function cdcf_present_my_article(WP_Post $post): array {
+    return [
+        'id'         => $post->ID,
+        'title'      => cdcf_article_plain($post->post_title),
+        'status'     => $post->post_status,
+        'lang'       => cdcf_new_article_language($post->ID),
+        'modified'   => (string) get_post_modified_time('c', false, $post),
+        'publish_at' => cdcf_article_scheduled_at($post),
+        'link'       => $post->post_status === 'publish' ? (string) get_permalink($post) : '',
+        'editable'   => cdcf_article_is_web_edited($post) && current_user_can('edit_post', $post->ID),
+    ];
+}
+
+function cdcf_present_my_article_full(WP_Post $post): array {
+    $cover = (int) get_post_thumbnail_id($post->ID);
+    return cdcf_present_my_article($post) + [
+        'content'   => $post->post_content,
+        'excerpt'   => cdcf_article_plain($post->post_excerpt),
+        'cover'     => $cover > 0 ? cdcf_present_article_image($cover) : null,
+        'version'   => cdcf_article_version($post),
+        'translate' => (string) get_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, true) === '1',
+        'can'       => cdcf_my_articles_can(),
+    ];
+}
+
+function cdcf_present_article_image(int $id): array {
+    return [
+        'id'  => $id,
+        'url' => (string) (wp_get_attachment_image_url($id, 'large') ?: wp_get_attachment_url($id)),
+        'alt' => (string) get_post_meta($id, '_wp_attachment_image_alt', true),
+    ];
+}
+
+/**
+ * The caller's own article, editable here.
+ *
+ * @return WP_Post|WP_Error
+ */
+function cdcf_get_my_article(int $id) {
+    $post = $id > 0 ? get_post($id) : null;
+    if (!$post instanceof WP_Post || $post->post_type !== 'post' || $post->post_status === 'trash'
+        || (int) $post->post_author !== get_current_user_id()) {
+        return new WP_Error('article_not_found', 'No such article.', ['status' => 404]);
+    }
+    if (!current_user_can('edit_post', $id)) {
+        return new WP_Error('article_forbidden', 'You may no longer edit this article.', ['status' => 403]);
+    }
+    if (!cdcf_article_is_web_edited($post)) {
+        return new WP_Error('edit_in_wordpress', 'This article was last edited in WordPress, and can only be edited there.', ['status' => 409]);
+    }
+    return $post;
+}
+
+function cdcf_rest_my_articles_list(WP_REST_Request $request) {
+    $query = new WP_Query([
+        'post_type'      => 'post',
+        'author'         => get_current_user_id(),
+        'post_status'    => ['draft', 'pending', 'future', 'publish'],
+        'orderby'        => 'modified',
+        'order'          => 'DESC',
+        'posts_per_page' => CDCF_MY_ARTICLES_PER_PAGE,
+        'paged'          => max(1, (int) $request['page']),
+        // Every language; Polylang would otherwise pick one.
+        'lang'           => '',
+        // Originals only: translations are made by the translation job.
+        'meta_query'     => [
+            'relation' => 'OR',
+            ['key' => 'translated_from', 'compare' => 'NOT EXISTS'],
+            ['key' => 'translated_from', 'value' => ''],
+        ],
+    ]);
+    return rest_ensure_response([
+        'articles' => array_map('cdcf_present_my_article', $query->posts),
+        'has_more' => max(1, (int) $request['page']) < (int) $query->max_num_pages,
+        'can'      => cdcf_my_articles_can(),
+    ]);
+}
+
+function cdcf_rest_my_articles_create(WP_REST_Request $request) {
+    $lang = (string) $request['lang'];
+    if (!function_exists('pll_languages_list') || !function_exists('pll_set_post_language')) {
+        return new WP_Error('polylang_missing', 'Polylang is not active.', ['status' => 500]);
+    }
+    if (!in_array($lang, (array) pll_languages_list(['fields' => 'slug']), true)) {
+        return new WP_Error('invalid_lang', 'Unknown language.', ['status' => 400]);
+    }
+    // WordPress refuses a post with no title, content and excerpt.
+    add_filter('wp_insert_post_empty_content', '__return_false', 99);
+    $id = wp_insert_post([
+        'post_type'   => 'post',
+        'post_status' => 'draft',
+        'post_author' => get_current_user_id(),
+    ], true);
+    remove_filter('wp_insert_post_empty_content', '__return_false', 99);
+    if (is_wp_error($id)) {
+        return new WP_Error('article_not_saved', 'The article could not be created.', ['status' => 500]);
+    }
+    pll_set_post_language($id, $lang);
+    update_post_meta($id, CDCF_WEB_EDITOR_META, md5(''));
+    return new WP_REST_Response(['id' => $id], 201);
+}
+
+function cdcf_rest_my_articles_get(WP_REST_Request $request) {
+    $post = cdcf_get_my_article((int) $request['id']);
+    return is_wp_error($post) ? $post : rest_ensure_response(cdcf_present_my_article_full($post));
+}
+
+/**
+ * Save, and optionally change the status, under a per-article lock: two saves at the
+ * same time cannot both pass the version check.
+ */
+function cdcf_rest_my_articles_update(WP_REST_Request $request) {
+    global $wpdb;
+    $lock = 'cdcf_my_article_' . (int) $request['id'];
+    if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, 2)) !== '1') {
+        return new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
+    }
+    try {
+        // Read the database, not what this request cached before the lock.
+        clean_post_cache((int) $request['id']);
+        $saved = cdcf_save_my_article($request);
+    } finally {
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+    }
+    if (is_wp_error($saved)) {
+        return $saved;
+    }
+
+    $queued = [];
+    $failed = false;
+    // One not yet public is translated when it goes public.
+    if ($request['translate'] && $saved->post_status === 'publish') {
+        $result = cdcf_translate_all_caller_denied($saved->ID) ?? cdcf_enqueue_all_translations($saved->ID);
+        $failed = is_wp_error($result) || $result['errors'] !== [];
+        $queued = is_wp_error($result) ? [] : $result['queued'];
+    }
+    return rest_ensure_response(cdcf_present_my_article_full($saved) + [
+        'queued'             => $queued,
+        'translation_failed' => $failed,
+    ]);
+}
+
+/** The post dates for a publication time; WordPress ignores a draft's without `edit_date`. */
+function cdcf_article_dates(int $time): array {
+    $gmt = gmdate('Y-m-d H:i:s', $time);
+    return ['post_date_gmt' => $gmt, 'post_date' => get_date_from_gmt($gmt), 'edit_date' => true];
+}
+
+/** @return WP_Post|WP_Error The article as stored. */
+function cdcf_save_my_article(WP_REST_Request $request) {
+    $post = cdcf_get_my_article((int) $request['id']);
+    if (is_wp_error($post)) {
+        return $post;
+    }
+    if (!hash_equals(cdcf_article_version($post), (string) $request['version'])) {
+        return new WP_Error('article_changed', 'The article was changed elsewhere since you opened it.', ['status' => 409]);
+    }
+    $title   = (string) $request['title'];
+    $content = (string) $request['content'];
+    $cover   = (int) $request['cover_id'];
+    $action  = (string) $request['action'];
+    $status  = $post->post_status;
+    $dates   = [];
+    if ($action === 'draft') {
+        if ($status === 'publish') {
+            return new WP_Error('article_published', 'A published article is withdrawn in WordPress.', ['status' => 409]);
+        }
+        $status = 'draft';
+    } elseif ($action === 'publish' && $status !== 'publish') {
+        $status = current_user_can('publish_post', $post->ID) ? 'publish' : 'pending';
+        // Now, also for one that was scheduled.
+        $dates = cdcf_article_dates(time());
+    } elseif ($action === 'schedule') {
+        if ($status === 'publish') {
+            return new WP_Error('article_published', 'The article is already published.', ['status' => 409]);
+        }
+        if (!current_user_can('publish_post', $post->ID)) {
+            return new WP_Error('article_forbidden', 'You may not publish articles.', ['status' => 403]);
+        }
+        // WordPress publishes at once what is less than a minute ahead.
+        $at = rest_parse_date((string) $request['publish_at']);
+        if ($at === false || $at < time() + 2 * MINUTE_IN_SECONDS || $at > time() + YEAR_IN_SECONDS) {
+            return new WP_Error('invalid_date', 'Choose a time at least two minutes from now, within a year.', ['status' => 400]);
+        }
+        $status = 'future';
+        $dates  = cdcf_article_dates($at);
+    }
+    if ($status !== 'draft'
+        && (trim($title) === '' || (trim(wp_strip_all_tags($content)) === '' && !str_contains($content, '<img')))) {
+        return new WP_Error('article_incomplete', 'A published, scheduled or submitted article needs a title and a text.', ['status' => 400]);
+    }
+    if ($cover > 0 && $cover !== (int) get_post_thumbnail_id($post->ID)
+        && (!wp_attachment_is_image($cover) || !current_user_can('edit_post', $cover))) {
+        return new WP_Error('invalid_cover', 'The cover must be an image you uploaded.', ['status' => 400]);
+    }
+
+    // Before publishing, whose hooks may already read it.
+    if ($cover > 0) {
+        set_post_thumbnail($post->ID, $cover);
+    } else {
+        delete_post_thumbnail($post->ID);
+    }
+    // Read by cdcf_translate_on_publish(); one published now is translated by the caller.
+    if ($request['translate'] && in_array($status, ['future', 'pending'], true)) {
+        update_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, '1');
+    } else {
+        delete_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
+    }
+    $id = wp_update_post(wp_slash([
+        'ID'           => $post->ID,
+        'post_title'   => $title,
+        'post_content' => $content,
+        'post_excerpt' => (string) $request['excerpt'],
+        'post_status'  => $status,
+    ] + $dates), true);
+    if (is_wp_error($id)) {
+        return new WP_Error('article_not_saved', 'The article could not be saved.', ['status' => 500]);
+    }
+    $saved = get_post($post->ID);
+    update_post_meta($post->ID, CDCF_WEB_EDITOR_META, md5($saved->post_content));
+    return $saved;
+}
+
+function cdcf_rest_my_articles_image(WP_REST_Request $request) {
+    $post = cdcf_get_my_article((int) $request['id']);
+    if (is_wp_error($post)) {
+        return $post;
+    }
+    if (!current_user_can('upload_files')) {
+        return new WP_Error('upload_forbidden', 'You may not upload images.', ['status' => 403]);
+    }
+    $file  = $request->get_file_params()['file'] ?? null;
+    $error = is_array($file) ? (int) $file['error'] : UPLOAD_ERR_NO_FILE;
+    if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
+        || ($error === UPLOAD_ERR_OK && (int) $file['size'] > CDCF_ARTICLE_IMAGE_MAX_BYTES)) {
+        return new WP_Error('file_too_large', 'The image is too large.', ['status' => 413]);
+    }
+    if ($error !== UPLOAD_ERR_OK || !cdcf_review_is_uploaded_file((string) $file['tmp_name'])) {
+        return new WP_Error('upload_failed', 'The upload did not complete.', ['status' => 400]);
+    }
+    // The content decides, not the name; SVG is left out as it can hold scripts.
+    $ext = CDCF_ARTICLE_IMAGE_TYPES[(string) wp_get_image_mime((string) $file['tmp_name'])] ?? null;
+    if ($ext === null) {
+        return new WP_Error('unsupported_type', 'Only PNG, JPEG, WebP and GIF images can be used.', ['status' => 400]);
+    }
+    if (!function_exists('media_handle_sideload')) {
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+        require_once ABSPATH . 'wp-admin/includes/media.php';
+        require_once ABSPATH . 'wp-admin/includes/image.php';
+    }
+    $base = sanitize_file_name(pathinfo((string) $file['name'], PATHINFO_FILENAME)) ?: 'image';
+    $id   = media_handle_sideload(['name' => "{$base}.{$ext}", 'tmp_name' => (string) $file['tmp_name']], $post->ID);
+    if (is_wp_error($id)) {
+        return new WP_Error('store_failed', 'The image could not be saved.', ['status' => 500]);
+    }
+    update_post_meta($id, '_wp_attachment_image_alt', wp_slash((string) $request['alt']));
+    return new WP_REST_Response(cdcf_present_article_image((int) $id), 201);
+}

@@ -1,0 +1,303 @@
+<?php
+
+declare(strict_types=1);
+
+use Brain\Monkey;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\TestCase;
+
+/** Tests for includes/handlers/my-articles.php. */
+final class MyArticlesTest extends TestCase
+{
+    private FakeWpdb $wpdb;
+    /** @var array<int, WP_Post> */
+    private array $posts = [];
+    /** @var array<string, mixed> */
+    private array $meta = [];
+    /** @var array<int, int> */
+    private array $covers = [];
+    /** @var list<string> capabilities the caller lacks */
+    private array $denied = [];
+    /** @var list<int> */
+    private array $translated = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Monkey\setUp();
+        $GLOBALS['wpdb'] = $this->wpdb = new FakeWpdb();
+        $this->wpdb->grantLocks = true;
+        $this->posts = $this->meta = $this->covers = $this->denied = $this->translated = [];
+        Functions\when('get_current_user_id')->justReturn(7);
+        Functions\when('current_user_can')->alias(fn(string $cap) => !in_array($cap, $this->denied, true));
+        Functions\when('get_post')->alias(fn(int $id) => $this->posts[$id] ?? null);
+        Functions\when('get_post_meta')->alias(fn($id, $key) => $this->meta["$id:$key"] ?? '');
+        Functions\when('update_post_meta')->alias(function ($id, $key, $value): bool {
+            $this->meta["$id:$key"] = $value;
+            return true;
+        });
+        Functions\when('get_post_thumbnail_id')->alias(fn($id) => $this->covers[$id] ?? 0);
+        Functions\when('set_post_thumbnail')->alias(function ($id, $cover): bool {
+            $this->covers[$id] = $cover;
+            return true;
+        });
+        Functions\when('delete_post_thumbnail')->alias(function ($id): bool {
+            unset($this->covers[$id]);
+            return true;
+        });
+        Functions\when('wp_attachment_is_image')->alias(static fn(int $id) => $id === 90);
+        Functions\when('wp_get_attachment_image_url')->alias(static fn(int $id) => "https://cms.example.org/$id.jpg");
+        Functions\when('wp_json_encode')->alias('json_encode');
+        Functions\when('wp_strip_all_tags')->alias('strip_tags');
+        Functions\when('wp_slash')->returnArg(1);
+        Functions\when('clean_post_cache')->justReturn(null);
+        Functions\when('get_post_modified_time')->justReturn('2026-12-25T00:00:00+00:00');
+        Functions\when('get_permalink')->justReturn('https://www.example.org/blog/x');
+        Functions\when('cdcf_new_article_language')->justReturn('it');
+        Functions\when('rest_ensure_response')->returnArg(1);
+        Functions\when('delete_post_meta')->alias(function ($id, $key): bool {
+            unset($this->meta["$id:$key"]);
+            return true;
+        });
+        Functions\when('rest_parse_date')->alias(static fn(string $d) => preg_match('/^\d{4}-\d\d-\d\dT/', $d) ? strtotime($d) : false);
+        Functions\when('get_date_from_gmt')->returnArg(1);
+        Functions\when('wp_update_post')->alias(function (array $data): int {
+            foreach (array_diff_key($data, ['post_date' => 1, 'edit_date' => 1]) as $key => $value) {
+                $this->posts[$data['ID']]->$key = $value;
+            }
+            return $data['ID'];
+        });
+        Functions\when('cdcf_translate_all_caller_denied')->justReturn(null);
+        Functions\when('cdcf_enqueue_all_translations')->alias(function (int $id): array {
+            $this->translated[] = $id;
+            return ['queued' => ['en', 'de'], 'errors' => []];
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        unset($GLOBALS['wpdb']);
+        Monkey\tearDown();
+        parent::tearDown();
+    }
+
+    private function article(array $over = [], bool $web = true): WP_Post
+    {
+        $post = new WP_Post();
+        foreach ($over + ['ID' => 5, 'post_title' => 'T', 'post_content' => '<p>x</p>', 'post_status' => 'draft', 'post_author' => 7] as $key => $value) {
+            $post->$key = $value;
+        }
+        $this->posts[$post->ID] = $post;
+        if ($web) {
+            $this->meta["{$post->ID}:" . CDCF_WEB_EDITOR_META] = md5($post->post_content);
+        }
+        return $post;
+    }
+
+    private function request(array $params): WP_REST_Request
+    {
+        $r = new WP_REST_Request();
+        foreach ($params as $key => $value) {
+            $r->set_param($key, $value);
+        }
+        return $r;
+    }
+
+    private function save(array $over = []): mixed
+    {
+        return cdcf_rest_my_articles_update($this->request($over + [
+            'id' => 5, 'version' => cdcf_article_version($this->posts[5]), 'title' => 'New', 'content' => '<p>new</p>',
+            'excerpt' => 'e', 'cover_id' => 0, 'action' => 'save', 'publish_at' => '', 'translate' => false,
+        ]));
+    }
+
+    private function refusal(mixed $answer): array
+    {
+        $this->assertInstanceOf(WP_Error::class, $answer);
+        return [$answer->get_error_code(), $answer->get_error_data()['status']];
+    }
+
+    public function test_only_the_author_s_own_article_can_be_read(): void
+    {
+        $get = fn() => cdcf_rest_my_articles_get($this->request(['id' => 5]));
+        $this->assertSame(['article_not_found', 404], $this->refusal($get()));
+        foreach ([['post_author' => 8], ['post_type' => 'page'], ['post_status' => 'trash']] as $over) {
+            $this->article($over);
+            $this->assertSame(['article_not_found', 404], $this->refusal($get()));
+        }
+        $this->article(['post_title' => 'Faith &amp; code']);
+        $this->assertSame(['Faith & code', '<p>x</p>'], [$get()['title'], $get()['content']]);
+        $this->denied = ['edit_post'];
+        $this->assertSame(['article_forbidden', 403], $this->refusal($get()));
+    }
+
+    public function test_an_article_changed_in_wordpress_is_not_editable_here(): void
+    {
+        $post = $this->article();
+        $post->post_content = '<!-- wp:gallery -->';
+
+        $this->assertFalse(cdcf_present_my_article($post)['editable']);
+        $this->assertSame(['edit_in_wordpress', 409], $this->refusal($this->save()));
+        $this->article([], false);
+        $this->meta = [];
+        $this->assertSame(['edit_in_wordpress', 409], $this->refusal($this->save()));
+    }
+
+    public function test_a_save_stores_the_draft_and_stays_editable(): void
+    {
+        $this->article();
+        $before = cdcf_article_version($this->posts[5]);
+
+        $saved = $this->save(['cover_id' => 90]);
+
+        $this->assertSame(['New', '<p>new</p>', 'draft', true], [$saved['title'], $saved['content'], $saved['status'], $saved['editable']]);
+        $this->assertSame(90, $saved['cover']['id']);
+        $this->assertNotSame($before, $saved['version']);
+        $this->assertSame([], $this->translated);
+        $this->assertSame(['get:cdcf_my_article_5', 'release:cdcf_my_article_5'], $this->wpdb->locks);
+    }
+
+    public function test_a_stale_version_or_a_busy_lock_changes_nothing(): void
+    {
+        $this->article();
+        $this->assertSame(['article_changed', 409], $this->refusal($this->save(['version' => 'old'])));
+        $this->wpdb->grantLocks = false;
+        $this->wpdb->results = ['0'];
+        $this->assertSame(['article_busy', 409], $this->refusal($this->save()));
+        $this->assertSame('T', $this->posts[5]->post_title);
+    }
+
+    public function test_publishing_queues_the_translations_when_asked(): void
+    {
+        $this->article();
+        $saved = $this->save(['action' => 'publish', 'translate' => true]);
+
+        $this->assertSame(['publish', ['en', 'de'], false], [$saved['status'], $saved['queued'], $saved['translation_failed']]);
+        $this->assertSame([5], $this->translated);
+    }
+
+    public function test_a_translation_that_cannot_be_queued_does_not_undo_publishing(): void
+    {
+        $this->article();
+        Functions\when('cdcf_enqueue_all_translations')->justReturn(new WP_Error('x', 'y'));
+        $saved = $this->save(['action' => 'publish', 'translate' => true]);
+
+        $this->assertSame(['publish', true], [$saved['status'], $saved['translation_failed']]);
+    }
+
+    public function test_a_contributor_submits_for_review_and_nothing_is_translated(): void
+    {
+        $this->article();
+        $this->denied = ['publish_post', 'publish_posts'];
+
+        $this->assertSame('pending', $this->save(['action' => 'publish', 'translate' => true])['status']);
+        $this->assertSame([], $this->translated);
+    }
+
+    public function test_a_scheduled_article_is_translated_only_when_it_goes_public(): void
+    {
+        $this->article();
+        $at    = time() + 3600;
+        $saved = $this->save(['action' => 'schedule', 'publish_at' => gmdate('Y-m-d\TH:i:s\Z', $at), 'translate' => true]);
+
+        $this->assertSame(['future', gmdate('Y-m-d\TH:i:s\Z', $at), true], [$saved['status'], $saved['publish_at'], $saved['translate']]);
+        $this->assertSame([], $this->translated);
+        $this->assertSame(['article_incomplete', 400], $this->refusal($this->save(['title' => ''])));
+
+        $now = $this->save(['action' => 'publish', 'translate' => true]);
+        $this->assertSame(['publish', '', false], [$now['status'], $now['publish_at'], $now['translate']]);
+        $this->assertLessThanOrEqual(gmdate('Y-m-d H:i:s'), $this->posts[5]->post_date_gmt);
+        $this->assertSame([5], $this->translated, 'once');
+    }
+
+    public function test_a_schedule_can_be_taken_back(): void
+    {
+        $this->article(['post_status' => 'future', 'post_date_gmt' => '2099-01-01 00:00:00']);
+        $this->meta['5:' . CDCF_TRANSLATE_ON_PUBLISH_META] = '1';
+        $saved = $this->save(['action' => 'draft', 'translate' => true]);
+
+        $this->assertSame(['draft', false], [$saved['status'], $saved['translate']]);
+        $this->article(['post_status' => 'publish']);
+        $this->assertSame(['article_published', 409], $this->refusal($this->save(['action' => 'draft'])));
+        $this->assertSame(['article_published', 409], $this->refusal($this->save(['action' => 'schedule'])));
+    }
+
+    public function test_a_schedule_needs_a_coming_time_and_the_right_to_publish(): void
+    {
+        $this->article();
+        foreach (['', 'x', gmdate('c', time() - 5), gmdate('c', time() + 30), gmdate('c', time() + 2 * YEAR_IN_SECONDS)] as $at) {
+            $this->assertSame(['invalid_date', 400], $this->refusal($this->save(['action' => 'schedule', 'publish_at' => $at])));
+        }
+        $this->denied = ['publish_post'];
+        $this->assertSame(['article_forbidden', 403], $this->refusal($this->save(['action' => 'schedule', 'publish_at' => gmdate('c', time() + 600)])));
+    }
+
+    public function test_a_public_article_needs_a_title_and_a_text(): void
+    {
+        $this->article();
+        foreach ([['title' => ' '], ['content' => '<p> </p>']] as $over) {
+            $this->assertSame(['article_incomplete', 400], $this->refusal($this->save($over + ['action' => 'publish'])));
+        }
+        $this->assertSame('draft', $this->save(['title' => ''])['status'], 'a draft may be incomplete');
+        $this->article(['post_status' => 'publish']);
+        $this->assertSame(['article_incomplete', 400], $this->refusal($this->save(['title' => ''])));
+    }
+
+    public function test_the_cover_must_be_an_image_the_caller_may_edit(): void
+    {
+        $this->article();
+        $this->assertSame(['invalid_cover', 400], $this->refusal($this->save(['cover_id' => 91])));
+        $this->covers[5] = 90;
+        $this->save();
+        $this->assertSame([], $this->covers, 'removed');
+    }
+
+    public function test_a_new_article_is_an_editable_draft_in_its_language(): void
+    {
+        $lang = null;
+        Functions\when('pll_languages_list')->justReturn(['en', 'it']);
+        Functions\when('pll_set_post_language')->alias(function (int $id, string $l) use (&$lang): bool {
+            $lang = [$id, $l];
+            return true;
+        });
+        Functions\when('wp_insert_post')->alias(function (array $data): int {
+            $this->assertSame(['post', 'draft', 7], [$data['post_type'], $data['post_status'], $data['post_author']]);
+            return 5;
+        });
+
+        $this->assertSame(['invalid_lang', 400], $this->refusal(cdcf_rest_my_articles_create($this->request(['lang' => 'xx']))));
+        $this->assertSame(['id' => 5], cdcf_rest_my_articles_create($this->request(['lang' => 'it']))->get_data());
+        $this->assertSame([5, 'it'], $lang);
+        $this->assertTrue(cdcf_article_is_web_edited($this->article(['post_content' => ''], false)));
+    }
+
+    public function test_an_image_is_checked_by_its_content_and_kept_with_its_description(): void
+    {
+        $this->article();
+        $mime = 'image/svg+xml';
+        Functions\when('cdcf_review_is_uploaded_file')->justReturn(true);
+        Functions\when('wp_get_image_mime')->alias(function () use (&$mime): string {
+            return $mime;
+        });
+        Functions\when('sanitize_file_name')->returnArg(1);
+        $stored = null;
+        Functions\when('media_handle_sideload')->alias(function (array $file, int $post) use (&$stored): int {
+            $stored = [$file['name'], $post];
+            return 90;
+        });
+        $upload = function (array $over = []) {
+            $r = $this->request(['id' => 5, 'alt' => 'A church']);
+            $r->set_file_params(['file' => $over + ['name' => 'a.php', 'tmp_name' => '/tmp/x', 'size' => 10, 'error' => UPLOAD_ERR_OK]]);
+            return cdcf_rest_my_articles_image($r);
+        };
+
+        $this->assertSame(['unsupported_type', 400], $this->refusal($upload()));
+        $this->assertSame(['file_too_large', 413], $this->refusal($upload(['size' => CDCF_ARTICLE_IMAGE_MAX_BYTES + 1])));
+        $this->assertSame(['upload_failed', 400], $this->refusal($upload(['error' => UPLOAD_ERR_PARTIAL])));
+        $mime = 'image/png';
+        $this->assertSame(['id' => 90, 'url' => 'https://cms.example.org/90.jpg', 'alt' => 'A church'], $upload()->get_data());
+        $this->assertSame(['a.png', 5], $stored);
+        $this->denied = ['upload_files'];
+        $this->assertSame(['upload_forbidden', 403], $this->refusal($upload()));
+    }
+}
