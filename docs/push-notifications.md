@@ -7,15 +7,17 @@ third-party account. Design:
 
 ## What is sent
 
-The recipients are exactly those of the member emails: a new submission or
-referral, the submitter's answer, a recorded decision and an administrator
-override reach every member except the one who acted, and a reply reaches
-the author of the review it answers. Events recorded by the DB migration
+Every review event shown in the bell reaches every member except the one who
+acted: submissions and referrals, reviews and their edits, vote changes,
+replies, discussion posts, attachments, questions to the submitter and their
+answers, decisions and administrator overrides. Member emails keep their own,
+shorter list (`cdcf_review_member_email_recipients()`). Events recorded by the DB migration
 (`backfill`) send nothing.
 
 The payload is `{ title, body, url, tag }`: an event label in the member's
 language, the project title, the workspace link and `review-<project id>`.
-Nothing from a review or the discussion is ever sent.
+Nothing from a review or the discussion is ever sent. A notification replaces
+an earlier one about the same project still on the screen, and alerts again.
 
 Sending goes through the Redis queue (`CDCF_Review_Email_Job`, `push`
 payload) and runs inline when the queue is unavailable, never through

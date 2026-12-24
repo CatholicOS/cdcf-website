@@ -64,6 +64,7 @@ describe('public/sw.js', () => {
     expect(showNotification).toHaveBeenCalledWith('New submission', {
       body: 'Liturgy Helper',
       tag: 'cdcf-7',
+      renotify: true,
       data: { url: '/review/40' },
       icon: '/icon-192.png',
       badge: '/icon-192.png',
@@ -78,9 +79,11 @@ describe('public/sw.js', () => {
       expect(showNotification).toHaveBeenCalledTimes(1)
       const [title, opts] = showNotification.mock.calls[0] as unknown as [
         string,
-        { data: { url: string } },
+        { data: { url: string }; renotify: boolean },
       ]
       expect(title).toBe(fallback)
+      // Browsers throw on renotify without a tag.
+      expect(opts.renotify).toBe(false)
       expect(opts.data.url).toBe('/')
     }
   })

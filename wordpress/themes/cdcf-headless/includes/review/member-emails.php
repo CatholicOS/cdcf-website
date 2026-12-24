@@ -1,8 +1,8 @@
 <?php
 /**
- * Council review — email to members on key events (spec: Notifications).
- * The bell shows every event; email goes only to the recipients below,
- * one message each, through the Redis queue when it is available. A
+ * Council review — email and push to members (spec: Notifications).
+ * The bell and the push show every event; email goes only for key events,
+ * to the recipients below, one message each, through the Redis queue when it is available. A
  * queued job holds only the user and event ids: the address and the text
  * are worked out when it runs, after re-checking membership.
  */
@@ -37,12 +37,13 @@ function cdcf_review_email_members_on_event($event_id, $project_id, $type, $acto
             error_log('[cdcf-review] member email raised an error: ' . (string) $type);
         }
     }
-    // The same recipients also get a push to their devices, after every
+    // Everyone whose bell shows the event also gets a push, after every
     // email: a push never delays or affects an email, and its failure is
     // only logged. Pushes sent inline (the queue is down) share one time
     // budget, so that they never hold up the request that recorded the event.
-    $budget = $recipients === [] ? null : cdcf_push_inline_budget_start();
-    foreach ($recipients as $uid) {
+    $push_to = cdcf_review_member_push_recipients((string) $type, $actor_user_id === null ? null : (int) $actor_user_id);
+    $budget  = $push_to === [] ? null : cdcf_push_inline_budget_start();
+    foreach ($push_to as $uid) {
         try {
             cdcf_push_send_review($uid, (int) $event_id, $budget);
         } catch (\Throwable $e) {
@@ -64,6 +65,19 @@ function cdcf_review_member_email_recipients(string $type, ?int $actor, ?int $en
         return $author !== null && $author !== $actor && cdcf_review_can($author, 'view') ? [$author] : [];
     }
     return [];
+}
+
+/**
+ * Every member but the actor, as in the bell; nobody for a type that has
+ * no push title.
+ *
+ * @return list<int>
+ */
+function cdcf_review_member_push_recipients(string $type, ?int $actor): array {
+    if (cdcf_push_review_label($type, 'en') === null) {
+        return [];
+    }
+    return array_values(array_filter(cdcf_review_member_user_ids(), static fn(int $uid) => $uid !== $actor));
 }
 
 /** @return 'queued'|'sent'|'failed'|'skipped' */

@@ -364,7 +364,9 @@ Phone notifications are a per-device switch at the bottom of the bell
 (`components/review/PushToggle.tsx`, `lib/push-client.ts`). Turning it on
 registers `public/sw.js` (no `fetch` handler; clicks open same-origin URLs only)
 and saves the browser's Web Push subscription through `/api/push/*`, which
-reaches the `cdcf/v1/push` routes in the table above. WordPress sends only when
+reaches the `cdcf/v1/push` routes in the table above. Every review event in the
+bell is pushed to every member except the one who acted; emails have a shorter
+list. WordPress sends only when
 both VAPID constants are set; unset, `/api/push/key` returns an empty key and
 the switch is hidden. Signing out removes the device's subscription first.
 iPhone delivers only to a site added to the Home Screen. See
