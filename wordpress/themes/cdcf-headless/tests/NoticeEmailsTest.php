@@ -158,6 +158,56 @@ final class NoticeEmailsTest extends TestCase
         $this->assertSame(['[cdcf-notice] email raised an error', '[cdcf-notice] inline email time budget spent; 2 emails skipped'], $this->logs);
     }
 
+    public function test_a_failed_read_is_retried_not_taken_for_a_missing_notice(): void
+    {
+        $this->wpdb->last_error = 'Lost connection to MySQL server for SELECT secret';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('a notification could not be read');
+        (new CDCF_Review_Email_Job(['notice' => ['user_id' => 3, 'notice_id' => 11]]))->execute();
+    }
+
+    public function test_an_inline_email_gives_the_mail_server_only_the_time_left(): void
+    {
+        $smtp   = (object) ['Timelimit' => 300];
+        $mailer = new class ($smtp) {
+            public int $Timeout = 300;
+            public function __construct(private object $smtp)
+            {
+            }
+            public function getSMTPInstance(): object
+            {
+                return $this->smtp;
+            }
+        };
+        $limit = null;
+        Functions\when('add_action')->alias(function (string $hook, callable $fn) use (&$limit): bool {
+            $this->assertSame('phpmailer_init', $hook);
+            $limit = $fn;
+            return true;
+        });
+        Functions\when('remove_action')->alias(function (string $hook, callable $fn) use (&$limit): bool {
+            $this->assertSame($limit, $fn);
+            $limit = null;
+            return true;
+        });
+        $during = null;
+        Functions\when('cdcf_notice_deliver_email')->alias(function () use (&$limit, &$during, $mailer, $smtp): string {
+            $limit($mailer);
+            $during = [$mailer->Timeout, $smtp->Timelimit];
+            throw new RuntimeException('timed out');
+        });
+
+        try {
+            cdcf_notice_deliver_email_inline(3, 11, 2.4);
+            $this->fail('the failure should reach the caller');
+        } catch (RuntimeException) {
+            $this->assertSame([3, 3], $during);
+        }
+        $this->assertSame([300, 300], [$mailer->Timeout, $smtp->Timelimit]);
+        $this->assertNull($limit, 'the hook is removed');
+    }
+
     public function test_every_language_has_every_kind(): void
     {
         $all = cdcf_notice_email_strings();
