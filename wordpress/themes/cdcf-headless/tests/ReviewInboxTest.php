@@ -160,4 +160,27 @@ final class ReviewInboxTest extends TestCase
 
         $this->assertSame([], $this->wpdb->queries);
     }
+
+    public function test_removed_notifications_are_left_out_of_the_page(): void
+    {
+        cdcf_review_inbox(7, false, 1);
+
+        $this->assertStringContainsString('n.user_id = 7 AND n.hidden_at IS NULL', $this->wpdb->queries[0]);
+    }
+
+    public function test_removing_hides_and_reads_only_the_caller_s_rows(): void
+    {
+        $this->assertSame(1, cdcf_review_hide_notifications(7, [12, 0, -3, 13]));
+
+        $sql = $this->wpdb->queries[0];
+        $this->assertStringStartsWith('UPDATE wp_cdcf_review_notifications SET hidden_at = ', $sql);
+        $this->assertStringContainsString('read_at = COALESCE(read_at, ', $sql);
+        $this->assertStringContainsString('WHERE user_id = 7 AND hidden_at IS NULL AND event_id IN (12,13)', $sql);
+    }
+
+    public function test_removing_nothing_runs_no_query(): void
+    {
+        $this->assertSame(0, cdcf_review_hide_notifications(7, [0]));
+        $this->assertSame([], $this->wpdb->queries);
+    }
 }

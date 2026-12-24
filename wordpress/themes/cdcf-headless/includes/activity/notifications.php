@@ -8,7 +8,7 @@
 
 defined('ABSPATH') || exit;
 
-const CDCF_NOTIFICATIONS_DB_VERSION = '1';
+const CDCF_NOTIFICATIONS_DB_VERSION = '2';
 const CDCF_NOTIFICATIONS_PAGE_SIZE  = 20;
 
 function cdcf_notifications_table(): string {
@@ -27,9 +27,16 @@ function cdcf_notifications_schema_sql(string $charset_collate): string {
   data text,
   created_at datetime(6) NOT NULL,
   read_at datetime(6) DEFAULT NULL,
+  hidden_at datetime(6) DEFAULT NULL,
   PRIMARY KEY  (id),
   KEY user_unread (user_id,read_at)
 ) {$charset_collate};";
+}
+
+/** Whether a table has a column; dbDelta does not report a failed ALTER. */
+function cdcf_table_has_column(string $table, string $column): bool {
+    global $wpdb;
+    return $wpdb->get_var($wpdb->prepare("SHOW COLUMNS FROM {$table} LIKE %s", $wpdb->esc_like($column))) === $column;
 }
 
 /** Create the table when the stored schema version differs. */
@@ -44,7 +51,8 @@ function cdcf_notifications_maybe_upgrade(): void {
     dbDelta(cdcf_notifications_schema_sql($wpdb->get_charset_collate()));
     // dbDelta reports no failure; leave the version unset so the next request retries.
     $table = cdcf_notifications_table();
-    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table
+        || !cdcf_table_has_column($table, 'hidden_at')) {
         return;
     }
     update_option('cdcf_notifications_db_version', CDCF_NOTIFICATIONS_DB_VERSION);
@@ -186,7 +194,7 @@ function cdcf_notifications_list(int $user_id, int $page, bool $unread_only): ar
     $limit = CDCF_NOTIFICATIONS_PAGE_SIZE;
     $rows  = $wpdb->get_results(
         $wpdb->prepare(
-            "SELECT id, kind, post_id, data, created_at, read_at FROM {$table} WHERE user_id = %d"
+            "SELECT id, kind, post_id, data, created_at, read_at FROM {$table} WHERE user_id = %d AND hidden_at IS NULL"
             . ($unread_only ? ' AND read_at IS NULL' : '')
             // By time, the order the bell merges review notices in; rows
             // written together share it, and the id keeps them stable.
@@ -249,5 +257,30 @@ function cdcf_notifications_mark_read(int $user_id, array $ids, bool $all) {
         $sql .= ' AND id IN (' . implode(',', $ids) . ')';
     }
     $changed = $wpdb->query($sql);
+    return $changed === false ? false : (int) $changed;
+}
+
+/**
+ * Remove notifications from the user's own list. The rows stay, hidden and
+ * read: they still tell cdcf_notification_holders() who has been told. Never
+ * touches another user's rows.
+ *
+ * @param list<int> $ids
+ * @return int|false Rows changed, false when the update failed.
+ */
+function cdcf_notifications_hide(int $user_id, array $ids) {
+    global $wpdb;
+    $ids = array_values(array_filter(array_map('absint', $ids)));
+    if (!$ids) {
+        return 0;
+    }
+    $table   = cdcf_notifications_table();
+    $now     = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
+    $changed = $wpdb->query($wpdb->prepare(
+        "UPDATE {$table} SET hidden_at = %s, read_at = COALESCE(read_at, %s) WHERE user_id = %d AND hidden_at IS NULL",
+        $now,
+        $now,
+        $user_id
+    ) . ' AND id IN (' . implode(',', $ids) . ')');
     return $changed === false ? false : (int) $changed;
 }

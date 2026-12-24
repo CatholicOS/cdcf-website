@@ -729,6 +729,9 @@
     "unreadMarker": "Não lida",
     "empty": "Nenhuma notificação.",
     "markAllRead": "Marcar todas como lidas",
+    "remove": "Remover",
+    "removeFailed": "Não foi possível remover a notificação. Tente novamente.",
+    "removeHint": "Remover uma notificação apenas a retira da sua lista. A revisão, a discussão ou o artigo não são afetados, e os outros membros continuam a ver as suas.",
     "pagination": "Páginas",
     "newer": "Mais recentes",
     "older": "Mais antigas"

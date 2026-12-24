@@ -48,6 +48,15 @@ shows everything. Design:
 The choices belong to the account; the phone switch belongs to the device. A
 push needs both.
 
+## Removing a notification
+
+A user can remove a notification from their own list, on `/notifications` or
+`/review/inbox`. It disappears from the bell too, and there is no undo. The
+review, discussion or article is not affected, and other members still see
+theirs. The row is kept with `hidden_at` set and marked read, never deleted:
+review notifications a member lacks are added again when the council roster
+changes, and the notice jobs read the rows to see who has been told.
+
 ## Notices for every signed-in reader
 
 Any signed-in user can turn notifications on at the bottom of the bell, not

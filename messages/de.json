@@ -729,6 +729,9 @@
     "unreadMarker": "Ungelesen",
     "empty": "Keine Benachrichtigungen.",
     "markAllRead": "Alle als gelesen markieren",
+    "remove": "Entfernen",
+    "removeFailed": "Die Benachrichtigung konnte nicht entfernt werden. Versuchen Sie es erneut.",
+    "removeHint": "Beim Entfernen verschwindet eine Benachrichtigung nur aus Ihrer Liste. Die Bewertung, die Diskussion oder der Artikel bleibt unverändert, und andere Mitglieder sehen ihre Benachrichtigungen weiterhin.",
     "pagination": "Seiten",
     "newer": "Neuere",
     "older": "Ältere"

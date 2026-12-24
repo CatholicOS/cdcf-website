@@ -162,6 +162,17 @@ export function markNotificationsRead(
   })
 }
 
+/** Remove notifications from the caller's own list. */
+export function removeNotifications(
+  session: Session | null,
+  ids: number[]
+): Promise<{ unread: number }> {
+  return wpRequest(session, '/cdcf/v1/notifications/remove', {
+    method: 'POST',
+    json: { ids },
+  })
+}
+
 interface WireHistoryEntry {
   kind: 'translation' | 'job'
   original_id?: number

@@ -77,6 +77,16 @@ export async function readLimitedJsonObject(
   }
 }
 
+/** 1 to `max` positive integers, or null. */
+export function parseIdList(value: unknown, max = 200): number[] | null {
+  return Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= max &&
+    value.every((id) => Number.isInteger(id) && id > 0)
+    ? value
+    : null
+}
+
 export function badRequest(error: string, field?: string): NextResponse {
   return NextResponse.json(field ? { error, field } : { error }, {
     status: 400,
