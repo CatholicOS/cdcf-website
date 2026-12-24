@@ -55,6 +55,7 @@ const image = (type = 'image/png', size = 3) => {
 }
 
 beforeEach(() => {
+  vi.stubEnv('AUTH_SECRET', 'test-secret')
   vi.clearAllMocks()
   for (const mock of Object.values(api)) mock.mockReset()
   auth.mockResolvedValue(session)
@@ -128,7 +129,10 @@ describe('my-articles routes', () => {
       'redirect /it/blog/5'
     )
     expect(enable).toHaveBeenCalled()
-    expect(JSON.parse(setCookie.mock.calls[0][1])).toMatchObject({
+    const [payload] = setCookie.mock.calls[0][1].split('.')
+    expect(
+      JSON.parse(Buffer.from(payload, 'base64url').toString())
+    ).toMatchObject({
       id: 5,
       type: 'post',
     })

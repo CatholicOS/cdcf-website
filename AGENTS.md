@@ -456,7 +456,9 @@ link after `/api/my-articles/check`.
 - Translations start when the article goes public, not when it is scheduled
   (`_cdcf_translate_on_publish`).
 - Preview (`/api/my-articles/{id}/preview`) turns on draft mode after WordPress
-  confirmed that the article is the caller's; no preview secret is involved.
+  confirmed that the article is the caller's. The cookie naming the previewed
+  post is signed with `AUTH_SECRET` (`lib/wordpress/preview.ts`), or an author
+  could change it to read any draft.
 
 ### Translation activity
 

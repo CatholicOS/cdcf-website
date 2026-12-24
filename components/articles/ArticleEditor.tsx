@@ -185,7 +185,6 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
       <div className="space-y-2">
         <span className="text-sm font-medium">{t('cover')}</span>
         {cover && (
-          // biome-ignore lint/performance/noImgElement: shown as uploaded, from the CMS.
           // eslint-disable-next-line @next/next/no-img-element -- as uploaded, on the CMS
           <img
             src={cover.url}

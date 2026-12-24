@@ -8,7 +8,11 @@ import {
   reviewErrorResponse,
   unauthorized,
 } from '@/lib/review-route'
-import { PREVIEW_COOKIE, serializePreviewCookie } from '@/lib/wordpress/preview'
+import {
+  PREVIEW_COOKIE,
+  PREVIEW_MAX_AGE,
+  serializePreviewCookie,
+} from '@/lib/wordpress/preview'
 
 /**
  * Show the caller their own unpublished article as readers will see it.
@@ -40,7 +44,7 @@ export async function GET(
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
       path: '/',
-      maxAge: 60 * 60,
+      maxAge: PREVIEW_MAX_AGE,
     }
   )
   redirect(`${lang && lang !== 'en' ? `/${lang}` : ''}/blog/${id}`)
