@@ -111,21 +111,47 @@ function cdcf_notice_deliver_email(int $user_id, int $notice_id): string {
 }
 
 /**
- * Send one notice's email in this request, giving the mail server only the
- * time left in the budget to connect and for each answer: PHPMailer waits 300
- * seconds by default. The limits are put back afterwards, as WordPress uses
- * one mailer for every email of a request.
+ * An SMTP connection that ends at a deadline (on cdcf_push_clock()). PHPMailer
+ * itself limits only each answer, to 300 seconds by default, so several slow
+ * answers would add up.
  */
-function cdcf_notice_deliver_email_inline(int $user_id, int $notice_id, float $remaining): void {
-    $seconds = max(1, (int) ceil($remaining));
+function cdcf_smtp_until(float $deadline): \PHPMailer\PHPMailer\SMTP {
+    return new class ($deadline) extends \PHPMailer\PHPMailer\SMTP {
+        public function __construct(private float $deadline) {
+        }
+
+        /** Whole seconds left, rounded up; 0 or less once the time is up. */
+        private function left(): int {
+            return (int) ceil($this->deadline - cdcf_push_clock());
+        }
+
+        public function connect($host, $port = null, $timeout = 30, $options = []) {
+            $left = $this->left();
+            return $left > 0 && parent::connect($host, $port, min($timeout, $left), $options);
+        }
+
+        protected function get_lines() {
+            $left = $this->left();
+            if ($left <= 0) {
+                return ''; // No answer: PHPMailer gives the send up.
+            }
+            $this->Timeout = $this->Timelimit = $left;
+            return parent::get_lines();
+        }
+    };
+}
+
+/**
+ * Send one notice's email in this request, giving up at the deadline. The
+ * mailer gets its own connection back afterwards, as WordPress uses one mailer
+ * for every email of a request.
+ */
+function cdcf_notice_deliver_email_inline(int $user_id, int $notice_id, float $deadline): void {
     $restore = null;
-    $limit   = static function ($mailer) use ($seconds, &$restore): void {
+    $limit   = static function ($mailer) use ($deadline, &$restore): void {
         $smtp    = $mailer->getSMTPInstance();
-        $before  = [$mailer->Timeout, $smtp->Timelimit];
-        $restore = static function () use ($mailer, $smtp, $before): void {
-            [$mailer->Timeout, $smtp->Timelimit] = $before;
-        };
-        $mailer->Timeout = $smtp->Timelimit = $seconds;
+        $restore = static fn() => $mailer->setSMTPInstance($smtp);
+        $mailer->setSMTPInstance(cdcf_smtp_until($deadline));
     };
     add_action('phpmailer_init', $limit, 20);
     try {
@@ -164,13 +190,12 @@ function cdcf_notice_send_emails(string $kind, int $post_id, array $user_ids, ar
             continue;
         }
         $budget ??= cdcf_push_inline_budget_start();
-        $remaining = $budget->remaining();
-        if ($remaining <= 0) {
+        if ($budget->remaining() <= 0) {
             $budget->skipped++;
             continue;
         }
         try {
-            cdcf_notice_deliver_email_inline($user_id, $notice_id, $remaining);
+            cdcf_notice_deliver_email_inline($user_id, $notice_id, $budget->deadline);
         } catch (\Throwable $e) {
             // Fixed message: exception text can carry addresses or SMTP details.
             error_log('[cdcf-notice] email raised an error');

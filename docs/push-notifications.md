@@ -42,8 +42,8 @@ shows everything. Design:
   otherwise it is shown in the bell only.
 - General notices are emailed from `includes/notices/notice-emails.php`,
   through the review email job, which retries. Without the queue they are sent
-  inline until `CDCF_PUSH_INLINE_BUDGET_SECONDS` have passed, with the mail
-  server's timeouts cut to the time left, and the rest are counted in the log.
+  inline until `CDCF_PUSH_INLINE_BUDGET_SECONDS` have passed, a slow mail
+  server included, and the rest are counted in the log.
 
 The choices belong to the account; the phone switch belongs to the device. A
 push needs both.

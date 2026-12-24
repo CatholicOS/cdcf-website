@@ -125,12 +125,14 @@ final class NoticeEmailsTest extends TestCase
         $this->mailWorks = false;
         $this->row();
 
+        $error = null;
         try {
             (new CDCF_Review_Email_Job(['notice' => ['user_id' => 3, 'notice_id' => 11]]))->execute();
-            $this->fail('the job should throw');
         } catch (RuntimeException $e) {
-            $this->assertStringNotContainsString('reader@example.org', $e->getMessage() . implode('', $this->logs));
+            $error = $e;
         }
+        $this->assertNotNull($error, 'the job should throw');
+        $this->assertStringNotContainsString('reader@example.org', $error->getMessage() . implode('', $this->logs));
     }
 
     public function test_without_the_queue_sending_stops_when_the_time_is_up(): void
@@ -167,17 +169,20 @@ final class NoticeEmailsTest extends TestCase
         (new CDCF_Review_Email_Job(['notice' => ['user_id' => 3, 'notice_id' => 11]]))->execute();
     }
 
-    public function test_an_inline_email_gives_the_mail_server_only_the_time_left(): void
+    public function test_an_inline_email_gets_a_connection_with_a_deadline_only_for_itself(): void
     {
-        $smtp   = (object) ['Timelimit' => 300];
-        $mailer = new class ($smtp) {
-            public int $Timeout = 300;
-            public function __construct(private object $smtp)
+        $own    = new \PHPMailer\PHPMailer\SMTP();
+        $mailer = new class ($own) {
+            public function __construct(private \PHPMailer\PHPMailer\SMTP $smtp)
             {
             }
-            public function getSMTPInstance(): object
+            public function getSMTPInstance(): \PHPMailer\PHPMailer\SMTP
             {
                 return $this->smtp;
+            }
+            public function setSMTPInstance(\PHPMailer\PHPMailer\SMTP $smtp): void
+            {
+                $this->smtp = $smtp;
             }
         };
         $limit = null;
@@ -192,20 +197,43 @@ final class NoticeEmailsTest extends TestCase
             return true;
         });
         $during = null;
-        Functions\when('cdcf_notice_deliver_email')->alias(function () use (&$limit, &$during, $mailer, $smtp): string {
+        Functions\when('cdcf_notice_deliver_email')->alias(function () use (&$limit, &$during, $mailer): string {
             $limit($mailer);
-            $during = [$mailer->Timeout, $smtp->Timelimit];
+            $during = $mailer->getSMTPInstance();
             throw new RuntimeException('timed out');
         });
 
+        $error = null;
         try {
-            cdcf_notice_deliver_email_inline(3, 11, 2.4);
-            $this->fail('the failure should reach the caller');
-        } catch (RuntimeException) {
-            $this->assertSame([3, 3], $during);
+            cdcf_notice_deliver_email_inline(3, 11, 1002.4);
+        } catch (RuntimeException $e) {
+            $error = $e->getMessage();
         }
-        $this->assertSame([300, 300], [$mailer->Timeout, $smtp->Timelimit]);
+
+        $this->assertSame('timed out', $error, 'the failure reaches the caller');
+        $this->assertNotNull($during);
+        $this->assertNotSame($own, $during);
+        $this->assertSame($own, $mailer->getSMTPInstance(), 'the connection is put back');
         $this->assertNull($limit, 'the hook is removed');
+    }
+
+    public function test_the_answers_of_a_slow_mail_server_share_one_deadline(): void
+    {
+        $now = 1000.0;
+        Functions\when('cdcf_push_clock')->alias(static function () use (&$now): float {
+            return $now;
+        });
+        $smtp = cdcf_smtp_until(1005.0);
+
+        $this->assertTrue($smtp->connect('mail.example.org', 465, 300));
+        $this->assertSame(5, $smtp->connectTimeout);
+        foreach ([[1000.0, 5], [1002.0, 3], [1004.5, 1]] as [$now, $limit]) {
+            $this->assertSame('250 OK', $smtp->read());
+            $this->assertSame([$limit, $limit], [$smtp->Timeout, $smtp->Timelimit]);
+        }
+        $now = 1005.0;
+        $this->assertSame('', $smtp->read(), 'no more waiting once the time is up');
+        $this->assertFalse($smtp->connect('mail.example.org', 465, 300));
     }
 
     public function test_every_language_has_every_kind(): void
