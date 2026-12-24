@@ -742,6 +742,7 @@
     "save": "Guardar",
     "saving": "A guardar…",
     "saved": "Guardado.",
+    "partly": "Algumas destas notificações já não se aplicam a si, pelo que as suas escolhas para elas não foram guardadas.",
     "failed": "Não foi possível guardar as definições. As suas escolhas continuam aqui: tente novamente.",
     "expired": "A sua sessão expirou. Inicie sessão novamente para alterar as definições.",
     "deviceTitle": "Notificações no telemóvel neste dispositivo",

@@ -742,6 +742,7 @@
     "save": "Speichern",
     "saving": "Wird gespeichert…",
     "saved": "Gespeichert.",
+    "partly": "Einige dieser Benachrichtigungen betreffen Sie nicht mehr, daher wurden Ihre Einstellungen dafür nicht gespeichert.",
     "failed": "Die Einstellungen konnten nicht gespeichert werden. Ihre Auswahl ist noch da: Versuchen Sie es erneut.",
     "expired": "Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an, um Ihre Einstellungen zu ändern.",
     "deviceTitle": "Benachrichtigungen auf diesem Gerät",

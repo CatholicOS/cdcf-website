@@ -742,6 +742,7 @@
     "save": "Enregistrer",
     "saving": "Enregistrement…",
     "saved": "Enregistré.",
+    "partly": "Certaines de ces notifications ne vous concernent plus : vos choix à leur sujet n'ont pas été enregistrés.",
     "failed": "Les paramètres n'ont pas pu être enregistrés. Vos choix sont toujours là : réessayez.",
     "expired": "Votre session a expiré. Reconnectez-vous pour modifier vos paramètres.",
     "deviceTitle": "Notifications sur téléphone sur cet appareil",

@@ -742,6 +742,7 @@
     "save": "Guardar",
     "saving": "Guardando…",
     "saved": "Guardado.",
+    "partly": "Algunas de estas notificaciones ya no te corresponden, por lo que no se guardaron tus opciones para ellas.",
     "failed": "No se pudo guardar la configuración. Tus opciones siguen aquí: inténtalo de nuevo.",
     "expired": "Tu sesión ha caducado. Inicia sesión de nuevo para cambiar la configuración.",
     "deviceTitle": "Notificaciones en el teléfono en este dispositivo",

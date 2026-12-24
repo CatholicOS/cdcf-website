@@ -10,12 +10,14 @@ import {
   NOTIFICATION_KINDS,
   changedNotificationSettings,
   parseNotificationSettings,
+  withoutSentChoices,
+  type NotificationChanges,
   type NotificationChannel,
   type NotificationKind,
   type NotificationSettings,
 } from '@/lib/notification-settings'
 
-type Status = 'idle' | 'saving' | 'saved' | 'failed' | 'expired'
+type Status = 'idle' | 'saving' | 'saved' | 'partly' | 'failed' | 'expired'
 
 /**
  * Phone and email choices for each kind the user can receive. Only what was
@@ -30,7 +32,7 @@ export function NotificationSettingsForm({
   userKey?: string
 }) {
   const t = useTranslations('NotificationSettings')
-  const [loaded, setLoaded] = useState(initial)
+  const [loaded, setLoaded] = useState<NotificationChanges>(initial)
   const [settings, setSettings] = useState(initial)
   const [status, setStatus] = useState<Status>('idle')
   const kinds = NOTIFICATION_KINDS.filter((kind) => settings[kind])
@@ -56,13 +58,19 @@ export function NotificationSettingsForm({
       jsonInit('PUT', { settings: changes })
     )
     if (!result.ok) {
+      // It may be stored all the same, with only the answer lost.
+      setLoaded(withoutSentChoices(loaded, changes))
       setStatus(result.status === 401 ? 'expired' : 'failed')
       return
     }
     const stored = parseNotificationSettings(result.data?.settings)
     setLoaded(stored ?? settings)
     if (stored) setSettings(stored)
-    setStatus('saved')
+    // A kind the user no longer receives (a seat given up) is not stored.
+    const kept = Object.keys(changes).every(
+      (kind) => !stored || stored[kind as NotificationKind]
+    )
+    setStatus(kept ? 'saved' : 'partly')
   }
 
   return (
@@ -128,6 +136,7 @@ export function NotificationSettingsForm({
           </button>
           <p role="status" className="text-sm text-gray-700">
             {status === 'saved' && t('saved')}
+            {status === 'partly' && t('partly')}
             {status === 'failed' && t('failed')}
             {status === 'expired' && (
               <>
