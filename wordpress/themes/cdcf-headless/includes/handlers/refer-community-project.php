@@ -129,6 +129,9 @@ function cdcf_rest_refer_community_project(WP_REST_Request $request) {
     cdcf_review_record_event((int) $post_id, 'submission_received', null);
     cdcf_review_send_submitter_email((int) $post_id, 'confirmation');
 
+    // For council members who read another language.
+    cdcf_review_queue_translations((int) $post_id);
+
     // Send admin notification email.
     $admin_email = get_option('admin_email');
     $review_link = cdcf_review_workspace_url((int) $post_id, 'en');

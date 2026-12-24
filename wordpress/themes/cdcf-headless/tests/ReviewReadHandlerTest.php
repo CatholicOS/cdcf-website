@@ -312,6 +312,7 @@ final class ReviewReadHandlerTest extends TestCase
         $this->assertSame('Project 40', $out['title']);
         $this->assertSame('submission', $out['kind']);
         $this->assertSame('it', $out['language']);
+        $this->assertEquals((object) [], $out['translations'], 'an object, not a list, when empty');
         $this->assertSame(
             ['url' => 'https://example.org', 'category' => 'liturgy',
              'repo_urls' => ['https://github.com/a/b', 'https://gitlab.com/c/d'], 'tags' => ['bible', 'mass']],

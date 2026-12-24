@@ -1,0 +1,179 @@
+<?php
+
+declare(strict_types=1);
+
+use Brain\Monkey;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\TestCase;
+
+/** Tests for includes/review/translation.php: what leaves the site, and what is stored. */
+final class ReviewTranslationTest extends TestCase
+{
+    /** @var array<string, mixed> */
+    private array $meta = [];
+    /** @var list<string> Bodies of the requests sent out. */
+    private array $sent = [];
+    private WP_Post $post;
+    /** @var callable(array<string, string>): array<string, string> */
+    private $translator;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Monkey\setUp();
+        $this->sent = [];
+        $this->meta = [
+            CDCF_REVIEW_STAGE_META        => 'in_review',
+            '_submission_submitter_name'  => 'Maria Rossi',
+            '_submission_submitter_email' => 'maria.private@example.org',
+        ];
+        $this->post = new WP_Post();
+        $this->post->ID = 40;
+        $this->post->post_status = 'pending';
+        $this->post->post_title = 'Messale aperto';
+        $this->post->post_content = "Di Maria Rossi.\nScrivere a info@messale.example o +39 06 1234 5678.";
+        $this->translator = static fn(array $strings): array => array_map(static fn(string $s): string => "EN $s", $strings);
+
+        Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
+        Functions\when('get_post')->alias(fn() => $this->post);
+        Functions\when('get_post_meta')->alias(fn($id, string $key) => $this->meta[$key] ?? '');
+        Functions\when('update_post_meta')->alias(function ($id, string $key, $value): bool {
+            $this->meta[$key] = $value;
+            return true;
+        });
+        Functions\when('wp_slash')->returnArg(1);
+        Functions\when('sanitize_text_field')->returnArg(1);
+        Functions\when('sanitize_textarea_field')->returnArg(1);
+        Functions\when('pll_get_post_language')->justReturn('it');
+        Functions\when('get_option')->alias(static fn(string $key, $default = '') => $key === 'cdcf_openai_api_key' ? 'k' : $default);
+        Functions\when('wp_json_encode')->alias(static fn($v, int $flags = 0) => json_encode($v, $flags));
+        Functions\when('wp_remote_retrieve_response_code')->justReturn(200);
+        Functions\when('wp_remote_retrieve_body')->returnArg(1);
+        Functions\when('error_log')->justReturn(true);
+        Functions\when('wp_remote_post')->alias(function (string $url, array $args): string {
+            $this->sent[] = $args['body'];
+            $messages = json_decode($args['body'], true)['messages'];
+            $answer   = ($this->translator)(json_decode(end($messages)['content'], true));
+            return json_encode(['choices' => [['message' => ['content' => json_encode($answer)]]]]);
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        Monkey\tearDown();
+        parent::tearDown();
+    }
+
+    public function test_contact_details_never_leave_the_site_and_come_back(): void
+    {
+        $this->assertTrue(cdcf_review_translate_submission(40, 'en'));
+
+        $sent = implode('', $this->sent);
+        $this->assertStringContainsString('Messale aperto', $sent);
+        foreach (['Maria', 'Rossi', 'maria.private', 'info@messale', '1234', '5678', 'example.org'] as $private) {
+            $this->assertStringNotContainsString($private, $sent);
+        }
+        $this->assertSame(
+            ['en' => ['title' => 'EN Messale aperto', 'content' => 'EN ' . $this->post->post_content]],
+            cdcf_review_translations($this->post)
+        );
+    }
+
+    /** A referral keeps its submitter in other fields. */
+    public function test_a_referrers_details_stay_out_too(): void
+    {
+        $this->meta = [
+            CDCF_REVIEW_STAGE_META      => 'awaiting_submitter',
+            '_referral_submitter_name'  => 'Jörg Weiß',
+            '_referral_submitter_email' => 'joerg@example.org',
+        ];
+        $this->post->post_content = 'Von jörg weiß, Weiß’ Projekt. Weißbuch bleibt.';
+        cdcf_review_translate_submission(40, 'en');
+
+        $sent = json_decode($this->sent[0], true)['messages'][1]['content'];
+        $this->assertStringNotContainsString('joerg', $sent);
+        $this->assertStringContainsString('Von {{P1}}, {{P2}}’ Projekt. Weißbuch bleibt.', $sent);
+        $this->assertStringContainsString('Von jörg weiß, Weiß’ Projekt.', cdcf_review_translations($this->post)['en']['content']);
+    }
+
+    public function test_a_translation_that_lost_a_placeholder_is_not_stored(): void
+    {
+        foreach (['', '{{P1}}{{P1}}', '{{P9}}'] as $instead) {
+            $this->translator = static fn(array $strings): array => str_replace('{{P1}}', $instead, $strings);
+            $this->assertFalse(cdcf_review_translate_submission(40, 'en'));
+        }
+        $this->translator = static fn(array $strings): array => ['title' => 'T'];
+        $this->assertFalse(cdcf_review_translate_submission(40, 'en'));
+        $this->assertSame([], cdcf_review_translations($this->post));
+    }
+
+    public function test_nothing_is_sent_once_the_review_is_over(): void
+    {
+        $this->meta[CDCF_REVIEW_STAGE_META] = 'decided';
+        $this->assertTrue(cdcf_review_translate_submission(40, 'en'));
+        $this->meta[CDCF_REVIEW_STAGE_META] = 'in_review';
+        $this->post->post_status = 'trash';
+        $this->assertTrue(cdcf_review_translate_submission(40, 'en'));
+        $this->post->post_status = 'pending';
+        $this->assertTrue(cdcf_review_translate_submission(40, 'it'), 'its own language');
+        $this->assertSame([], $this->sent);
+    }
+
+    public function test_text_that_cannot_be_searched_is_not_sent(): void
+    {
+        $this->post->post_content = "broken \xB1 text";
+        $this->assertTrue(cdcf_review_translate_submission(40, 'en'));
+        $this->assertSame([], $this->sent);
+    }
+
+    public function test_a_long_description_is_sent_in_parts_and_joined(): void
+    {
+        $line = str_repeat('a', 3000);
+        $this->post->post_content = "$line\n$line\n\n$line";
+        $this->translator = static fn(array $strings): array => $strings;
+        cdcf_review_translate_submission(40, 'en');
+        $this->assertCount(3, $this->sent);
+        $this->assertSame($this->post->post_content, cdcf_review_translations($this->post)['en']['content']);
+    }
+
+    public function test_a_translation_of_an_older_text_is_not_shown(): void
+    {
+        cdcf_review_translate_submission(40, 'en');
+        $this->post->post_content .= ' Modificato.';
+        $this->assertSame([], cdcf_review_translations($this->post));
+    }
+
+    public function test_one_job_per_other_language_holding_only_the_id(): void
+    {
+        $manager = new class {
+            public array $jobs = [];
+            public mixed $answer = 'id';
+            public function enqueue($job): mixed
+            {
+                $this->jobs[] = [$job->get_job_type(), $job->get_payload()];
+                return $this->answer;
+            }
+        };
+        Functions\when('redis_queue')->justReturn((object) ['queue_manager' => $manager]);
+        cdcf_review_queue_translations(40);
+
+        $this->assertSame(['en', 'es', 'fr', 'pt', 'de'], array_column(array_column($manager->jobs, 1), 'lang'));
+        $this->assertSame([CDCF_REVIEW_TRANSLATION_JOB, ['project_id' => 40, 'lang' => 'en']], $manager->jobs[0]);
+
+        $manager->answer = false;
+        cdcf_review_queue_translations(40);
+        $this->assertCount(6, $manager->jobs, 'an outage costs one attempt');
+    }
+
+    public function test_the_job_translates_and_asks_again_after_a_failure(): void
+    {
+        $job = cdcf_review_create_translation_job(null, CDCF_REVIEW_TRANSLATION_JOB, ['project_id' => 40, 'lang' => 'en']);
+        $job->execute();
+        $this->assertArrayHasKey('en', cdcf_review_translations($this->post));
+        $this->assertSame('x', cdcf_review_create_translation_job('x', 'other', []));
+
+        $this->translator = static fn(array $strings): array => ['title' => ''];
+        $this->expectException(RuntimeException::class);
+        $job->execute();
+    }
+}

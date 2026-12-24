@@ -79,6 +79,7 @@
     "language": "Language",
     "submissionLanguage": "Content language",
     "submissionLanguageHint": "Write your submission in any of the 6 supported languages. We'll auto-translate to the other 5.",
+    "submissionTranslationNotice": "The project's name and this description are translated automatically by OpenAI as soon as you send the form, so that all our council members can read them. Please leave out other people's names and contact details.",
     "descriptionWordCount": "{words} words \u00b7 {chars} chars",
     "descriptionTruncatedHint": "Beyond {limit} words descriptions get truncated in preview cards"
   },
@@ -401,6 +402,7 @@
     "saving": "Saving…",
     "edit": "Edit",
     "submission": {
+      "translated": "Translated automatically from {language, select, en {English} it {Italian} es {Spanish} fr {French} pt {Portuguese} de {German} other {another language}}. Show the original",
       "heading": "Submission",
       "website": "Website",
       "repositories": "Repositories",
@@ -714,6 +716,7 @@
       },
       "jobTypes": {
         "cdcf_translation": "Translation",
+        "cdcf_review_translation": "Submission translation",
         "cdcf_review_email": "Review email"
       }
     }

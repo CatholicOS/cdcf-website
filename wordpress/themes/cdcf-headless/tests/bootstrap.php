@@ -277,6 +277,7 @@ require_once __DIR__ . '/../includes/review/member-email-strings.php';
 require_once __DIR__ . '/../includes/review/member-emails.php';
 require_once __DIR__ . '/../includes/review/decision.php';
 require_once __DIR__ . '/../includes/review/attachments.php';
+require_once __DIR__ . '/../includes/review/translation.php';
 require_once __DIR__ . '/../includes/handlers/review.php';
 require_once __DIR__ . '/../includes/activity/notifications.php';
 require_once __DIR__ . '/../includes/activity/publish.php';
@@ -351,6 +352,7 @@ if (!class_exists('CdcfAjaxError')) {
 
 require_once __DIR__ . '/stubs/AbstractBaseJobStub.php';
 require_once __DIR__ . '/../includes/review/email-job.php';
+require_once __DIR__ . '/../includes/review/translation-job.php';
 require_once __DIR__ . '/../includes/notices/notice-job.php';
 
 // Shared base classes. PHPUnit doesn't autoload test files via PSR-4,

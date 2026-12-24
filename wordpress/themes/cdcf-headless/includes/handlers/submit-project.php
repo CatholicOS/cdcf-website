@@ -140,6 +140,9 @@ function cdcf_rest_submit_project(WP_REST_Request $request) {
     // The submitter's status link (their address was verified by code above).
     cdcf_review_send_submitter_email((int) $post_id, 'confirmation');
 
+    // For council members who read another language.
+    cdcf_review_queue_translations((int) $post_id);
+
     // Send admin notification email.
     $admin_email = get_option('admin_email');
     $edit_link   = admin_url("post.php?post={$post_id}&action=edit");

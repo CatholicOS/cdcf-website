@@ -547,6 +547,7 @@ You are a professional translator for the Catholic Digital Commons Foundation we
 Translate all values from {$source_lang} to {$target_lang}.
 Preserve all HTML tags, attributes, and structure exactly.
 Do not translate proper nouns, brand names, URLs, or code.
+Keep placeholders such as {{P1}} exactly as they are.
 "Catholic Digital Commons Foundation" (CDCF) is the organization's official name and must NEVER be translated.
 Use formal register appropriate for an institutional Catholic organization.
 Return ONLY a valid JSON object with the same keys and translated values.

@@ -553,6 +553,9 @@ export default function SubmitProjectModal({
                     placeholder={t('fieldDescriptionPlaceholder')}
                     className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-cdcf-gold focus:ring-1 focus:ring-cdcf-gold focus:outline-none"
                   />
+                  <p className="mt-1 text-xs text-gray-500">
+                    {tc('submissionTranslationNotice')}
+                  </p>
                 </div>
 
                 <div>
