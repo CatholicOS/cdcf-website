@@ -86,13 +86,14 @@ final class PushSendTest extends TestCase
     public function test_labels_exist_for_every_type_and_language(): void
     {
         foreach (['en', 'it', 'es', 'fr', 'pt', 'de'] as $lang) {
-            foreach (['submission_received', 'referral_received', 'submitter_answered', 'decision_recorded', 'admin_override', 'reply_posted'] as $type) {
+            foreach (['submission_received', 'referral_received', 'submitter_answered', 'decision_recorded', 'admin_override', 'reply_posted', 'reply_posted_to_you',
+                'review_posted', 'review_edited', 'vote_changed', 'discussion_posted', 'attachment_added', 'question_sent'] as $type) {
                 $this->assertNotEmpty(cdcf_push_review_label($type, $lang), "$type/$lang");
             }
         }
         $this->assertSame('New submission', cdcf_push_review_label('submission_received', 'en'));
-        $this->assertSame('Nuova risposta alla tua revisione', cdcf_push_review_label('reply_posted', 'it'));
-        $this->assertNull(cdcf_push_review_label('vote_changed', 'en'));
+        $this->assertSame('Nuova risposta alla tua revisione', cdcf_push_review_label('reply_posted_to_you', 'it'));
+        $this->assertNull(cdcf_push_review_label('unknown_type', 'en'));
     }
 
     public function test_payload_has_label_raw_title_url_and_tag(): void
@@ -114,9 +115,37 @@ final class PushSendTest extends TestCase
         $this->assertSame('Nuova segnalazione', cdcf_push_review_payload(7, 3)['title']);
     }
 
+    public function test_payload_of_a_discussion_post_links_to_it_without_its_text(): void
+    {
+        $this->event['type'] = 'discussion_posted';
+        $this->event['entry_id'] = 5;
+
+        $p = cdcf_push_review_payload(7, 3);
+
+        $this->assertSame('Nuovo messaggio nella discussione', $p['title']);
+        $this->assertSame('Liturgy <Helper> & Co', $p['body']);
+        $this->assertSame(cdcf_review_workspace_url(42, 'it') . '#entry-5', $p['url']);
+    }
+
+    public function test_a_reply_is_called_yours_only_for_the_review_s_author(): void
+    {
+        $this->event['type'] = 'reply_posted';
+        $this->event['entry_id'] = 5;
+        $author = 7;
+        Functions\when('cdcf_review_reply_parent_author')->alias(static function () use (&$author): ?int {
+            return $author;
+        });
+
+        $this->assertSame('Nuova risposta alla tua revisione', cdcf_push_review_payload(7, 3)['title']);
+        $author = 9;
+        $this->assertSame('Nuova risposta a una revisione', cdcf_push_review_payload(7, 3)['title']);
+        $author = null;
+        $this->assertSame('Nuova risposta a una revisione', cdcf_push_review_payload(7, 3)['title']);
+    }
+
     public function test_payload_is_null_for_unnotified_type_non_member_or_missing_event(): void
     {
-        $this->event['type'] = 'vote_changed';
+        $this->event['type'] = 'unknown_type';
         $this->assertNull(cdcf_push_review_payload(7, 3));
         $this->event['type'] = 'decision_recorded';
         $this->assertNull(cdcf_push_review_payload(9, 3));

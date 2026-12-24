@@ -243,6 +243,33 @@ final class ReviewMemberEmailsTest extends TestCase
         $this->assertSame([[7, 3], [9, 3]], $this->pushed);
     }
 
+    /** @dataProvider bellOnlyEmailTypes */
+    public function test_every_other_bell_event_is_pushed_but_not_emailed(string $type): void
+    {
+        cdcf_review_email_members_on_event(3, 40, $type, 8, 5, []);
+
+        $this->assertSame([[7, 3], [9, 3]], $this->pushed);
+        $this->assertSame([], $this->mails);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function bellOnlyEmailTypes(): array
+    {
+        $types = ['review_posted', 'review_edited', 'vote_changed', 'discussion_posted', 'attachment_added', 'question_sent'];
+        return array_combine($types, array_map(static fn(string $t): array => [$t], $types));
+    }
+
+    public function test_a_reply_is_emailed_to_the_review_author_and_pushed_to_everyone_else_too(): void
+    {
+        Functions\when('cdcf_review_reply_parent_author')->justReturn(7);
+        $this->event = ['id' => 3, 'project_id' => 40, 'type' => 'reply_posted', 'actor_user_id' => 8, 'entry_id' => 5, 'data' => [], 'created_at' => 'x'];
+
+        cdcf_review_email_members_on_event(3, 40, 'reply_posted', 8, 5, []);
+
+        $this->assertSame(['tech@example.org'], array_column($this->mails, 'to'));
+        $this->assertSame([[7, 3], [9, 3]], $this->pushed);
+    }
+
     public function test_a_throwing_push_still_emails_every_recipient(): void
     {
         $this->pushThrows = true;

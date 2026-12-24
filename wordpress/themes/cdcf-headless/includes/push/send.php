@@ -69,6 +69,10 @@ function cdcf_push_review_payload(int $user_id, int $event_id): ?array {
     $type  = $event['type'] === 'submission_received' && cdcf_review_is_referral($event['project_id'])
         ? 'referral_received'
         : $event['type'];
+    if ($type === 'reply_posted' && $event['entry_id'] !== null
+        && cdcf_review_reply_parent_author($event['entry_id']) === $user_id) {
+        $type = 'reply_posted_to_you';
+    }
     $label = cdcf_push_review_label($type, $lang);
     if ($label === null) {
         return null;

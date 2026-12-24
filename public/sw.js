@@ -13,10 +13,14 @@ self.addEventListener('push', (event) => {
     typeof data.title === 'string' && data.title !== ''
       ? data.title
       : 'Catholic Digital Commons Foundation'
+  const tag = typeof data.tag === 'string' ? data.tag : ''
   event.waitUntil(
     self.registration.showNotification(title, {
       body: typeof data.body === 'string' ? data.body : '',
-      tag: typeof data.tag === 'string' ? data.tag : undefined,
+      tag: tag || undefined,
+      // A notification replacing one still on screen (same tag) alerts
+      // again; browsers reject renotify without a tag.
+      renotify: tag !== '',
       data: { url: typeof data.url === 'string' ? data.url : '/' },
       icon: '/icon-192.png',
       badge: '/icon-192.png',
