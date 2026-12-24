@@ -533,6 +533,7 @@
       "pagination": "Pages",
       "pushLabel": "Notifications sur le téléphone",
       "pushUnsupported": "Non disponible dans ce navigateur. Sur iPhone, ajoutez d'abord le site à l'écran d'accueil.",
+      "pushOff": "Les notifications sur téléphone ne sont pas disponibles sur ce site pour le moment.",
       "pushDenied": "Bloquées dans ce navigateur. Autorisez les notifications pour ce site dans les paramètres du site du navigateur.",
       "pushResume": "Désactivées lors de votre déconnexion. Touchez pour les réactiver.",
       "event": {
@@ -731,5 +732,58 @@
     "pagination": "Pages",
     "newer": "Plus récentes",
     "older": "Plus anciennes"
+  },
+  "NotificationSettings": {
+    "title": "Paramètres de notification",
+    "settings": "Paramètres",
+    "back": "Notifications",
+    "intro": "Choisissez les notifications que vous recevez aussi sur votre téléphone et par e-mail. La cloche affiche toujours tout.",
+    "kind": "Notification",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré.",
+    "partly": "Certaines de ces notifications ne vous concernent plus : vos choix à leur sujet n'ont pas été enregistrés.",
+    "failed": "Les paramètres n'ont pas pu être enregistrés. Vos choix sont toujours là : réessayez.",
+    "expired": "Votre session a expiré. Reconnectez-vous pour modifier vos paramètres.",
+    "deviceTitle": "Notifications sur téléphone sur cet appareil",
+    "deviceIntro": "L'interrupteur ne concerne que cet appareil. Les choix ci-dessus s'appliquent à votre compte, sur chaque appareil où l'interrupteur est activé.",
+    "channels": {
+      "push": "Téléphone",
+      "email": "E-mail"
+    },
+    "kinds": {
+      "decisions": {
+        "label": "Propositions et décisions",
+        "hint": "Nouvelles propositions et recommandations, décisions enregistrées, projets publiés par un administrateur"
+      },
+      "answers": {
+        "label": "Réponses des proposants",
+        "hint": "Le proposant répond à une question"
+      },
+      "replies_to_me": {
+        "label": "Réponses à mes évaluations",
+        "hint": "Quelqu'un répond à une évaluation que vous avez écrite"
+      },
+      "discussion": {
+        "label": "Discussion et autres réponses",
+        "hint": "Messages dans la discussion d'un projet, réponses aux évaluations d'autres membres"
+      },
+      "reviews": {
+        "label": "Évaluations et votes",
+        "hint": "Évaluations nouvelles et modifiées, votes modifiés"
+      },
+      "attachments": {
+        "label": "Pièces jointes et questions",
+        "hint": "Fichiers ajoutés, questions envoyées au proposant"
+      },
+      "articles": {
+        "label": "Nouveaux articles",
+        "hint": "Un nouvel article dans votre langue"
+      },
+      "translations": {
+        "label": "Mes traductions",
+        "hint": "Une traduction de votre contenu est terminée ou a échoué"
+      }
+    }
   }
 }

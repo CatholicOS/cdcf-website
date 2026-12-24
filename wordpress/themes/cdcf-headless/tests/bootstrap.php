@@ -286,11 +286,13 @@ require_once __DIR__ . '/../includes/activity/history.php';
 require_once __DIR__ . '/../includes/handlers/activity.php';
 require_once __DIR__ . '/../includes/handlers/notifications.php';
 require_once __DIR__ . '/../includes/notices/reader-language.php';
+require_once __DIR__ . '/../includes/notices/preferences.php';
 require_once __DIR__ . '/../includes/notices/new-article.php';
 require_once __DIR__ . '/../includes/push/subscriptions.php';
 require_once __DIR__ . '/../includes/handlers/push.php';
 require_once __DIR__ . '/../includes/push/strings.php';
 require_once __DIR__ . '/../includes/push/send.php';
+require_once __DIR__ . '/../includes/notices/notice-emails.php';
 require_once __DIR__ . '/../includes/handlers/submission-status.php';
 require_once __DIR__ . '/../includes/handlers/donation-acknowledgment.php';
 require_once __DIR__ . '/../includes/handlers/donation-portal-link.php';
@@ -350,6 +352,7 @@ if (!class_exists('CdcfAjaxError')) {
 }
 
 require_once __DIR__ . '/stubs/AbstractBaseJobStub.php';
+require_once __DIR__ . '/stubs/PhpMailerSmtpStub.php';
 require_once __DIR__ . '/../includes/review/email-job.php';
 require_once __DIR__ . '/../includes/notices/notice-job.php';
 

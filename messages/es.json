@@ -533,6 +533,7 @@
       "pagination": "Páginas",
       "pushLabel": "Notificaciones en el teléfono",
       "pushUnsupported": "No disponible en este navegador. En un iPhone, primero añada el sitio a la pantalla de inicio.",
+      "pushOff": "Por el momento, las notificaciones en el teléfono no están disponibles en este sitio.",
       "pushDenied": "Bloqueadas en este navegador. Permita las notificaciones para este sitio en la configuración del sitio del navegador.",
       "pushResume": "Se desactivaron al cerrar sesión. Toca para volver a activarlas.",
       "event": {
@@ -731,5 +732,58 @@
     "pagination": "Páginas",
     "newer": "Más recientes",
     "older": "Más antiguas"
+  },
+  "NotificationSettings": {
+    "title": "Configuración de notificaciones",
+    "settings": "Configuración",
+    "back": "Notificaciones",
+    "intro": "Elige qué notificaciones recibes también en el teléfono y por correo electrónico. La campana siempre lo muestra todo.",
+    "kind": "Notificación",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Guardado.",
+    "partly": "Algunas de estas notificaciones ya no te corresponden, por lo que no se guardaron tus opciones para ellas.",
+    "failed": "No se pudo guardar la configuración. Tus opciones siguen aquí: inténtalo de nuevo.",
+    "expired": "Tu sesión ha caducado. Inicia sesión de nuevo para cambiar la configuración.",
+    "deviceTitle": "Notificaciones en el teléfono en este dispositivo",
+    "deviceIntro": "El interruptor es solo para este dispositivo. Las opciones de arriba se aplican a tu cuenta, en todos los dispositivos donde el interruptor está activado.",
+    "channels": {
+      "push": "Teléfono",
+      "email": "Correo"
+    },
+    "kinds": {
+      "decisions": {
+        "label": "Propuestas y decisiones",
+        "hint": "Nuevas propuestas y recomendaciones, decisiones registradas, proyectos publicados por un administrador"
+      },
+      "answers": {
+        "label": "Respuestas de los proponentes",
+        "hint": "El proponente responde a una pregunta"
+      },
+      "replies_to_me": {
+        "label": "Respuestas a mis revisiones",
+        "hint": "Alguien responde a una revisión que escribiste"
+      },
+      "discussion": {
+        "label": "Discusión y otras respuestas",
+        "hint": "Mensajes en la discusión de un proyecto, respuestas a revisiones de otros miembros"
+      },
+      "reviews": {
+        "label": "Revisiones y votos",
+        "hint": "Revisiones nuevas y editadas, votos modificados"
+      },
+      "attachments": {
+        "label": "Archivos adjuntos y preguntas",
+        "hint": "Archivos añadidos, preguntas enviadas al proponente"
+      },
+      "articles": {
+        "label": "Nuevos artículos",
+        "hint": "Un nuevo artículo en tu idioma"
+      },
+      "translations": {
+        "label": "Mis traducciones",
+        "hint": "Una traducción de tu contenido ha terminado o ha fallado"
+      }
+    }
   }
 }

@@ -163,6 +163,30 @@ function cdcf_notify_read_ids(string $kind, int $post_id, string $created_at, ar
 }
 
 /**
+ * One notice of this user's; null when it is gone or someone else's.
+ *
+ * @throws \RuntimeException when the database cannot answer, so that a queued
+ *   email is retried instead of taken for one whose notice is gone.
+ */
+function cdcf_notification_get(int $user_id, int $notice_id): ?array {
+    global $wpdb;
+    $table = cdcf_notifications_table();
+    $row   = $wpdb->get_row(
+        $wpdb->prepare("SELECT id, user_id, kind, post_id, data FROM {$table} WHERE id = %d", $notice_id),
+        ARRAY_A
+    );
+    if (!is_array($row) && $wpdb->last_error !== '') {
+        // A fixed message: the error can carry the query.
+        throw new \RuntimeException('a notification could not be read');
+    }
+    if (!is_array($row) || (int) $row['user_id'] !== $user_id) {
+        return null;
+    }
+    $data = json_decode((string) $row['data'], true);
+    return ['kind' => (string) $row['kind'], 'post_id' => (int) $row['post_id'], 'data' => is_array($data) ? $data : []];
+}
+
+/**
  * @return array{items: list<array{id:int,kind:string,post_id:int,data:array,created_at:string,read:bool}>, unread:int, has_more:bool}
  */
 function cdcf_notifications_list(int $user_id, int $page, bool $unread_only): array {

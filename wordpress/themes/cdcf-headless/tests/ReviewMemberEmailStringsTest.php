@@ -6,18 +6,20 @@ use PHPUnit\Framework\TestCase;
 
 final class ReviewMemberEmailStringsTest extends TestCase
 {
-    private const TYPES = ['submission_received', 'submitter_answered', 'decision_recorded', 'admin_override', 'reply_posted'];
+    private const TYPES = ['submission_received', 'submitter_answered', 'decision_recorded', 'admin_override', 'reply_posted_to_you'];
+    private const BRIEF = ['reply_posted', 'review_posted', 'review_edited', 'vote_changed', 'discussion_posted', 'attachment_added', 'question_sent'];
 
     public function test_every_language_has_every_template_with_its_placeholders(): void
     {
         $all = cdcf_review_member_email_strings();
         $this->assertSame(['en', 'it', 'es', 'fr', 'pt', 'de'], array_keys($all));
         foreach ($all as $lang => $templates) {
-            $this->assertSame(array_merge(self::TYPES, ['referral_received']), array_keys($templates), $lang);
+            $this->assertSame(array_merge(self::TYPES, ['referral_received'], self::BRIEF), array_keys($templates), $lang);
             foreach ($templates as $type => $t) {
                 $this->assertStringContainsString('{title}', $t['subject'], "$lang $type subject");
                 $this->assertStringContainsString('{link}', $t['body'], "$lang $type body");
-                if (in_array($type, ['decision_recorded', 'admin_override', 'reply_posted'], true)) {
+                $this->assertStringEndsWith('{settings}', $t['body'], "$lang $type settings");
+                if (in_array($type, ['decision_recorded', 'admin_override', 'reply_posted_to_you', ...self::BRIEF], true)) {
                     $this->assertStringContainsString('{actor}', $t['body'], "$lang $type actor");
                 }
                 if (in_array($type, ['decision_recorded', 'admin_override'], true)) {
@@ -52,7 +54,7 @@ final class ReviewMemberEmailStringsTest extends TestCase
     public function test_unknown_language_falls_back_to_english_and_unknown_type_is_null(): void
     {
         $this->assertSame('New project to review: T', cdcf_review_render_member_email('submission_received', 'xx', ['title' => 'T'])['subject']);
-        $this->assertNull(cdcf_review_render_member_email('review_posted', 'en', []));
+        $this->assertNull(cdcf_review_render_member_email('unknown', 'en', []));
     }
 
     public function test_someone_label_per_language(): void

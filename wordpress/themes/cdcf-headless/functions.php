@@ -821,6 +821,7 @@ add_action('redis_queue_job_retried', 'cdcf_activity_on_job_retried', 10, 4);
 add_action('redis_queue_job_permanently_failed', 'cdcf_activity_on_job_permanently_failed', 10, 2);
 require_once __DIR__ . '/includes/handlers/notifications.php';
 require_once __DIR__ . '/includes/notices/reader-language.php';
+require_once __DIR__ . '/includes/notices/preferences.php';
 require_once __DIR__ . '/includes/notices/new-article.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.
@@ -835,6 +836,8 @@ require_once __DIR__ . '/includes/push/subscriptions.php';
 require_once __DIR__ . '/includes/push/strings.php';
 require_once __DIR__ . '/includes/push/send.php';
 add_action('cdcf_notification_written', 'cdcf_push_send_notices', 10, 4);
+require_once __DIR__ . '/includes/notices/notice-emails.php';
+add_action('cdcf_notification_written', 'cdcf_notice_send_emails', 20, 4);
 require_once __DIR__ . '/includes/handlers/push.php';
 require_once __DIR__ . '/includes/admin/review-access.php';
 // The queued email job needs the redis-queue plugin's base class, which
@@ -934,6 +937,21 @@ add_action('rest_api_init', function () {
                 'lang'   => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_key'],
                 'chosen' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
                 'follow' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+            ],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/me/notification-settings', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_notification_settings_get',
+            'permission_callback' => $signed_in,
+        ],
+        [
+            'methods'             => 'PUT',
+            'callback'            => 'cdcf_rest_notification_settings_put',
+            'permission_callback' => $signed_in,
+            'args'                => [
+                'settings' => ['required' => true, 'type' => 'object', 'sanitize_callback' => 'cdcf_sanitize_notification_settings', 'validate_callback' => 'rest_validate_request_arg'],
             ],
         ],
     ]);

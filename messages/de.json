@@ -533,6 +533,7 @@
       "pagination": "Seiten",
       "pushLabel": "Benachrichtigungen auf dem Telefon",
       "pushUnsupported": "In diesem Browser nicht verfügbar. Fügen Sie auf einem iPhone die Website zuerst zum Home-Bildschirm hinzu.",
+      "pushOff": "Benachrichtigungen auf dem Telefon sind auf dieser Website derzeit nicht verfügbar.",
       "pushDenied": "In diesem Browser blockiert. Erlauben Sie Benachrichtigungen für diese Website in den Website-Einstellungen des Browsers.",
       "pushResume": "Beim Abmelden ausgeschaltet. Tippen, um sie wieder einzuschalten.",
       "event": {
@@ -731,5 +732,58 @@
     "pagination": "Seiten",
     "newer": "Neuere",
     "older": "Ältere"
+  },
+  "NotificationSettings": {
+    "title": "Benachrichtigungseinstellungen",
+    "settings": "Einstellungen",
+    "back": "Benachrichtigungen",
+    "intro": "Wählen Sie, welche Benachrichtigungen Sie auch auf dem Telefon und per E-Mail erhalten. Die Glocke zeigt immer alles.",
+    "kind": "Benachrichtigung",
+    "save": "Speichern",
+    "saving": "Wird gespeichert…",
+    "saved": "Gespeichert.",
+    "partly": "Einige dieser Benachrichtigungen betreffen Sie nicht mehr, daher wurden Ihre Einstellungen dafür nicht gespeichert.",
+    "failed": "Die Einstellungen konnten nicht gespeichert werden. Ihre Auswahl ist noch da: Versuchen Sie es erneut.",
+    "expired": "Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an, um Ihre Einstellungen zu ändern.",
+    "deviceTitle": "Benachrichtigungen auf diesem Gerät",
+    "deviceIntro": "Der Schalter gilt nur für dieses Gerät. Die Auswahl oben gilt für Ihr Konto, auf jedem Gerät, auf dem der Schalter eingeschaltet ist.",
+    "channels": {
+      "push": "Telefon",
+      "email": "E-Mail"
+    },
+    "kinds": {
+      "decisions": {
+        "label": "Vorschläge und Entscheidungen",
+        "hint": "Neue Vorschläge und Empfehlungen, erfasste Entscheidungen, von einem Administrator veröffentlichte Projekte"
+      },
+      "answers": {
+        "label": "Antworten der Einreichenden",
+        "hint": "Die einreichende Person beantwortet eine Frage"
+      },
+      "replies_to_me": {
+        "label": "Antworten auf meine Bewertungen",
+        "hint": "Jemand antwortet auf eine von Ihnen verfasste Bewertung"
+      },
+      "discussion": {
+        "label": "Diskussion und andere Antworten",
+        "hint": "Beiträge in der Diskussion eines Projekts, Antworten auf Bewertungen anderer Mitglieder"
+      },
+      "reviews": {
+        "label": "Bewertungen und Stimmen",
+        "hint": "Neue und bearbeitete Bewertungen, geänderte Stimmen"
+      },
+      "attachments": {
+        "label": "Anhänge und Fragen",
+        "hint": "Hinzugefügte Dateien, Fragen an die einreichende Person"
+      },
+      "articles": {
+        "label": "Neue Artikel",
+        "hint": "Ein neuer Artikel in Ihrer Sprache"
+      },
+      "translations": {
+        "label": "Meine Übersetzungen",
+        "hint": "Eine Übersetzung Ihrer Inhalte ist fertig oder fehlgeschlagen"
+      }
+    }
   }
 }
