@@ -352,6 +352,7 @@ if (!class_exists('CdcfAjaxError')) {
 }
 
 require_once __DIR__ . '/stubs/AbstractBaseJobStub.php';
+require_once __DIR__ . '/stubs/PhpMailerSmtpStub.php';
 require_once __DIR__ . '/../includes/review/email-job.php';
 require_once __DIR__ . '/../includes/notices/notice-job.php';
 

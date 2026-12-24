@@ -8,15 +8,22 @@ import { jsonInit, reviewFetch } from '@/lib/review-client'
 import {
   NOTIFICATION_CHANNELS,
   NOTIFICATION_KINDS,
+  changedNotificationSettings,
   parseNotificationSettings,
+  withoutSentChoices,
+  type NotificationChanges,
   type NotificationChannel,
   type NotificationKind,
   type NotificationSettings,
 } from '@/lib/notification-settings'
 
-type Status = 'idle' | 'saving' | 'saved' | 'failed' | 'expired'
+type Status = 'idle' | 'saving' | 'saved' | 'partly' | 'failed' | 'expired'
 
-/** Phone and email choices for each kind the user can receive, saved together. */
+/**
+ * Phone and email choices for each kind the user can receive. Only what was
+ * changed is saved, so that a page left open does not undo a choice made
+ * elsewhere.
+ */
 export function NotificationSettingsForm({
   initial,
   userKey,
@@ -25,9 +32,13 @@ export function NotificationSettingsForm({
   userKey?: string
 }) {
   const t = useTranslations('NotificationSettings')
+  const [loaded, setLoaded] = useState<NotificationChanges>(initial)
   const [settings, setSettings] = useState(initial)
   const [status, setStatus] = useState<Status>('idle')
   const kinds = NOTIFICATION_KINDS.filter((kind) => settings[kind])
+
+  const changes = changedNotificationSettings(loaded, settings)
+  const cannotSave = status === 'saving' || Object.keys(changes).length === 0
 
   const flip = (kind: NotificationKind, channel: NotificationChannel) => {
     setStatus('idle')
@@ -40,18 +51,26 @@ export function NotificationSettingsForm({
   }
 
   const save = async () => {
+    if (cannotSave) return
     setStatus('saving')
     const result = await reviewFetch<{ settings?: unknown }>(
       '/api/me/notification-settings',
-      jsonInit('PUT', { settings })
+      jsonInit('PUT', { settings: changes })
     )
     if (!result.ok) {
+      // It may be stored all the same, with only the answer lost.
+      setLoaded(withoutSentChoices(loaded, changes))
       setStatus(result.status === 401 ? 'expired' : 'failed')
       return
     }
     const stored = parseNotificationSettings(result.data?.settings)
+    setLoaded(stored ?? settings)
     if (stored) setSettings(stored)
-    setStatus('saved')
+    // A kind the user no longer receives (a seat given up) is not stored.
+    const kept = Object.keys(changes).every(
+      (kind) => !stored || stored[kind as NotificationKind]
+    )
+    setStatus(kept ? 'saved' : 'partly')
   }
 
   return (
@@ -111,12 +130,13 @@ export function NotificationSettingsForm({
           <button
             type="submit"
             className="cdcf-btn-primary disabled:opacity-50"
-            disabled={status === 'saving'}
+            disabled={cannotSave}
           >
             {status === 'saving' ? t('saving') : t('save')}
           </button>
           <p role="status" className="text-sm text-gray-700">
             {status === 'saved' && t('saved')}
+            {status === 'partly' && t('partly')}
             {status === 'failed' && t('failed')}
             {status === 'expired' && (
               <>

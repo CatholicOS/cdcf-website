@@ -18,6 +18,8 @@ final class NoticeEmailsTest extends TestCase
     private bool $mailWorks = true;
     private string|false $status = 'publish';
     private string $email = 'reader@example.org';
+    /** @var list<int> */
+    private array $translationRecipients = [3];
     private FakeWpdb $wpdb;
 
     protected function setUp(): void
@@ -30,6 +32,7 @@ final class NoticeEmailsTest extends TestCase
         Functions\when('get_user_meta')->alias(fn(int $uid, string $key) => $key === CDCF_NOTIFICATION_PREFS_META ? ($this->prefs[$uid] ?? '') : '');
         Functions\when('cdcf_reader_language')->justReturn('it');
         Functions\when('site_url')->justReturn('https://cms.example.org');
+        Functions\when('cdcf_translation_notice_recipients')->alias(fn() => $this->translationRecipients);
         Functions\when('get_post_status')->alias(fn() => $this->status);
         Functions\when('get_userdata')->alias(function (int $uid) {
             $u = new WP_User($uid);
@@ -110,6 +113,9 @@ final class NoticeEmailsTest extends TestCase
         $this->status = false;
         $this->assertSame('skipped', cdcf_notice_deliver_email(3, 11), 'item deleted');
         $this->status = 'publish';
+        $this->row(['kind' => 'translation_complete']);
+        $this->translationRecipients = [4];
+        $this->assertSame('skipped', cdcf_notice_deliver_email(3, 11), 'no longer told about this item');
         $this->row();
         $this->email = 'none';
         $this->assertSame('skipped', cdcf_notice_deliver_email(3, 11), 'no valid address');
@@ -125,12 +131,14 @@ final class NoticeEmailsTest extends TestCase
         $this->mailWorks = false;
         $this->row();
 
+        $error = null;
         try {
             (new CDCF_Review_Email_Job(['notice' => ['user_id' => 3, 'notice_id' => 11]]))->execute();
-            $this->fail('the job should throw');
         } catch (RuntimeException $e) {
-            $this->assertStringNotContainsString('reader@example.org', $e->getMessage() . implode('', $this->logs));
+            $error = $e;
         }
+        $this->assertNotNull($error, 'the job should throw');
+        $this->assertStringNotContainsString('reader@example.org', $error->getMessage() . implode('', $this->logs));
     }
 
     public function test_without_the_queue_sending_stops_when_the_time_is_up(): void
@@ -156,6 +164,82 @@ final class NoticeEmailsTest extends TestCase
         $this->assertSame([3, 4], $sent);
         $this->assertCount(1, $this->queued, 'the queue is tried once');
         $this->assertSame(['[cdcf-notice] email raised an error', '[cdcf-notice] inline email time budget spent; 2 emails skipped'], $this->logs);
+    }
+
+    public function test_a_failed_read_is_retried_not_taken_for_a_missing_notice(): void
+    {
+        $this->wpdb->last_error = 'Lost connection to MySQL server for SELECT secret';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('a notification could not be read');
+        (new CDCF_Review_Email_Job(['notice' => ['user_id' => 3, 'notice_id' => 11]]))->execute();
+    }
+
+    public function test_an_inline_email_gets_a_connection_with_a_deadline_only_for_itself(): void
+    {
+        $own    = new \PHPMailer\PHPMailer\SMTP();
+        $mailer = new class ($own) {
+            public function __construct(private \PHPMailer\PHPMailer\SMTP $smtp)
+            {
+            }
+            public function getSMTPInstance(): \PHPMailer\PHPMailer\SMTP
+            {
+                return $this->smtp;
+            }
+            public function setSMTPInstance(\PHPMailer\PHPMailer\SMTP $smtp): void
+            {
+                $this->smtp = $smtp;
+            }
+        };
+        $limit = null;
+        Functions\when('add_action')->alias(function (string $hook, callable $fn) use (&$limit): bool {
+            $this->assertSame('phpmailer_init', $hook);
+            $limit = $fn;
+            return true;
+        });
+        Functions\when('remove_action')->alias(function (string $hook, callable $fn) use (&$limit): bool {
+            $this->assertSame($limit, $fn);
+            $limit = null;
+            return true;
+        });
+        $during = null;
+        Functions\when('cdcf_notice_deliver_email')->alias(function () use (&$limit, &$during, $mailer): string {
+            $limit($mailer);
+            $during = $mailer->getSMTPInstance();
+            throw new RuntimeException('timed out');
+        });
+
+        $error = null;
+        try {
+            cdcf_notice_deliver_email_inline(3, 11, 1002.4);
+        } catch (RuntimeException $e) {
+            $error = $e->getMessage();
+        }
+
+        $this->assertSame('timed out', $error, 'the failure reaches the caller');
+        $this->assertNotNull($during);
+        $this->assertNotSame($own, $during);
+        $this->assertSame($own, $mailer->getSMTPInstance(), 'the connection is put back');
+        $this->assertNull($limit, 'the hook is removed');
+    }
+
+    public function test_the_answers_of_a_slow_mail_server_share_one_deadline(): void
+    {
+        $now = 1000.0;
+        Functions\when('cdcf_push_clock')->alias(static function () use (&$now): float {
+            return $now;
+        });
+        $smtp = cdcf_smtp_until(1005.0);
+
+        $this->assertTrue($smtp->connect('mail.example.org', 465, 300));
+        $this->assertSame(5, $smtp->connectTimeout);
+        foreach ([[1000.0, 5], [1002.0, 3], [1004.5, 1]] as [$now, $limit]) {
+            $this->assertSame('250 OK', $smtp->read());
+            $this->assertSame([$limit, $limit], [$smtp->Timeout, $smtp->Timelimit]);
+        }
+        $now = 1005.0;
+        $this->assertSame('', $smtp->read(), 'no more waiting once the time is up');
+        $this->assertFalse($smtp->connect('mail.example.org', 465, 300));
     }
 
     public function test_every_language_has_every_kind(): void

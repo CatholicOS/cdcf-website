@@ -745,6 +745,7 @@
     "save": "Salva",
     "saving": "Salvataggio…",
     "saved": "Salvato.",
+    "partly": "Alcune di queste notifiche non ti riguardano più, quindi le scelte corrispondenti non sono state salvate.",
     "failed": "Non è stato possibile salvare le impostazioni. Le tue scelte sono ancora qui: riprova.",
     "expired": "La sessione è scaduta. Accedi di nuovo per modificare le impostazioni.",
     "deviceTitle": "Notifiche sul telefono su questo dispositivo",
