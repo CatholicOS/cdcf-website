@@ -153,6 +153,7 @@ All endpoints accept either **Application Password** (for the Python CLI and oth
 | `POST`      | `/push/subscriptions`              | Register the caller's device for push notifications (`endpoint` must be an https URL on a browser push service — FCM, Mozilla, Apple or Windows; see `CDCF_PUSH_SERVICE_HOSTS` — `p256dh`, `auth`, `lang`). Any signed-in user; `503 push_disabled` when the VAPID keys are unset.                                                                                                                                                                                                                                                                                                                |
 | `DELETE`    | `/push/subscriptions`              | Remove the caller's own device by `endpoint` (`{ deleted }`). Any signed-in user.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `GET`/`PUT` | `/me/reader-language`              | The caller's notice language (`en`/`it`/`es`/`fr`/`pt`/`de`; none stored reads as `en`). `PUT` takes `lang` and `chosen` (`true` once the reader picked it; a browsing language never overwrites a chosen one). Any signed-in user.                                                                                                                                                                                                                                                                                                                                                               |
+| `GET`/`PUT` | `/me/notification-settings`        | The caller's phone and email choices per kind of notification (`settings: { <kind>: { push, email } }`), only the kinds they can receive. `PUT` keeps the choice of kinds left out; `400` on an unknown kind or channel or a non-boolean. Any signed-in user.                                                                                                                                                                                                                                                                                                                                     |
 | `POST`      | `/donation-acknowledgment`         | Mail a donor their gift acknowledgment. Called server-to-server by the Stripe webhook handler: needs `edit_posts` **and** an `X-CDCF-Signature` HMAC-SHA256 of the raw body under `CDCF_DONATION_MAIL_SECRET` (refused when unset), and accepts only `billing.stripe.com` portal links. Owns idempotency (72h transient on the Stripe event id), the `livemode` test-mode branch, and all six locales of copy.                                                                                                                                                                                    |
 | `POST`      | `/donation-portal-link`            | Mail a donor a one-time link into Stripe's Customer Portal. Same signature and `billing.stripe.com` rules as `/donation-acknowledgment`. An empty `portal_url` (no matching Stripe customer) sends nothing and still reports success, so the response cannot reveal who has donated.                                                                                                                                                                                                                                                                                                              |
 | `POST`      | `/donation-cancellation`           | Mail a monthly donor a confirmation that their gift is cancelled (not when it ended after failed payments) and the Foundation (`CDCF_DONATION_NOTIFY_INBOX`, default the admin email) a notice with the gift and the portal cancellation reason. Also the Foundation-only notices when a monthly gift starts, is reactivated, paused or resumed (`kind`). Same signature rule as `/donation-acknowledgment`; one idempotency guard per email; test mode sends both to `CDCF_DONATION_TEST_INBOX`.                                                                                                 |
@@ -364,9 +365,7 @@ Phone notifications are a per-device switch at the bottom of the bell
 (`components/review/PushToggle.tsx`, `lib/push-client.ts`). Turning it on
 registers `public/sw.js` (no `fetch` handler; clicks open same-origin URLs only)
 and saves the browser's Web Push subscription through `/api/push/*`, which
-reaches the `cdcf/v1/push` routes in the table above. Every review event in the
-bell is pushed to every member except the one who acted; emails have a shorter
-list. WordPress sends only when
+reaches the `cdcf/v1/push` routes in the table above. WordPress sends only when
 both VAPID constants are set; unset, `/api/push/key` returns an empty key and
 the switch is hidden. Signing out removes the device's subscription first.
 iPhone delivers only to a site added to the Home Screen. See
@@ -380,10 +379,12 @@ moment, so someone who joins later (a new council seat, or a bio linked to an
 account created afterwards) is caught up on their first bell, inbox or list
 request after the roster changes: `cdcf_review_catch_up_notifications()` adds
 the events of projects still under review that they lack, without email.
-Email goes out only for key events
-(`includes/review/member-emails.php`, listening on `cdcf_review_event_recorded`): a new
-submission, a submitter's answer, a decision and an administrator override to every
-member except the one who acted, and a reply to the author of the review it answers.
+Which events are also pushed or emailed is each user's choice on
+`/[lang]/notifications/settings` (`includes/notices/preferences.php`): by default
+every event is pushed, and a new submission, a submitter's answer, a decision, an
+administrator override and a reply to one's own review are emailed. The member
+who acted gets neither. A new event type needs a kind in
+`cdcf_notification_kind()`, otherwise only the bell shows it.
 Member emails are in the member's WordPress locale, carry no review content, and are
 queued holding only the user and event ids; the migration's backfilled overrides are
 never emailed. Without the queue plugin they are sent inline, and a mailer error is
@@ -455,7 +456,7 @@ setup: [docs/translation-activity.md](docs/translation-activity.md).
 - The website subscribes once per process (`lib/redis.ts`, `REDIS_URL`) and
   streams to browsers as Server-Sent Events at `/api/activity/stream`. The
   indicator falls back to `/api/activity` once a minute when the stream is lost.
-- Notices are rows of `{prefix}cdcf_notifications` (bell and, for devices that turned notifications on, push; no email).
+- Notices are rows of `{prefix}cdcf_notifications` (bell, push for devices that turned notifications on, and email for users who asked for it in their notification settings).
   A failure is noticed only after the last automatic retry has failed.
   A `new_article` notice (`data` `{title, lang, link}`; `link` is the article, or
   its Substack address for a Substack original) goes to every signed-in reader

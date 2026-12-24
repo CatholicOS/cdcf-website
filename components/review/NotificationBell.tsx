@@ -59,6 +59,7 @@ export function NotificationBell({
   notices?: boolean
 }) {
   const t = useTranslations('Review.inbox')
+  const ts = useTranslations('NotificationSettings')
   const locale = useLocale()
   const router = useRouter()
   const pathname = usePathname()
@@ -353,7 +354,14 @@ export function NotificationBell({
               )}
             </ul>
           )}
-          <div className="border-t border-gray-100 px-4 py-2 text-right">
+          <div className="flex justify-between gap-3 border-t border-gray-100 px-4 py-2">
+            <Link
+              href="/notifications/settings"
+              onClick={() => close()}
+              className="text-sm text-cdcf-navy hover:underline"
+            >
+              {ts('settings')}
+            </Link>
             <Link
               href={notices ? '/notifications' : '/review/inbox'}
               onClick={() => close()}

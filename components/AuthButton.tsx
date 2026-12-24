@@ -56,6 +56,7 @@ async function departingSignedInAt(
 export default function AuthButton() {
   const { data: session, status } = useSession()
   const t = useTranslations('Auth')
+  const ts = useTranslations('NotificationSettings')
   const locale = useLocale()
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
@@ -249,6 +250,14 @@ export default function AuthButton() {
                 {t('projectReview')}
               </Link>
             )}
+            <Link
+              href="/notifications/settings"
+              role="menuitem"
+              onClick={() => setIsOpen(false)}
+              className="block px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+            >
+              {ts('title')}
+            </Link>
             <ReaderLanguageChoice />
             {/*
               Form POST (not next-auth/react's signOut() or next/link or a

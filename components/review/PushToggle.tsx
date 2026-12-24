@@ -14,9 +14,16 @@ import {
 
 /**
  * Per-device switch for phone notifications, at the bottom of the bell.
- * Hidden when the server has no push keys configured.
+ * Hidden when the server has no push keys configured, unless
+ * `explainDisabled` (the settings page), which says so instead.
  */
-export function PushToggle({ userKey }: { userKey?: string }) {
+export function PushToggle({
+  userKey,
+  explainDisabled = false,
+}: {
+  userKey?: string
+  explainDisabled?: boolean
+}) {
   const t = useTranslations('Review.inbox')
   const locale = useLocale()
   const [state, setState] = useState<PushState | null>(null)
@@ -48,14 +55,16 @@ export function PushToggle({ userKey }: { userKey?: string }) {
     }
   }, [userKey])
 
-  if (state === null || state === 'disabled') return null
+  if (state === null || (state === 'disabled' && !explainDisabled)) return null
 
   const hint =
-    state === 'unsupported'
-      ? t('pushUnsupported')
-      : state === 'denied'
-        ? t('pushDenied')
-        : null
+    state === 'disabled'
+      ? t('pushOff')
+      : state === 'unsupported'
+        ? t('pushUnsupported')
+        : state === 'denied'
+          ? t('pushDenied')
+          : null
 
   const flip = async () => {
     reads.current += 1

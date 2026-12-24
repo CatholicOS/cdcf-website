@@ -50,6 +50,14 @@ describe('PushToggle', () => {
     expect(container.textContent).toBe('')
   })
 
+  it('says that phone notifications are off when asked to explain', async () => {
+    pushState.mockResolvedValue('disabled')
+    const { container } = render(<PushToggle explainDisabled />)
+    await act(async () => {})
+    expect(container.textContent).toContain('not available on this site')
+    expect(container.querySelector('[role="switch"]')).toBeNull()
+  })
+
   it('shows the hint when unsupported', async () => {
     pushState.mockResolvedValue('unsupported')
     const { container } = await mount()

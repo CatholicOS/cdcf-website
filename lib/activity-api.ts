@@ -1,6 +1,7 @@
 import 'server-only'
 import type { Session } from 'next-auth'
 import { wpRequest } from '@/lib/review-api'
+import type { NotificationSettings } from '@/lib/notification-settings'
 import type {
   ActivityJob,
   ActivityLanguage,
@@ -258,4 +259,27 @@ export function saveReaderLanguage(
     method: 'PUT',
     json: body,
   })
+}
+
+export async function fetchNotificationSettings(
+  session: Session | null
+): Promise<NotificationSettings> {
+  const r = await wpRequest<{ settings: NotificationSettings }>(
+    session,
+    '/cdcf/v1/me/notification-settings'
+  )
+  return r.settings
+}
+
+/** Answers the settings as stored; kinds left out keep their choice. */
+export async function saveNotificationSettings(
+  session: Session | null,
+  settings: NotificationSettings
+): Promise<NotificationSettings> {
+  const r = await wpRequest<{ settings: NotificationSettings }>(
+    session,
+    '/cdcf/v1/me/notification-settings',
+    { method: 'PUT', json: { settings } }
+  )
+  return r.settings
 }

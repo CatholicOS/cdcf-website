@@ -533,6 +533,7 @@
       "pagination": "Páginas",
       "pushLabel": "Notificações no telemóvel",
       "pushUnsupported": "Não disponível neste navegador. Num iPhone, adicione primeiro o site ao ecrã principal.",
+      "pushOff": "De momento, as notificações no telemóvel não estão disponíveis neste site.",
       "pushDenied": "Bloqueadas neste navegador. Permita as notificações para este site nas definições do site do navegador.",
       "pushResume": "Foram desativadas quando terminou a sessão. Toque para as voltar a ativar.",
       "event": {
@@ -731,5 +732,57 @@
     "pagination": "Páginas",
     "newer": "Mais recentes",
     "older": "Mais antigas"
+  },
+  "NotificationSettings": {
+    "title": "Definições de notificações",
+    "settings": "Definições",
+    "back": "Notificações",
+    "intro": "Escolha as notificações que também recebe no telemóvel e por email. O sino mostra sempre tudo.",
+    "kind": "Notificação",
+    "save": "Guardar",
+    "saving": "A guardar…",
+    "saved": "Guardado.",
+    "failed": "Não foi possível guardar as definições. As suas escolhas continuam aqui: tente novamente.",
+    "expired": "A sua sessão expirou. Inicie sessão novamente para alterar as definições.",
+    "deviceTitle": "Notificações no telemóvel neste dispositivo",
+    "deviceIntro": "O interruptor é apenas para este dispositivo. As escolhas acima aplicam-se à sua conta, em todos os dispositivos onde o interruptor está ligado.",
+    "channels": {
+      "push": "Telemóvel",
+      "email": "Email"
+    },
+    "kinds": {
+      "decisions": {
+        "label": "Propostas e decisões",
+        "hint": "Novas propostas e indicações, decisões registadas, projetos publicados por um administrador"
+      },
+      "answers": {
+        "label": "Respostas dos proponentes",
+        "hint": "O proponente responde a uma pergunta"
+      },
+      "replies_to_me": {
+        "label": "Respostas às minhas revisões",
+        "hint": "Alguém responde a uma revisão que escreveu"
+      },
+      "discussion": {
+        "label": "Discussão e outras respostas",
+        "hint": "Mensagens na discussão de um projeto, respostas às revisões de outros membros"
+      },
+      "reviews": {
+        "label": "Revisões e votos",
+        "hint": "Revisões novas e editadas, votos alterados"
+      },
+      "attachments": {
+        "label": "Anexos e perguntas",
+        "hint": "Ficheiros adicionados, perguntas enviadas ao proponente"
+      },
+      "articles": {
+        "label": "Novos artigos",
+        "hint": "Um novo artigo no seu idioma"
+      },
+      "translations": {
+        "label": "As minhas traduções",
+        "hint": "Uma tradução do seu conteúdo terminou ou falhou"
+      }
+    }
   }
 }

@@ -42,6 +42,7 @@ export default async function NotificationsPage({
   }
   const t = await getTranslations('Notices')
   const tr = await getTranslations('Review')
+  const ts = await getTranslations('NotificationSettings')
   const query = await searchParams
   const page = Math.min(
     MAX_PAGE,
@@ -70,7 +71,13 @@ export default async function NotificationsPage({
           <h1 className="cdcf-heading text-3xl">{t('title')}</h1>
           <p className="text-gray-600">{t('intro')}</p>
         </header>
-        <div className="flex justify-end border-b border-gray-200 pb-2">
+        <div className="flex justify-between gap-3 border-b border-gray-200 pb-2">
+          <Link
+            href="/notifications/settings"
+            className="text-sm text-cdcf-navy hover:underline"
+          >
+            {ts('title')}
+          </Link>
           <MarkAllNoticesRead disabled={unread === 0} review={member} />
         </div>
         {entries.length === 0 ? (

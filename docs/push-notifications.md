@@ -7,11 +7,10 @@ third-party account. Design:
 
 ## What is sent
 
-Every review event shown in the bell reaches every member except the one who
-acted: submissions and referrals, reviews and their edits, vote changes,
+Every review event shown in the bell can reach every member except the one who
+acted, unless they turned that kind off: submissions and referrals, reviews and their edits, vote changes,
 replies, discussion posts, attachments, questions to the submitter and their
-answers, decisions and administrator overrides. Member emails keep their own,
-shorter list (`cdcf_review_member_email_recipients()`). Events recorded by the DB migration
+answers, decisions and administrator overrides. Events recorded by the DB migration
 (`backfill`) send nothing.
 
 The payload is `{ title, body, url, tag }`: an event label in the member's
@@ -24,6 +23,31 @@ payload) and runs inline when the queue is unavailable, never through
 WP-Cron. A push failure never affects the email and a push job is never
 retried.
 
+## Notification settings
+
+Each signed-in user chooses, on `/notifications/settings`, which kinds of
+notification reach their phone and which reach their email. The bell always
+shows everything. Design:
+`docs/superpowers/specs/2026-12-24-notification-settings-design.md`.
+
+- `includes/notices/preferences.php` holds the kinds, their defaults and which
+  event belongs to which kind. By default everything is pushed, and only
+  submissions, decisions, submitters' answers and replies to one's own review
+  are emailed.
+- Only what differs from the defaults is stored, in the user meta
+  `cdcf_notification_prefs`.
+- `cdcf_notification_wants()` is asked when a message is queued and again when
+  it is sent, so turning a kind off also stops what is already waiting.
+- A new event or notice type needs a kind in `cdcf_notification_kind()`,
+  otherwise it is shown in the bell only.
+- General notices are emailed from `includes/notices/notice-emails.php`,
+  through the review email job, which retries. Without the queue they are sent
+  inline for at most `CDCF_PUSH_INLINE_BUDGET_SECONDS`, and the rest are
+  counted in the log.
+
+The choices belong to the account; the phone switch belongs to the device. A
+push needs both.
+
 ## Notices for every signed-in reader
 
 Any signed-in user can turn notifications on at the bottom of the bell, not
@@ -32,8 +56,8 @@ only council and Board members. Their devices receive the general notices
 website refreshes the device's subscription for them too. Review events keep
 their own recipients and path.
 
-The one switch covers every bell notice; there is no switch per kind of
-notice. A device a member turned on for review notices before general notices
+The switch covers every bell notice on that device; which kinds are pushed is
+chosen in the notification settings (above). A device a member turned on for review notices before general notices
 existed receives them too, without being asked again: the product owner chose
 this, and the design records it
 (`docs/superpowers/specs/2026-12-21-new-article-notices-design.md`). Turning
@@ -136,7 +160,8 @@ the Home Screen:
 
 ## Privacy
 
-For the privacy policy: a device's push address is stored to send review
+For the privacy policy: a user's notification choices are stored with their
+account. A device's push address is stored to send review
 notifications and general notices (a new article in the reader's language,
 `new_article`, and the outcome of their translations, `translation_complete`
 and `translation_failed`), and deleted on sign-out or when the device turns

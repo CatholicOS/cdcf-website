@@ -533,6 +533,7 @@
       "pagination": "Pages",
       "pushLabel": "Phone notifications",
       "pushUnsupported": "Not available in this browser. On an iPhone, add the site to the Home Screen first.",
+      "pushOff": "Phone notifications are not available on this site at the moment.",
       "pushDenied": "Blocked in this browser. Allow notifications for this site in the browser's site settings.",
       "pushResume": "Turned off when you signed out. Tap to turn them on again.",
       "event": {
@@ -731,5 +732,57 @@
     "pagination": "Pages",
     "newer": "Newer",
     "older": "Older"
+  },
+  "NotificationSettings": {
+    "title": "Notification settings",
+    "settings": "Settings",
+    "back": "Notifications",
+    "intro": "Choose which notifications also reach your phone and your email. The bell always shows everything.",
+    "kind": "Notification",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "failed": "The settings could not be saved. Your choices are still here: try again.",
+    "expired": "Your session has expired. Sign in again to change your settings.",
+    "deviceTitle": "Phone notifications on this device",
+    "deviceIntro": "The switch is for this device only. The choices above apply to your account, on every device where the switch is on.",
+    "channels": {
+      "push": "Phone",
+      "email": "Email"
+    },
+    "kinds": {
+      "decisions": {
+        "label": "Submissions and decisions",
+        "hint": "New submissions and referrals, recorded decisions, projects published by an administrator"
+      },
+      "answers": {
+        "label": "Submitter's answers",
+        "hint": "The submitter answers a question"
+      },
+      "replies_to_me": {
+        "label": "Replies to my reviews",
+        "hint": "Someone replies to a review you wrote"
+      },
+      "discussion": {
+        "label": "Discussion and other replies",
+        "hint": "Posts in a project's discussion, replies to other members' reviews"
+      },
+      "reviews": {
+        "label": "Reviews and votes",
+        "hint": "New and edited reviews, changed votes"
+      },
+      "attachments": {
+        "label": "Attachments and questions",
+        "hint": "Files added, questions sent to the submitter"
+      },
+      "articles": {
+        "label": "New articles",
+        "hint": "A new article in your language"
+      },
+      "translations": {
+        "label": "My translations",
+        "hint": "A translation of your content is finished or has failed"
+      }
+    }
   }
 }
