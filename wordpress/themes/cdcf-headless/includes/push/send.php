@@ -58,21 +58,16 @@ function cdcf_push_review_label(string $type, string $lang): ?string {
 /**
  * @return array{title:string, body:string, url:string, tag:string}|null
  *   null when the event or project is gone, its type is not notified, or
- *   the user is no longer a member.
+ *   the user is no longer a member or turned it off.
  */
 function cdcf_push_review_payload(int $user_id, int $event_id): ?array {
     $event = cdcf_review_get_event($event_id);
-    if (!$event || !get_post($event['project_id']) || !cdcf_review_can($user_id, 'view')) {
+    if (!$event || !get_post($event['project_id']) || !cdcf_review_can($user_id, 'view')
+        || !cdcf_review_member_wants($event['type'], cdcf_review_event_to_user($event, $user_id), $user_id, 'push')) {
         return null;
     }
     $lang  = cdcf_review_user_language($user_id);
-    $type  = $event['type'] === 'submission_received' && cdcf_review_is_referral($event['project_id'])
-        ? 'referral_received'
-        : $event['type'];
-    if ($type === 'reply_posted' && $event['entry_id'] !== null
-        && cdcf_review_reply_parent_author($event['entry_id']) === $user_id) {
-        $type = 'reply_posted_to_you';
-    }
+    $type  = cdcf_review_event_wording($event, $user_id);
     $label = cdcf_push_review_label($type, $lang);
     if ($label === null) {
         return null;
@@ -223,27 +218,23 @@ function cdcf_push_notice_kinds(): array {
 
 /**
  * @return array{title:string, body:string, url:string, tag:string}|null
- *   null when the row is not that user's, is gone, or its kind has no label.
+ *   null when the row is not that user's, is gone, its kind has no label, or
+ *   the user turned it off.
  */
 function cdcf_push_notice_payload(int $user_id, int $notice_id): ?array {
-    global $wpdb;
-    $table = cdcf_notifications_table();
-    $row   = $wpdb->get_row(
-        $wpdb->prepare("SELECT id, user_id, kind, post_id, data FROM {$table} WHERE id = %d", $notice_id),
-        ARRAY_A
-    );
-    if (!is_array($row) || (int) $row['user_id'] !== $user_id) {
+    $notice  = cdcf_notification_get($user_id, $notice_id);
+    $setting = $notice === null ? null : cdcf_notification_kind($notice['kind']);
+    if ($setting === null || !cdcf_notification_wants($user_id, $setting, 'push')) {
         return null;
     }
     $lang   = cdcf_reader_language($user_id);
     $labels = cdcf_push_notice_labels();
-    $kind   = (string) $row['kind'];
+    $kind   = $notice['kind'];
     $title  = $labels[$lang][$kind] ?? $labels['en'][$kind] ?? null;
     if ($title === null) {
         return null;
     }
-    $data = json_decode((string) $row['data'], true);
-    $data = is_array($data) ? $data : [];
+    $data = $notice['data'];
     $link = (string) ($data['link'] ?? '');
     $host = strtolower((string) parse_url($link, PHP_URL_HOST));
     $site = strtolower((string) parse_url(
@@ -259,7 +250,7 @@ function cdcf_push_notice_payload(int $user_id, int $notice_id): ?array {
         'title' => $title,
         'body'  => (string) ($data['title'] ?? ''),
         'url'   => $link,
-        'tag'   => 'notice-' . $kind . '-' . (int) $row['post_id'],
+        'tag'   => 'notice-' . $kind . '-' . $notice['post_id'],
     ];
 }
 
@@ -293,10 +284,11 @@ function cdcf_push_send_notices(string $kind, int $post_id, array $user_ids, arr
     if (!in_array($kind, cdcf_push_notice_kinds(), true) || !cdcf_push_enabled()) {
         return;
     }
-    $budget = null;
+    $setting = (string) cdcf_notification_kind($kind);
+    $budget  = null;
     foreach (array_unique(array_map('intval', $user_ids)) as $user_id) {
         $notice_id = (int) ($ids_by_user[$user_id] ?? 0);
-        $subscriptions = $user_id > 0 && $notice_id > 0 ? cdcf_push_user_subscriptions($user_id) : [];
+        $subscriptions = $user_id > 0 && $notice_id > 0 && cdcf_notification_wants($user_id, $setting, 'push') ? cdcf_push_user_subscriptions($user_id) : [];
         if ($subscriptions === []) {
             continue;
         }

@@ -49,7 +49,14 @@ class CDCF_Review_Email_Job extends \Soderlind\RedisQueue\Jobs\Abstract_Base_Job
             }
             return $this->success();
         }
-        if (is_array($member)) {
+        $notice    = $this->get_payload_value('notice');
+        if (is_array($notice)) {
+            // A general notice's email (includes/notices/notice-emails.php).
+            $sent = cdcf_notice_deliver_email(
+                (int) ($notice['user_id'] ?? 0),
+                (int) ($notice['notice_id'] ?? 0)
+            ) !== 'failed';
+        } elseif (is_array($member)) {
             // A member email: built now, so the stored job holds only ids.
             $sent = cdcf_review_deliver_member_email(
                 (int) ($member['user_id'] ?? 0),

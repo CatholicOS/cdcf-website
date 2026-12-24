@@ -162,6 +162,21 @@ function cdcf_notify_read_ids(string $kind, int $post_id, string $created_at, ar
     return $ids;
 }
 
+/** One notice of this user's; null when it is gone or someone else's. */
+function cdcf_notification_get(int $user_id, int $notice_id): ?array {
+    global $wpdb;
+    $table = cdcf_notifications_table();
+    $row   = $wpdb->get_row(
+        $wpdb->prepare("SELECT id, user_id, kind, post_id, data FROM {$table} WHERE id = %d", $notice_id),
+        ARRAY_A
+    );
+    if (!is_array($row) || (int) $row['user_id'] !== $user_id) {
+        return null;
+    }
+    $data = json_decode((string) $row['data'], true);
+    return ['kind' => (string) $row['kind'], 'post_id' => (int) $row['post_id'], 'data' => is_array($data) ? $data : []];
+}
+
 /**
  * @return array{items: list<array{id:int,kind:string,post_id:int,data:array,created_at:string,read:bool}>, unread:int, has_more:bool}
  */

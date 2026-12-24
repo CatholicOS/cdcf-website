@@ -39,6 +39,8 @@ final class PushSendTest extends TestCase
         Functions\when('cdcf_review_can')->alias(static fn(int $uid) => $uid === 7);
         Functions\when('get_user_locale')->justReturn('it_IT');
         Functions\when('cdcf_review_is_referral')->justReturn(false);
+        $this->prefs = [];
+        Functions\when('get_user_meta')->alias(fn(int $uid, string $key) => $key === CDCF_NOTIFICATION_PREFS_META ? ($this->prefs[$uid] ?? '') : '');
         Functions\when('cdcf_push_enabled')->justReturn(true);
         Functions\when('cdcf_push_user_subscriptions')->alias(fn(int $uid) => $this->subs);
         Functions\when('cdcf_push_delete_by_id')->alias(function (array $sub): void {
@@ -73,6 +75,31 @@ final class PushSendTest extends TestCase
     {
         Monkey\tearDown();
         parent::tearDown();
+    }
+
+    /** @var array<int, array> stored notification choices by user */
+    private array $prefs = [];
+
+    public function test_a_review_push_turned_off_while_queued_is_not_sent(): void
+    {
+        $this->subs = [$this->sub(1)];
+        $this->prefs[7] = ['decisions' => ['push' => false]];
+
+        $this->assertSame('skipped', cdcf_push_deliver_review(7, 3));
+        $this->assertSame([], $this->transmitted);
+    }
+
+    public function test_a_notice_turned_off_is_neither_queued_nor_sent(): void
+    {
+        $this->subs = [$this->sub(1)];
+        $this->prefs[3] = ['articles' => ['push' => false]];
+        $this->noticeSetup();
+
+        cdcf_push_send_notices('new_article', 77, [3, 4], [3 => 11, 4 => 12]);
+
+        $this->assertSame([['push' => ['user_id' => 4, 'notice_id' => 12]]], $this->noticeQueue);
+        $this->assertSame('skipped', cdcf_push_deliver_notice(3, 11));
+        unset($GLOBALS['wpdb']);
     }
 
     private function sub(int $id, int $daysOld = 1): array

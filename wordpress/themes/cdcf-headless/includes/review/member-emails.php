@@ -1,16 +1,14 @@
 <?php
 /**
  * Council review — email and push to members (spec: Notifications).
- * The bell and the push show every event; email goes only for key events,
- * to the recipients below, one message each, through the Redis queue when it is available. A
- * queued job holds only the user and event ids: the address and the text
- * are worked out when it runs, after re-checking membership.
+ * The bell shows every event. Which ones are also pushed or emailed is each
+ * member's choice (includes/notices/preferences.php), one message each,
+ * through the Redis queue when it is available. A queued job holds only the
+ * user and event ids: the address and the text are worked out when it runs,
+ * after checking membership and the choice again.
  */
 
 defined('ABSPATH') || exit;
-
-/** Emailed to every member except the actor. */
-const CDCF_REVIEW_MEMBER_EMAIL_ALL = ['submission_received', 'submitter_answered', 'decision_recorded', 'admin_override'];
 
 const CDCF_REVIEW_LANGUAGES = ['en', 'it', 'es', 'fr', 'pt', 'de'];
 
@@ -21,11 +19,9 @@ function cdcf_review_email_members_on_event($event_id, $project_id, $type, $acto
         // The DB v2 migration's record of earlier publishes: bell only.
         return;
     }
-    $recipients = cdcf_review_member_email_recipients(
-        (string) $type,
-        $actor_user_id === null ? null : (int) $actor_user_id,
-        $entry_id === null ? null : (int) $entry_id
-    );
+    $actor      = $actor_user_id === null ? null : (int) $actor_user_id;
+    $entry      = $entry_id === null ? null : (int) $entry_id;
+    $recipients = cdcf_review_member_recipients((string) $type, $actor, $entry, 'email');
     foreach ($recipients as $uid) {
         // Sent inline when the queue is unavailable: a mailer that throws
         // must not fail the request that recorded the event (it has already
@@ -37,11 +33,10 @@ function cdcf_review_email_members_on_event($event_id, $project_id, $type, $acto
             error_log('[cdcf-review] member email raised an error: ' . (string) $type);
         }
     }
-    // Everyone whose bell shows the event also gets a push, after every
-    // email: a push never delays or affects an email, and its failure is
-    // only logged. Pushes sent inline (the queue is down) share one time
+    // Pushes go out after every email: a push never delays or affects an
+    // email, and its failure is only logged. Pushes sent inline (the queue is down) share one time
     // budget, so that they never hold up the request that recorded the event.
-    $push_to = cdcf_review_member_push_recipients((string) $type, $actor_user_id === null ? null : (int) $actor_user_id);
+    $push_to = cdcf_review_member_recipients((string) $type, $actor, $entry, 'push');
     $budget  = $push_to === [] ? null : cdcf_push_inline_budget_start();
     foreach ($push_to as $uid) {
         try {
@@ -55,29 +50,38 @@ function cdcf_review_email_members_on_event($event_id, $project_id, $type, $acto
     }
 }
 
-/** @return list<int> */
-function cdcf_review_member_email_recipients(string $type, ?int $actor, ?int $entry_id): array {
-    if (in_array($type, CDCF_REVIEW_MEMBER_EMAIL_ALL, true)) {
-        return array_values(array_filter(cdcf_review_member_user_ids(), static fn(int $uid) => $uid !== $actor));
-    }
-    if ($type === 'reply_posted' && $entry_id !== null) {
-        $author = cdcf_review_reply_parent_author($entry_id);
-        return $author !== null && $author !== $actor && cdcf_review_can($author, 'view') ? [$author] : [];
-    }
-    return [];
-}
-
 /**
- * Every member but the actor, as in the bell; nobody for a type that has
- * no push title.
+ * Every member but the actor who wants this event on this channel.
  *
+ * @param string $channel `push` or `email`
  * @return list<int>
  */
-function cdcf_review_member_push_recipients(string $type, ?int $actor): array {
-    if (cdcf_push_review_label($type, 'en') === null) {
-        return [];
+function cdcf_review_member_recipients(string $type, ?int $actor, ?int $entry_id, string $channel): array {
+    $answered = $type === 'reply_posted' && $entry_id !== null ? cdcf_review_reply_parent_author($entry_id) : null;
+    return array_values(array_filter(
+        cdcf_review_member_user_ids(),
+        static fn(int $uid): bool => $uid !== $actor && cdcf_review_member_wants($type, $uid === $answered, $uid, $channel)
+    ));
+}
+
+/** @param bool $to_me The event is a reply to this member's own review. */
+function cdcf_review_member_wants(string $type, bool $to_me, int $user_id, string $channel): bool {
+    $kind = cdcf_notification_kind($type, $to_me);
+    return $kind !== null && cdcf_notification_wants($user_id, $kind, $channel);
+}
+
+/** Whether the event is a reply to this member's own review. */
+function cdcf_review_event_to_user(array $event, int $user_id): bool {
+    return $event['type'] === 'reply_posted' && $event['entry_id'] !== null
+        && cdcf_review_reply_parent_author((int) $event['entry_id']) === $user_id;
+}
+
+/** The key of the event's push title and email text, as this member reads it. */
+function cdcf_review_event_wording(array $event, int $user_id): string {
+    if ($event['type'] === 'submission_received' && cdcf_review_is_referral($event['project_id'])) {
+        return 'referral_received';
     }
-    return array_values(array_filter(cdcf_review_member_user_ids(), static fn(int $uid) => $uid !== $actor));
+    return cdcf_review_event_to_user($event, $user_id) ? 'reply_posted_to_you' : $event['type'];
 }
 
 /** @return 'queued'|'sent'|'failed'|'skipped' */
@@ -91,8 +95,8 @@ function cdcf_review_send_member_email(int $user_id, int $event_id): string {
 /**
  * Build and send one member email now. 'skipped' (not a failure, so the
  * queue does not retry) when the event is gone, its type is not emailed,
- * the project is gone, or the user is no longer a member or has no valid
- * address.
+ * the project is gone, or the user is no longer a member, turned these
+ * emails off, or has no valid address.
  *
  * @return 'sent'|'failed'|'skipped'
  */
@@ -100,21 +104,20 @@ function cdcf_review_deliver_member_email(int $user_id, int $event_id): string {
     $event = cdcf_review_get_event($event_id);
     $user  = get_userdata($user_id);
     if (!$event || !get_post($event['project_id']) || !$user || !is_email((string) $user->user_email)
-        || !cdcf_review_can($user_id, 'view')) {
+        || !cdcf_review_can($user_id, 'view')
+        || !cdcf_review_member_wants($event['type'], cdcf_review_event_to_user($event, $user_id), $user_id, 'email')) {
         return 'skipped';
     }
     $lang  = cdcf_review_user_language($user_id);
     $actor = $event['actor_user_id'] !== null ? get_userdata($event['actor_user_id']) : null;
-    $type  = $event['type'] === 'submission_received' && cdcf_review_is_referral($event['project_id'])
-        ? 'referral_received'
-        : $event['type'];
-    $mail  = cdcf_review_render_member_email($type, $lang, [
+    $mail  = cdcf_review_render_member_email(cdcf_review_event_wording($event, $user_id), $lang, [
         // Raw title: get_the_title() would HTML-escape it for a text email.
         'title'   => (string) get_post_field('post_title', $event['project_id']),
         'actor'   => $actor ? (string) $actor->display_name : cdcf_review_member_email_someone($lang),
         'outcome' => (string) ($event['data']['decision'] ?? ''),
         'link'    => cdcf_review_workspace_url($event['project_id'], $lang)
             . cdcf_review_event_fragment($event),
+        'settings' => cdcf_notification_settings_url($lang),
     ]);
     if ($mail === null) {
         return 'skipped';
