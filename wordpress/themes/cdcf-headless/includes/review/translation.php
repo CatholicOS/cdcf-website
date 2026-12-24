@@ -21,7 +21,7 @@ const CDCF_REVIEW_TRANSLATION_META = '_cdcf_review_translation_';
 
 /** Identifies the text a translation was made from. */
 function cdcf_review_translation_source(object $post): string {
-    return md5($post->post_title . "\0" . $post->post_content);
+    return hash('sha256', $post->post_title . "\0" . $post->post_content);
 }
 
 /**
