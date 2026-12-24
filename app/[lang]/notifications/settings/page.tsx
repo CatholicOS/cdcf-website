@@ -39,7 +39,10 @@ export default async function NotificationSettingsPage() {
           >
             ← {t('back')}
           </Link>
-          <h1 className="cdcf-heading text-3xl">{t('title')}</h1>
+          {/* One long word in German: it must break on a phone. */}
+          <h1 className="cdcf-heading hyphens-auto break-words text-2xl sm:text-3xl">
+            {t('title')}
+          </h1>
           <p className="text-gray-600">{t('intro')}</p>
         </header>
         <NotificationSettingsForm
