@@ -63,10 +63,10 @@ afterEach(() => view.unmount())
 describe('ArticleEditor', () => {
   it('saves what changed, on the version it was read at', async () => {
     const root = await mount()
-    expect(buttonByText(root, 'Save')?.disabled).toBe(true)
+    expect(buttonByText(root, 'Save draft')?.disabled).toBe(true)
     reviewFetch.mockResolvedValue(answer({ title: 'New' }))
     typeInto(root.querySelector('input[type=text]'), ' New ')
-    await press(root, 'Save')
+    await press(root, 'Save draft')
     expect(sent()).toEqual({
       version: 'v1',
       title: 'New',
@@ -77,8 +77,8 @@ describe('ArticleEditor', () => {
       publish_at: '',
       translate: false,
     })
-    expect(root.textContent).toContain('Saved.')
-    expect(buttonByText(root, 'Save')?.disabled).toBe(true)
+    expect(root.textContent).toContain('Draft saved.')
+    expect(buttonByText(root, 'Save draft')?.disabled).toBe(true)
   })
 
   it('keeps the text and says so when it was changed elsewhere', async () => {
@@ -89,10 +89,10 @@ describe('ArticleEditor', () => {
       code: 'article_changed',
     })
     typeInto(root.querySelector('input[type=text]'), 'Mine')
-    await press(root, 'Save')
+    await press(root, 'Save draft')
     expect(root.textContent).toContain('changed elsewhere')
     expect(root.querySelector<HTMLInputElement>('input')?.value).toBe('Mine')
-    expect(buttonByText(root, 'Save')?.disabled).toBe(false)
+    expect(buttonByText(root, 'Save draft')?.disabled).toBe(false)
   })
 
   it('publishes only after the confirmation', async () => {

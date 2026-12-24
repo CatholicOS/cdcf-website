@@ -827,6 +827,8 @@
     "uploading": "Uploading…",
     "cancel": "Cancel",
     "save": "Save",
+    "saveDraft": "Save draft",
+    "draftSaved": "Draft saved.",
     "saving": "Saving…",
     "update": "Save changes",
     "saved": "Saved.",

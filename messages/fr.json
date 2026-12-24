@@ -827,6 +827,8 @@
     "uploading": "Téléversement…",
     "cancel": "Annuler",
     "save": "Enregistrer",
+    "saveDraft": "Enregistrer le brouillon",
+    "draftSaved": "Brouillon enregistré.",
     "saving": "Enregistrement…",
     "update": "Enregistrer les modifications",
     "saved": "Enregistré.",

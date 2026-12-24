@@ -321,7 +321,7 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
       <div role="status" className="min-h-5 text-sm">
         {status.kind === 'saved' && (
           <p className="text-green-700">
-            {t('saved')}
+            {article.status === 'draft' ? t('draftSaved') : t('saved')}
             {status.queued.length > 0 &&
               ` ${t('queued', { langs: status.queued.join(', ').toUpperCase() })}`}
           </p>
@@ -344,7 +344,13 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
           disabled={saving || (!dirty && !retranslate)}
           className="cdcf-btn-secondary text-sm disabled:opacity-50"
         >
-          {saving ? t('saving') : published ? t('update') : t('save')}
+          {saving
+            ? t('saving')
+            : published
+              ? t('update')
+              : waiting
+                ? t('save')
+                : t('saveDraft')}
         </button>
         {!published && (
           <button

@@ -827,6 +827,8 @@
     "uploading": "Wird hochgeladen…",
     "cancel": "Abbrechen",
     "save": "Speichern",
+    "saveDraft": "Entwurf speichern",
+    "draftSaved": "Entwurf gespeichert.",
     "saving": "Wird gespeichert…",
     "update": "Änderungen speichern",
     "saved": "Gespeichert.",
