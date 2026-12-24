@@ -17,6 +17,12 @@ import {
   type ArticleSaved,
   type MyArticleFull,
 } from '@/lib/my-articles'
+import {
+  clearArticleBackup,
+  readArticleBackup,
+  writeArticleBackup,
+  type ArticleBackup,
+} from '@/lib/article-backup'
 import { jsonInit, reviewFetch } from '@/lib/review-client'
 
 type Change = Pick<ArticleSave, 'action' | 'publish_at' | 'translate'>
@@ -25,10 +31,16 @@ type Status =
   | { kind: 'saved'; queued: string[]; translationFailed: boolean }
   | { kind: 'error'; key: ArticleErrorKey }
 
+/** Kept in the browser this long after the last change. */
+const BACKUP_DELAY_MS = 1000
+
 const INPUT =
   'mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 shadow-sm focus:border-cdcf-navy focus:outline-none focus:ring-1 focus:ring-cdcf-navy'
 
-/** Write one article: title, cover, summary and text; save, preview, publish. */
+/**
+ * Write one article: title, cover, summary and text; save, preview, publish.
+ * Unsaved changes are kept in the browser until they are saved.
+ */
 export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   const t = useTranslations('ArticleEditor')
   const ts = useTranslations('MyArticles')
@@ -44,6 +56,16 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   const [open, setOpen] = useState<'cover' | 'image' | 'publish' | null>(null)
   // Counts edits, so that a save does not mark clean what was typed during it.
   const edits = useRef(0)
+  // Unsaved changes found on opening: `restored` into the form, or, when the
+  // article was saved since, a `conflict` the author has to decide.
+  const [found, setFound] = useState<{
+    kind: 'restored' | 'conflict'
+    backup: ArticleBackup
+  } | null>(null)
+  const [kept, setKept] = useState(false)
+  const backupTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // What to keep now; answers whether nothing would be lost by leaving.
+  const backUp = useRef<() => boolean>(() => true)
   const publishButton = useRef<HTMLButtonElement>(null)
 
   const published = article.status === 'publish'
@@ -53,6 +75,9 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   const markDirty = useCallback(() => {
     edits.current += 1
     setDirty(true)
+    setFound((prev) => (prev?.kind === 'restored' ? null : prev))
+    clearTimeout(backupTimer.current)
+    backupTimer.current = setTimeout(() => backUp.current(), BACKUP_DELAY_MS)
     setStatus((prev) => (prev.kind === 'saving' ? prev : { kind: 'idle' }))
   }, [])
 
@@ -79,12 +104,95 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
     },
   })
 
+  const text = () => (!editor || editor.isEmpty ? '' : editor.getHTML())
+
   useEffect(() => {
-    if (!dirty) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+    backUp.current = () => {
+      if (!dirty) return true
+      // Until the author decides, the changes found are not overwritten.
+      if (!editor || found?.kind === 'conflict') return false
+      const ok = writeArticleBackup(article.id, {
+        version: article.version,
+        title,
+        content: text(),
+        excerpt,
+        cover,
+        at: Date.now(),
+      })
+      setKept(ok)
+      return ok
+    }
+  })
+
+  // Leaving within the delay: closing, switching app or following a link.
+  useEffect(() => {
+    const leave = (event: BeforeUnloadEvent) => {
+      if (!backUp.current()) event.preventDefault()
+    }
+    const hide = () => {
+      if (document.visibilityState === 'hidden') backUp.current()
+    }
+    window.addEventListener('beforeunload', leave)
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      window.removeEventListener('beforeunload', leave)
+      document.removeEventListener('visibilitychange', hide)
+      clearTimeout(backupTimer.current)
+      backUp.current()
+    }
+  }, [])
+
+  const fill = useCallback(
+    (from: Pick<ArticleBackup, 'title' | 'content' | 'excerpt' | 'cover'>) => {
+      setTitle(from.title)
+      setExcerpt(from.excerpt)
+      setCover(from.cover)
+      editor?.commands.setContent(from.content, { emitUpdate: false })
+    },
+    [editor]
+  )
+
+  // Once, when the editor is ready.
+  useEffect(() => {
+    if (!editor) return
+    const backup = readArticleBackup(initial.id)
+    if (!backup) return
+    const same =
+      backup.title === initial.title &&
+      backup.content === initial.content &&
+      backup.excerpt === initial.excerpt &&
+      backup.cover?.id === initial.cover?.id
+    if (same) {
+      clearArticleBackup(initial.id)
+    } else if (backup.version === initial.version) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the browser's storage, once
+      fill(backup)
+      setDirty(true)
+      setKept(true)
+      setFound({ kind: 'restored', backup })
+    } else {
+      setFound({ kind: 'conflict', backup })
+    }
+  }, [editor, fill, initial])
+
+  const applyBackup = (backup: ArticleBackup) => {
+    fill(backup)
+    markDirty()
+    setFound(null)
+  }
+
+  const discardBackup = (restored: boolean) => {
+    if (restored) {
+      clearTimeout(backupTimer.current)
+      fill(article)
+      setDirty(false)
+    } else {
+      // What was written since opening can be kept now.
+      backupTimer.current = setTimeout(() => backUp.current(), 0)
+    }
+    clearArticleBackup(article.id)
+    setFound(null)
+  }
 
   const save = async (change: Change): Promise<boolean> => {
     if (!editor || saving) return false
@@ -93,7 +201,7 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
     const body: ArticleSave = {
       version: article.version,
       title: title.trim(),
-      content: editor.isEmpty ? '' : editor.getHTML(),
+      content: text(),
       excerpt: excerpt.trim(),
       cover_id: cover?.id ?? 0,
       ...change,
@@ -110,7 +218,18 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
       return false
     }
     setArticle(result.data)
-    setDirty(edits.current !== at)
+    // Changes the author has not decided on stay, and stay on offer. What was
+    // typed during the save is kept again, as changes to the new version.
+    if (found?.kind !== 'conflict') {
+      clearArticleBackup(article.id)
+      setFound(null)
+    }
+    if (edits.current === at) {
+      clearTimeout(backupTimer.current)
+      setDirty(false)
+    } else {
+      backupTimer.current = setTimeout(() => backUp.current(), 0)
+    }
     setRetranslate(false)
     setOpen(null)
     setStatus({
@@ -143,6 +262,38 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
 
   return (
     <div className="space-y-6">
+      {found && (
+        <div
+          role="status"
+          className="space-y-2 rounded-md border border-cdcf-gold bg-gray-50 p-4 text-sm"
+        >
+          <p>
+            {t.rich(found.kind, {
+              when: () => (
+                <LocalTime seconds={found.backup.at / 1000} locale={locale} />
+              ),
+            })}
+          </p>
+          <div className="flex flex-wrap gap-4">
+            {found.kind === 'conflict' && (
+              <button
+                type="button"
+                onClick={() => applyBackup(found.backup)}
+                className="text-cdcf-navy hover:underline"
+              >
+                {t('useUnsaved')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => discardBackup(found.kind === 'restored')}
+              className="text-red-700 hover:underline"
+            >
+              {t('discard')}
+            </button>
+          </div>
+        </div>
+      )}
       <p className="text-sm text-gray-600">
         <strong>{ts(`status.${article.status}`)}</strong>
         {article.status === 'future' && (
@@ -319,6 +470,9 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
       )}
 
       <div role="status" className="min-h-5 text-sm">
+        {status.kind === 'idle' && dirty && kept && (
+          <p className="text-gray-500">{t('kept')}</p>
+        )}
         {status.kind === 'saved' && (
           <p className="text-green-700">
             {article.status === 'draft' ? t('draftSaved') : t('saved')}

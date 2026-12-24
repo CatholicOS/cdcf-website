@@ -7,6 +7,7 @@ import {
   renderDom,
   typeInto,
 } from '@/components/testing/renderDom'
+import { readArticleBackup } from '@/lib/article-backup'
 import { toLocalInput, type MyArticleFull } from '@/lib/my-articles'
 
 const reviewFetch = vi.hoisted(() => vi.fn())
@@ -57,8 +58,14 @@ const press = async (root: HTMLElement, text: string) => {
   await settle()
 }
 
-beforeEach(() => reviewFetch.mockReset())
-afterEach(() => view.unmount())
+beforeEach(() => {
+  reviewFetch.mockReset()
+  localStorage.clear()
+})
+afterEach(() => {
+  view.unmount()
+  vi.useRealTimers()
+})
 
 describe('ArticleEditor', () => {
   it('saves what changed, on the version it was read at', async () => {
@@ -155,5 +162,113 @@ describe('ArticleEditor', () => {
     expect(buttonByText(root, 'Add a cover image')).toBeUndefined()
     await press(root, 'Submit for review…')
     expect(root.querySelector('input[type=radio]')).toBeNull()
+  })
+
+  describe('unsaved changes', () => {
+    const titleOf = (root: HTMLElement) =>
+      root.querySelector<HTMLInputElement>('input[type=text]')
+    const reopen = async (change: Partial<MyArticleFull> = {}) => {
+      view.unmount()
+      return mount(change)
+    }
+
+    it('are kept while writing', async () => {
+      const root = await mount()
+      vi.useFakeTimers()
+      typeInto(titleOf(root), 'Mine')
+      expect(readArticleBackup(5)).toBeNull()
+      act(() => void vi.advanceTimersByTime(1000))
+      expect(readArticleBackup(5)).toMatchObject({
+        version: 'v1',
+        title: 'Mine',
+        content: '<p>Text</p>',
+      })
+      expect(root.textContent).toContain('kept in this browser')
+    })
+
+    it('come back after leaving at once, and can be discarded', async () => {
+      typeInto(titleOf(await mount()), 'Mine')
+      let root = await reopen()
+      expect(titleOf(root)?.value).toBe('Mine')
+      expect(root.textContent).toContain('were restored')
+      expect(buttonByText(root, 'Save draft')?.disabled).toBe(false)
+
+      await press(root, 'Discard the unsaved changes')
+      expect(titleOf(root)?.value).toBe('Old title')
+      root = await reopen()
+      expect(titleOf(root)?.value).toBe('Old title')
+    })
+
+    it('are cleared by a save, and not by a failed one', async () => {
+      const root = await mount()
+      typeInto(titleOf(root), 'Mine')
+      window.dispatchEvent(new Event('beforeunload'))
+      reviewFetch.mockResolvedValueOnce({ ok: false, status: 500 })
+      await press(root, 'Save draft')
+      expect(readArticleBackup(5)?.title).toBe('Mine')
+      reviewFetch.mockResolvedValueOnce(answer({ title: 'Mine' }))
+      await press(root, 'Save draft')
+      expect(readArticleBackup(5)).toBeNull()
+    })
+
+    it('typed during a save are kept for the version it made', async () => {
+      const root = await mount()
+      typeInto(titleOf(root), 'One')
+      let finish: (value: unknown) => void = () => {}
+      reviewFetch.mockReturnValue(new Promise((r) => (finish = r)))
+      await press(root, 'Save draft')
+      typeInto(titleOf(root), 'Two')
+      await act(async () => finish(answer({ title: 'One' })))
+      view.unmount()
+      expect(readArticleBackup(5)).toMatchObject({
+        version: 'v2',
+        title: 'Two',
+      })
+    })
+
+    it('are offered, not applied, when the article was saved since', async () => {
+      typeInto(titleOf(await mount()), 'Mine')
+      const root = await reopen({ version: 'v9', title: 'Theirs' })
+      expect(titleOf(root)?.value).toBe('Theirs')
+      expect(root.textContent).toContain('has been saved since')
+
+      // Writing on does not overwrite them before the author decides.
+      typeInto(titleOf(root), 'Theirs, too')
+      const leaving = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(leaving)
+      expect(leaving.defaultPrevented).toBe(true)
+      expect(readArticleBackup(5)?.title).toBe('Mine')
+
+      // Nor does saving the other text drop them.
+      reviewFetch.mockResolvedValue(answer({ version: 'v10' }))
+      await press(root, 'Save draft')
+      expect(readArticleBackup(5)?.title).toBe('Mine')
+
+      await press(root, 'Use the unsaved changes')
+      expect(titleOf(root)?.value).toBe('Mine')
+      reviewFetch.mockResolvedValue(answer())
+      await press(root, 'Save draft')
+      expect(sent(1)).toMatchObject({ version: 'v10', title: 'Mine' })
+      expect(readArticleBackup(5)).toBeNull()
+    })
+
+    it('bring the browser warning only when they cannot be kept', async () => {
+      const root = await mount()
+      const leave = () => {
+        const event = new Event('beforeunload', { cancelable: true })
+        act(() => void window.dispatchEvent(event))
+        return event.defaultPrevented
+      }
+      expect(leave()).toBe(false)
+      typeInto(titleOf(root), 'Mine')
+      expect(leave()).toBe(false)
+      vi.stubGlobal('localStorage', {
+        setItem: () => {
+          throw new Error('full')
+        },
+      })
+      expect(leave()).toBe(true)
+      vi.unstubAllGlobals()
+    })
   })
 })

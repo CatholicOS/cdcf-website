@@ -455,6 +455,9 @@ link after `/api/my-articles/check`.
   only what is still scheduled and due, so moving or cancelling needs no cleanup.
 - Translations start when the article goes public, not when it is scheduled
   (`_cdcf_translate_on_publish`).
+- Unsaved changes are kept in local storage (`lib/article-backup.ts`) and
+  restored on the next visit; only a successful save or the author clears them.
+  When the article was saved elsewhere since, the author chooses.
 - Preview (`/api/my-articles/{id}/preview`) turns on draft mode after WordPress
   confirmed that the article is the caller's. The cookie naming the previewed
   post is signed with `AUTH_SECRET` (`lib/wordpress/preview.ts`), or an author
