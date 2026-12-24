@@ -16,12 +16,15 @@ final class NotificationPreferencesTest extends TestCase
     private bool $member = true;
     private string $role = 'owner';
     private bool $writesHold = true;
+    private FakeWpdb $wpdb;
 
     protected function setUp(): void
     {
         parent::setUp();
         Monkey\setUp();
         $this->meta = [];
+        $GLOBALS['wpdb'] = $this->wpdb = new FakeWpdb();
+        $this->wpdb->grantLocks = true;
         $this->member = $this->writesHold = true;
         $this->role = 'owner';
         Functions\when('get_user_meta')->alias(fn($u, $k) => $this->meta["$u:$k"] ?? '');
@@ -47,6 +50,7 @@ final class NotificationPreferencesTest extends TestCase
 
     protected function tearDown(): void
     {
+        unset($GLOBALS['wpdb']);
         Monkey\tearDown();
         parent::tearDown();
     }
@@ -174,6 +178,35 @@ final class NotificationPreferencesTest extends TestCase
 
         $this->assertInstanceOf(WP_Error::class, $out);
         $this->assertSame(500, $out->get_error_data()['status']);
+    }
+
+    public function test_a_save_keeps_what_another_request_stored_before_the_lock(): void
+    {
+        $cached = true;
+        $this->meta['5:' . CDCF_NOTIFICATION_PREFS_META] = ['discussion' => ['push' => false]];
+        Functions\when('get_user_meta')->alias(function ($u, $k) use (&$cached) {
+            return $cached ? '' : ($this->meta["$u:$k"] ?? '');
+        });
+        Functions\when('wp_cache_delete')->alias(function () use (&$cached): bool {
+            $this->assertNotSame([], $this->wpdb->locks, 'read again only under the lock');
+            $cached = false;
+            return true;
+        });
+
+        $this->assertTrue(cdcf_save_notification_settings(5, ['articles' => ['email' => true]]));
+
+        $this->assertSame(['discussion' => ['push' => false], 'articles' => ['email' => true]], $this->stored());
+        $this->assertSame(['get:cdcf_notification_prefs_5', 'release:cdcf_notification_prefs_5'], $this->wpdb->locks);
+    }
+
+    public function test_a_busy_lock_stores_nothing_and_is_a_500(): void
+    {
+        $this->wpdb->grantLocks = false;
+        $this->wpdb->results = ['0'];
+        Functions\when('error_log')->justReturn(true);
+
+        $this->assertSame(500, $this->put(['articles' => ['email' => true]])->get_error_data()['status']);
+        $this->assertNull($this->stored());
     }
 
     public function test_get_answers_the_caller_s_settings(): void

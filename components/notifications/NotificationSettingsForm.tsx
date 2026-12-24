@@ -8,6 +8,7 @@ import { jsonInit, reviewFetch } from '@/lib/review-client'
 import {
   NOTIFICATION_CHANNELS,
   NOTIFICATION_KINDS,
+  changedNotificationSettings,
   parseNotificationSettings,
   type NotificationChannel,
   type NotificationKind,
@@ -16,7 +17,11 @@ import {
 
 type Status = 'idle' | 'saving' | 'saved' | 'failed' | 'expired'
 
-/** Phone and email choices for each kind the user can receive, saved together. */
+/**
+ * Phone and email choices for each kind the user can receive. Only what was
+ * changed is saved, so that a page left open does not undo a choice made
+ * elsewhere.
+ */
 export function NotificationSettingsForm({
   initial,
   userKey,
@@ -25,9 +30,13 @@ export function NotificationSettingsForm({
   userKey?: string
 }) {
   const t = useTranslations('NotificationSettings')
+  const [loaded, setLoaded] = useState(initial)
   const [settings, setSettings] = useState(initial)
   const [status, setStatus] = useState<Status>('idle')
   const kinds = NOTIFICATION_KINDS.filter((kind) => settings[kind])
+
+  const changes = changedNotificationSettings(loaded, settings)
+  const cannotSave = status === 'saving' || Object.keys(changes).length === 0
 
   const flip = (kind: NotificationKind, channel: NotificationChannel) => {
     setStatus('idle')
@@ -40,16 +49,18 @@ export function NotificationSettingsForm({
   }
 
   const save = async () => {
+    if (cannotSave) return
     setStatus('saving')
     const result = await reviewFetch<{ settings?: unknown }>(
       '/api/me/notification-settings',
-      jsonInit('PUT', { settings })
+      jsonInit('PUT', { settings: changes })
     )
     if (!result.ok) {
       setStatus(result.status === 401 ? 'expired' : 'failed')
       return
     }
     const stored = parseNotificationSettings(result.data?.settings)
+    setLoaded(stored ?? settings)
     if (stored) setSettings(stored)
     setStatus('saved')
   }
@@ -111,7 +122,7 @@ export function NotificationSettingsForm({
           <button
             type="submit"
             className="cdcf-btn-primary disabled:opacity-50"
-            disabled={status === 'saving'}
+            disabled={cannotSave}
           >
             {status === 'saving' ? t('saving') : t('save')}
           </button>

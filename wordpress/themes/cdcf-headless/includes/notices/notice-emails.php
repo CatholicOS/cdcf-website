@@ -71,8 +71,8 @@ function cdcf_notice_email_link(string $link, string $lang): string {
 
 /**
  * Email one notice now. 'skipped' (which the queue does not retry) when the
- * notice or its item is gone, the article is no longer published, or the
- * reader turned the kind off or has no valid address.
+ * notice or its item is gone, the article is no longer published, the
+ * user is no longer told about the item's translations, or the reader turned the kind off or has no valid address.
  *
  * @return 'sent'|'skipped'|'failed'
  */
@@ -87,6 +87,11 @@ function cdcf_notice_deliver_email(int $user_id, int $notice_id): string {
     if ($setting === null || !cdcf_notification_wants($user_id, $setting, 'email')
         || !$user || !is_email((string) $user->user_email)
         || $status === false || ($notice['kind'] === 'new_article' && $status !== 'publish')) {
+        return 'skipped';
+    }
+    // The item need not be public: ask again who may be told about it.
+    if ($setting === 'translations'
+        && !in_array($user_id, cdcf_translation_notice_recipients($notice['post_id'], $notice['kind']), true)) {
         return 'skipped';
     }
     $lang     = cdcf_reader_language($user_id);

@@ -18,6 +18,8 @@ final class NoticeEmailsTest extends TestCase
     private bool $mailWorks = true;
     private string|false $status = 'publish';
     private string $email = 'reader@example.org';
+    /** @var list<int> */
+    private array $translationRecipients = [3];
     private FakeWpdb $wpdb;
 
     protected function setUp(): void
@@ -30,6 +32,7 @@ final class NoticeEmailsTest extends TestCase
         Functions\when('get_user_meta')->alias(fn(int $uid, string $key) => $key === CDCF_NOTIFICATION_PREFS_META ? ($this->prefs[$uid] ?? '') : '');
         Functions\when('cdcf_reader_language')->justReturn('it');
         Functions\when('site_url')->justReturn('https://cms.example.org');
+        Functions\when('cdcf_translation_notice_recipients')->alias(fn() => $this->translationRecipients);
         Functions\when('get_post_status')->alias(fn() => $this->status);
         Functions\when('get_userdata')->alias(function (int $uid) {
             $u = new WP_User($uid);
@@ -110,6 +113,9 @@ final class NoticeEmailsTest extends TestCase
         $this->status = false;
         $this->assertSame('skipped', cdcf_notice_deliver_email(3, 11), 'item deleted');
         $this->status = 'publish';
+        $this->row(['kind' => 'translation_complete']);
+        $this->translationRecipients = [4];
+        $this->assertSame('skipped', cdcf_notice_deliver_email(3, 11), 'no longer told about this item');
         $this->row();
         $this->email = 'none';
         $this->assertSame('skipped', cdcf_notice_deliver_email(3, 11), 'no valid address');

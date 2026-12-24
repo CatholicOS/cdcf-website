@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { auth } from '@/lib/auth'
 import { saveNotificationSettings } from '@/lib/activity-api'
-import { parseNotificationSettings } from '@/lib/notification-settings'
+import { parseNotificationChanges } from '@/lib/notification-settings'
 import {
   badRequest,
   readLimitedJsonObject,
@@ -14,7 +14,7 @@ export async function PUT(request: NextRequest) {
   if (!session?.user) return unauthorized()
   const read = await readLimitedJsonObject(request, 4 * 1024)
   if (!read.ok) return badRequest(read.error)
-  const settings = parseNotificationSettings(read.value.settings)
+  const settings = parseNotificationChanges(read.value.settings)
   if (!settings) return badRequest('invalid_field', 'settings')
   try {
     return NextResponse.json({

@@ -36,20 +36,26 @@ describe('PUT /api/me/notification-settings', () => {
     expect(saveNotificationSettings).toHaveBeenCalledWith(session, settings)
   })
 
+  it('saves one channel alone', async () => {
+    const change = { articles: { email: true } }
+    expect((await put({ settings: change })).status).toBe(200)
+    expect(saveNotificationSettings).toHaveBeenCalledWith(session, change)
+  })
+
   it('needs a session', async () => {
     auth.mockResolvedValue(null)
     expect((await put({ settings })).status).toBe(401)
     expect(saveNotificationSettings).not.toHaveBeenCalled()
   })
 
-  it('refuses anything but known kinds with both choices', async () => {
+  it('refuses anything but choices of known kinds and channels', async () => {
     for (const bad of [
       undefined,
       [],
       {},
       { other: { push: true, email: true } },
       { articles: true },
-      { articles: { push: true } },
+      { articles: {} },
       { articles: { push: 'true', email: false } },
       { articles: { push: true, email: false, sms: true } },
     ]) {

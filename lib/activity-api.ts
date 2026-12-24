@@ -1,7 +1,10 @@
 import 'server-only'
 import type { Session } from 'next-auth'
 import { wpRequest } from '@/lib/review-api'
-import type { NotificationSettings } from '@/lib/notification-settings'
+import type {
+  NotificationChanges,
+  NotificationSettings,
+} from '@/lib/notification-settings'
 import type {
   ActivityJob,
   ActivityLanguage,
@@ -271,10 +274,10 @@ export async function fetchNotificationSettings(
   return r.settings
 }
 
-/** Answers the settings as stored; kinds left out keep their choice. */
+/** Answers the settings as stored; what is left out keeps its choice. */
 export async function saveNotificationSettings(
   session: Session | null,
-  settings: NotificationSettings
+  settings: NotificationChanges
 ): Promise<NotificationSettings> {
   const r = await wpRequest<{ settings: NotificationSettings }>(
     session,

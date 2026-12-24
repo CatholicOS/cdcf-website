@@ -8,7 +8,7 @@
  * Design: docs/superpowers/specs/2026-12-24-notification-settings-design.md.
  *
  *   GET /cdcf/v1/me/notification-settings   { settings: { <kind>: { push, email } } }
- *   PUT /cdcf/v1/me/notification-settings   the same; kinds left out keep their choice
+ *   PUT /cdcf/v1/me/notification-settings   the same; kinds and channels left out keep their choice
  */
 
 defined('ABSPATH') || exit;
@@ -102,30 +102,45 @@ function cdcf_notification_settings(int $user_id): array {
  * Store choices already checked by the caller. Kinds this user cannot receive
  * keep what is stored: a member who loses the seat may get it back.
  *
+ * The read and the write hold a per-user lock, so that two saves at the same
+ * time cannot undo each other's choices.
+ *
  * @param array<string, array<string, bool>> $settings
  * @return bool Whether the choices are stored as asked, read back.
  */
 function cdcf_save_notification_settings(int $user_id, array $settings): bool {
-    $choices  = array_replace_recursive(
-        cdcf_notification_stored_choices($user_id),
-        array_intersect_key($settings, array_flip(cdcf_notification_visible_kinds($user_id)))
-    );
-    $changed = [];
-    foreach (cdcf_notification_defaults() as $kind => $channels) {
-        foreach ($channels as $channel => $default) {
-            if (($choices[$kind][$channel] ?? $default) !== $default) {
-                $changed[$kind][$channel] = !$default;
+    global $wpdb;
+    $lock = 'cdcf_notification_prefs_' . $user_id;
+    if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, 2)) !== '1') {
+        error_log('[cdcf-notice] notification settings lock busy');
+        return false;
+    }
+    try {
+        // Read the database, not what this request cached before the lock.
+        wp_cache_delete($user_id, 'user_meta');
+        $choices = array_replace_recursive(
+            cdcf_notification_stored_choices($user_id),
+            array_intersect_key($settings, array_flip(cdcf_notification_visible_kinds($user_id)))
+        );
+        $changed = [];
+        foreach (cdcf_notification_defaults() as $kind => $channels) {
+            foreach ($channels as $channel => $default) {
+                if (($choices[$kind][$channel] ?? $default) !== $default) {
+                    $changed[$kind][$channel] = !$default;
+                }
             }
         }
+        if ($changed === []) {
+            delete_user_meta($user_id, CDCF_NOTIFICATION_PREFS_META);
+        } else {
+            update_user_meta($user_id, CDCF_NOTIFICATION_PREFS_META, $changed);
+        }
+        // Both answer false for "nothing to change" as well, so read it back.
+        wp_cache_delete($user_id, 'user_meta');
+        return cdcf_notification_stored_choices($user_id) === $changed;
+    } finally {
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
     }
-    if ($changed === []) {
-        delete_user_meta($user_id, CDCF_NOTIFICATION_PREFS_META);
-    } else {
-        update_user_meta($user_id, CDCF_NOTIFICATION_PREFS_META, $changed);
-    }
-    // Both answer false for "nothing to change" as well, so read it back.
-    wp_cache_delete($user_id, 'user_meta');
-    return cdcf_notification_stored_choices($user_id) === $changed;
 }
 
 /** The frontend's notifications page; English has no locale prefix. */

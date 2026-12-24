@@ -55,9 +55,10 @@ describe('NotificationSettingsForm', () => {
     expect(c.querySelector('[data-testid="push-toggle"]')).toBeTruthy()
   })
 
-  it('saves every choice at once and shows what is stored', async () => {
+  it('saves only what was changed and shows what is stored', async () => {
     const stored = {
-      decisions: { push: true, email: true },
+      // Turned off meanwhile in another tab.
+      decisions: { push: true, email: false },
       articles: { push: true, email: true },
     }
     answer(200, { settings: stored })
@@ -67,10 +68,23 @@ describe('NotificationSettingsForm', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/me/notification-settings')
     expect(init.method).toBe('PUT')
-    expect(JSON.parse(init.body)).toEqual({ settings: stored })
+    expect(JSON.parse(init.body)).toEqual({
+      settings: { articles: { email: true } },
+    })
+    expect(box(c, 'Submissions and decisions: Email').checked).toBe(false)
     expect(c.querySelector('[role="status"]')?.textContent).toBe('Saved.')
     click(box(c, 'New articles: Phone'))
     expect(c.querySelector('[role="status"]')?.textContent).toBe('')
+  })
+
+  it('has nothing to save until a choice is changed', async () => {
+    const c = mount()
+    const button = buttonByText(c, 'Save') as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    click(box(c, 'New articles: Email'))
+    expect(button.disabled).toBe(false)
+    click(box(c, 'New articles: Email'))
+    expect(button.disabled).toBe(true)
   })
 
   it('keeps the choices and says so when the save fails', async () => {
@@ -87,6 +101,7 @@ describe('NotificationSettingsForm', () => {
   it('offers to sign in again when the session has expired', async () => {
     answer(401, { error: 'unauthorized' })
     const c = mount()
+    click(box(c, 'New articles: Email'))
     await save(c)
     expect(buttonByText(c, 'Sign in')).toBeTruthy()
   })
