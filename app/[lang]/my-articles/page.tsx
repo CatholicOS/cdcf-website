@@ -64,7 +64,7 @@ export default async function MyArticlesPage({
                 title={article.title || t('untitled')}
                 status={t(`status.${article.status}`)}
                 view={t('view')}
-                elsewhere={t('inWordPress')}
+                elsewhere={t(article.substack ? 'onSubstack' : 'locked')}
               />
             ))}
           </ul>

@@ -41,6 +41,8 @@ export function useArticleSave(
       content: text.content,
       excerpt: text.excerpt.trim(),
       cover_id: text.cover?.id ?? 0,
+      // Otherwise the editor would not have opened it (ArticleGate).
+      lossless: true,
       ...change,
     }
     const result = await reviewFetch<ArticleSaved>(

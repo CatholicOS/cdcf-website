@@ -18,7 +18,9 @@ export interface MyArticle {
   publish_at: string
   /** Public address once published, otherwise ''. */
   link: string
-  /** False for one that WordPress admin or an import wrote last. */
+  /** Whether it is our copy of a Substack post, edited there. */
+  substack: boolean
+  /** False for a Substack post, and when WordPress lets the author read only. */
   editable: boolean
 }
 
@@ -38,6 +40,10 @@ export interface MyArticleFull extends MyArticle {
   excerpt: string
   cover: ArticleImage | null
   version: string
+  /** Whether the website's editor saved the text last. */
+  web_edited: boolean
+  /** Its edit screen in WordPress. */
+  edit_url: string
   /** The author's WordPress user id: the signed-in user's own. */
   author: number
   /** Whether it will be translated when it goes public. */
@@ -63,6 +69,8 @@ export interface ArticleSave {
   /** ISO 8601, for `schedule`. */
   publish_at: string
   translate: boolean
+  /** The editor checked that it keeps the whole text (`keepsWholeText`). */
+  lossless: boolean
 }
 
 export interface ArticleSaved extends MyArticleFull {
@@ -87,9 +95,15 @@ export function parseArticleSave(
   for (const field of ['version', 'title', 'content', 'excerpt'] as const) {
     if (typeof body[field] !== 'string') return field
   }
-  const { cover_id, translate = false, publish_at = '' } = body
+  const {
+    cover_id,
+    translate = false,
+    publish_at = '',
+    lossless = false,
+  } = body
   if (!Number.isInteger(cover_id) || (cover_id as number) < 0) return 'cover_id'
   if (typeof translate !== 'boolean') return 'translate'
+  if (typeof lossless !== 'boolean') return 'lossless'
   if (typeof publish_at !== 'string') return 'publish_at'
   const action = ARTICLE_ACTIONS.find((a) => a === (body.action ?? 'save'))
   if (!action) return 'action'
@@ -102,6 +116,7 @@ export function parseArticleSave(
     action,
     publish_at,
     translate,
+    lossless,
   }
 }
 
@@ -114,6 +129,7 @@ export function articleErrorKey(status: number, code?: string) {
     case 'article_not_deletable':
       return 'changed'
     case 'edit_in_wordpress':
+    case 'edit_on_substack':
       return 'inWordPress'
     case 'article_incomplete':
       return 'incomplete'

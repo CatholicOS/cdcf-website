@@ -11,6 +11,7 @@ import Footer from '@/components/Footer'
 import { LocalizedPathsProvider } from '@/components/LocalizedPaths'
 import { getLocalizedPagePaths } from '@/lib/wordpress/api'
 import PreviewBanner from '@/components/PreviewBanner'
+import { getPreviewTarget } from '@/lib/wordpress/preview'
 import '@/css/globals.css'
 
 const inter = Inter({
@@ -102,10 +103,11 @@ export default async function LangLayout({
   }
 
   setRequestLocale(lang)
-  const [messages, session, localizedPaths] = await Promise.all([
+  const [messages, session, localizedPaths, preview] = await Promise.all([
     getMessages(),
     auth(),
     getLocalizedPagePaths(lang),
+    getPreviewTarget(),
   ])
 
   return (
@@ -121,7 +123,7 @@ export default async function LangLayout({
         <SessionProvider session={session}>
           <NextIntlClientProvider messages={messages}>
             <LocalizedPathsProvider paths={localizedPaths}>
-              <PreviewBanner />
+              {preview && <PreviewBanner id={preview.id} slug={preview.slug} />}
               <Header />
               <main className="flex-1">{children}</main>
               <Footer />

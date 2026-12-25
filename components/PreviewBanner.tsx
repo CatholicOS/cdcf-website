@@ -1,16 +1,24 @@
-import { draftMode } from 'next/headers'
-import { getTranslations } from 'next-intl/server'
+'use client'
+
+import { usePathname } from 'next/navigation'
+import { useTranslations } from 'next-intl'
 
 /**
- * Shown site-wide while a preview (draft mode) session is active. Renders
- * nothing otherwise. The exit link hits the API route directly (not a
+ * Shown on the page a preview session is for, which ends in the post's id or
+ * its slug (`previewMatchesSlug`). Every other page shows what is published,
+ * so it says nothing there. The exit link hits the API route directly (not a
  * localized page), so a plain anchor is correct here.
  */
-export default async function PreviewBanner() {
-  const { isEnabled } = await draftMode()
-  if (!isEnabled) return null
-
-  const t = await getTranslations('preview')
+export default function PreviewBanner({
+  id,
+  slug,
+}: {
+  id: number
+  slug: string
+}) {
+  const t = useTranslations('preview')
+  const shown = decodeURIComponent(usePathname().split('/').pop() ?? '')
+  if (shown !== String(id) && (slug === '' || shown !== slug)) return null
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-cdcf-gold px-4 py-2 text-center text-sm font-medium text-cdcf-navy">

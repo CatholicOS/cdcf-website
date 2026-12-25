@@ -4,9 +4,10 @@
  * articles in WordPress. WordPress's own capabilities decide what each user
  * can do: an author publishes, a contributor submits for review.
  *
- * Only an article last written here can be edited here: one from wp-admin or
- * Substack may hold blocks and markup the website's editor would lose. The
- * hash of the content as saved here (CDCF_WEB_EDITOR_META) tells them apart.
+ * An article from wp-admin may hold blocks and markup the website's editor
+ * would lose. The hash of the content as saved here (CDCF_WEB_EDITOR_META)
+ * tells them apart; any other is saved only when the editor says it checked
+ * that nothing is lost (`lossless`). One imported from Substack is edited there.
  *
  *   GET   /cdcf/v1/my-articles               the caller's own originals, newest first
  *   POST  /cdcf/v1/my-articles               a new draft { lang }
@@ -43,6 +44,11 @@ function cdcf_article_hash(string $content): string {
 /** Whether the content is as the website's editor saved it. */
 function cdcf_article_is_web_edited(WP_Post $post): bool {
     return hash_equals(cdcf_article_hash($post->post_content), (string) get_post_meta($post->ID, CDCF_WEB_EDITOR_META, true));
+}
+
+/** Whether it is our copy of a Substack post, which the import would overwrite. */
+function cdcf_article_is_from_substack(int $post_id): bool {
+    return (string) get_post_meta($post_id, 'substack_url', true) !== '';
 }
 
 /** Changes whenever anything edited here changes, wherever it was changed. */
@@ -101,7 +107,8 @@ function cdcf_present_my_article(WP_Post $post): array {
         'modified'   => (string) get_post_modified_time('c', false, $post),
         'publish_at' => cdcf_article_scheduled_at($post),
         'link'       => $post->post_status === 'publish' ? (string) get_permalink($post) : '',
-        'editable'   => cdcf_article_is_web_edited($post) && current_user_can('edit_post', $post->ID),
+        'substack'   => cdcf_article_is_from_substack($post->ID),
+        'editable'   => !cdcf_article_is_from_substack($post->ID) && current_user_can('edit_post', $post->ID),
     ];
 }
 
@@ -112,6 +119,8 @@ function cdcf_present_my_article_full(WP_Post $post): array {
         'excerpt'   => cdcf_article_plain($post->post_excerpt),
         'cover'     => $cover > 0 ? cdcf_present_article_image($cover) : null,
         'version'   => cdcf_article_version($post),
+        'web_edited' => cdcf_article_is_web_edited($post),
+        'edit_url'  => (string) get_edit_post_link($post->ID, 'raw'),
         'author'    => (int) $post->post_author,
         'translate' => cdcf_article_asks_for_translation($post),
         'deletable' => cdcf_article_is_deletable($post),
@@ -141,8 +150,8 @@ function cdcf_get_my_article(int $id) {
     if (!current_user_can('edit_post', $id)) {
         return new WP_Error('article_forbidden', 'You may no longer edit this article.', ['status' => 403]);
     }
-    if (!cdcf_article_is_web_edited($post)) {
-        return new WP_Error('edit_in_wordpress', 'This article was last edited in WordPress, and can only be edited there.', ['status' => 409]);
+    if (cdcf_article_is_from_substack($id)) {
+        return new WP_Error('edit_on_substack', 'This article is a copy of a Substack post, and is edited there.', ['status' => 409]);
     }
     return $post;
 }
@@ -332,6 +341,9 @@ function cdcf_save_my_article(WP_REST_Request $request) {
     }
     if (!hash_equals(cdcf_article_version($post), (string) $request['version'])) {
         return new WP_Error('article_changed', 'The article was changed elsewhere since you opened it.', ['status' => 409]);
+    }
+    if (!$request['lossless'] && !cdcf_article_is_web_edited($post)) {
+        return new WP_Error('edit_in_wordpress', 'This article was last edited in WordPress, and can only be edited there.', ['status' => 409]);
     }
     $title   = (string) $request['title'];
     $content = (string) $request['content'];

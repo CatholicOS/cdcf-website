@@ -6,7 +6,7 @@ import { fetchMyArticle } from '@/lib/my-articles-api'
 import { ReviewApiError } from '@/lib/review-api'
 import { parseId } from '@/lib/review-route'
 import { Link } from '@/src/i18n/navigation'
-import { ArticleEditor } from '@/components/articles/ArticleEditor'
+import { ArticleGate } from '@/components/articles/ArticleGate'
 import { ReviewNotice } from '@/components/review/ReviewNotice'
 import { SignInAgain } from '@/components/review/SignInAgain'
 
@@ -39,11 +39,11 @@ export default async function MyArticlePage({
         />
       )
     }
-    if (err.status === 403 || err.code === 'edit_in_wordpress') {
+    if (err.status === 403 || err.code === 'edit_on_substack') {
       return (
         <ReviewNotice
           title={t('title')}
-          message={err.status === 403 ? t('notWriter') : t('inWordPress')}
+          message={err.status === 403 ? t('notWriter') : t('onSubstack')}
         />
       )
     }
@@ -62,7 +62,7 @@ export default async function MyArticlePage({
           </Link>
           <h1 className="cdcf-heading text-2xl">{t('edit')}</h1>
         </header>
-        <ArticleEditor key={article.id} initial={article} />
+        <ArticleGate key={article.id} initial={article} />
       </div>
     </main>
   )

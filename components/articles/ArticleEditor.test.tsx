@@ -29,7 +29,10 @@ const draft: MyArticleFull = {
   modified: '2026-12-24T10:00:00+00:00',
   publish_at: '',
   link: '',
+  substack: false,
   editable: true,
+  web_edited: true,
+  edit_url: '',
   content: '<p>Text</p>',
   excerpt: '',
   cover: null,
@@ -89,6 +92,7 @@ describe('ArticleEditor', () => {
       action: 'save',
       publish_at: '',
       translate: false,
+      lossless: true,
     })
     expect(root.textContent).toContain('Draft saved.')
     expect(

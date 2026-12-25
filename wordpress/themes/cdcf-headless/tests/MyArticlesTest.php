@@ -52,6 +52,7 @@ final class MyArticlesTest extends TestCase
         Functions\when('wp_slash')->returnArg(1);
         Functions\when('clean_post_cache')->justReturn(null);
         Functions\when('get_post_modified_time')->justReturn('2026-12-25T00:00:00+00:00');
+        Functions\when('get_edit_post_link')->justReturn('https://cms.example.org/edit');
         Functions\when('get_permalink')->justReturn('https://www.example.org/blog/x');
         Functions\when('cdcf_new_article_language')->justReturn('it');
         Functions\when('rest_ensure_response')->returnArg(1);
@@ -139,16 +140,29 @@ final class MyArticlesTest extends TestCase
         $this->assertSame(['article_forbidden', 403], $this->refusal($get()));
     }
 
-    public function test_an_article_changed_in_wordpress_is_not_editable_here(): void
+    public function test_a_copy_of_a_substack_post_is_not_editable_here(): void
+    {
+        $post = $this->article();
+        $this->meta['5:substack_url'] = 'https://example.substack.com/p/x';
+        $this->assertSame([true, false], [cdcf_present_my_article($post)['substack'], cdcf_present_my_article($post)['editable']]);
+        $this->assertSame(['edit_on_substack', 409], $this->refusal(cdcf_rest_my_articles_get($this->request(['id' => 5]))));
+        $this->assertSame(['edit_on_substack', 409], $this->refusal($this->save(['lossless' => true])));
+    }
+
+    public function test_an_article_from_wordpress_is_saved_only_when_nothing_is_lost(): void
     {
         $post = $this->article();
         $post->post_content = '<!-- wp:gallery -->';
 
-        $this->assertFalse(cdcf_present_my_article($post)['editable']);
+        $read = cdcf_rest_my_articles_get($this->request(['id' => 5]));
+        $this->assertSame([true, false], [$read['editable'], $read['web_edited']]);
         $this->assertSame(['edit_in_wordpress', 409], $this->refusal($this->save()));
         $this->article([], false);
         $this->meta = [];
         $this->assertSame(['edit_in_wordpress', 409], $this->refusal($this->save()));
+
+        $this->assertTrue($this->save(['lossless' => true])['web_edited']);
+        $this->assertSame('New', $this->save()['title'], 'as any other from then on');
     }
 
     public function test_a_save_stores_the_draft_and_stays_editable(): void

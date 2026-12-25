@@ -100,6 +100,7 @@ describe('my-articles routes', () => {
       action: 'save',
       publish_at: '',
       translate: false,
+      lossless: false,
     })
     api.saveMyArticle.mockRejectedValueOnce(
       new ReviewApiError('x', 409, 'article_changed')
