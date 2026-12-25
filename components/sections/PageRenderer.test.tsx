@@ -578,7 +578,7 @@ describe('PageRenderer translation note', () => {
   it.each(['Default', 'About', 'Governance TOC'])(
     'stands above the text of a %s page',
     async (template) => {
-      const container = await render(template, '<p id="text">Testo</p>')
+      const container = await render(template, '<hr id="text">')
       const note = container.querySelector('[data-note="/original"]')
       const text = container.querySelector('#text')
       expect(note && text && note.compareDocumentPosition(text)).toBe(
@@ -592,7 +592,7 @@ describe('PageRenderer translation note', () => {
       (await render('About', null)).querySelector('[data-note]')
     ).toBeNull()
     unmount()
-    const contact = await render('Contact', '<p>Testo</p>')
+    const contact = await render('Contact', '<hr id="text">')
     expect(contact.querySelector('[data-note]')).toBeNull()
   })
 })
