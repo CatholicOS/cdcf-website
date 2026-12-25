@@ -113,6 +113,26 @@ final class ReviewTranslationTest extends TestCase
         $this->assertSame([], cdcf_review_translations($this->post));
     }
 
+    public function test_a_decision_between_two_attempts_stops_the_second(): void
+    {
+        Patchwork\redefine('sleep', function (int $seconds): int {
+            $this->meta[CDCF_REVIEW_STAGE_META] = 'decided';
+            return 0;
+        });
+        $logged = [];
+        Functions\when('error_log')->alias(static function (string $line) use (&$logged): bool {
+            $logged[] = $line;
+            return true;
+        });
+        Functions\when('wp_remote_retrieve_response_code')->justReturn(500);
+        Functions\when('wp_remote_retrieve_body')->justReturn('{"error":{"message":"about Messale aperto"}}');
+
+        $this->assertTrue($this->translate());
+        $this->assertCount(1, $this->sent);
+        $this->assertStringContainsString('HTTP 500', implode('', $logged));
+        $this->assertStringNotContainsString('Messale', implode('', $logged));
+    }
+
     public function test_a_translation_that_cannot_be_stored_is_tried_again(): void
     {
         $this->assertTrue($this->translate());

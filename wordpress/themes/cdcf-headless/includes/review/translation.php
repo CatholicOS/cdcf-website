@@ -95,16 +95,17 @@ function cdcf_review_translate_submission(int $project_id, string $lang, string 
                 return true;
             }
         }
-        // Decided or withdrawn meanwhile: nothing more is sent.
-        if (!cdcf_review_translatable($project_id, $source)) {
-            return true;
-        }
         $answer = cdcf_openai_translate(
             $strings,
             CDCF_LOCALE_NAMES[$source_lang] ?? $source_lang,
             CDCF_LOCALE_NAMES[$lang],
-            $api_key
+            $api_key,
+            '',
+            static fn(): bool => cdcf_review_translatable($project_id, $source) !== null
         );
+        if (is_wp_error($answer) && $answer->get_error_code() === 'not_sent') {
+            return true; // Decided, withdrawn or edited meanwhile.
+        }
         if (is_wp_error($answer) || cdcf_untranslated_key($strings, $answer) !== null) {
             error_log("[cdcf-review] submission {$project_id} could not be translated ({$lang})");
             return false;

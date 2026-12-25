@@ -502,14 +502,19 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
  * @param  string $api_key     OpenAI API key.
  * @param  string $context     Optional preceding translated text to maintain
  *                             terminology / register consistency across chunks.
+ * @param  callable|null $may_send Asked before every request, retries included;
+ *                             false ends it with the error `not_sent`.
  * @return array|WP_Error      ['key' => 'translated text', ...] or WP_Error.
  */
-function cdcf_openai_translate($strings, $source_lang, $target_lang, $api_key, $context = '') {
+function cdcf_openai_translate($strings, $source_lang, $target_lang, $api_key, $context = '', ?callable $may_send = null) {
     $max_attempts = 3;
     $backoff      = [2, 5]; // seconds before retry attempts 2 and 3
 
     $last_error = null;
     for ($attempt = 1; $attempt <= $max_attempts; $attempt++) {
+        if ($may_send && !$may_send()) {
+            return new WP_Error('not_sent', 'The text may no longer be sent.');
+        }
         $result = _cdcf_openai_translate_attempt($strings, $source_lang, $target_lang, $api_key, $context);
         if (!is_wp_error($result)) {
             return $result;
@@ -542,7 +547,8 @@ function cdcf_openai_translate($strings, $source_lang, $target_lang, $api_key, $
             $attempt,
             $max_attempts,
             $code,
-            $msg,
+            // OpenAI's own message could quote the text.
+            $code === 'openai_error' ? "HTTP {$status}" : $msg,
             $delay
         ));
         sleep($delay);
