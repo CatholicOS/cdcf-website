@@ -727,8 +727,57 @@ add_filter('determine_current_user', 'cdcf_zitadel_bearer_authenticate', 20);
 // /cdcf/v1/author-team-member endpoint; the bearer authenticator above
 // resolves the WP user from the Zitadel access token.
 require_once __DIR__ . '/includes/handlers/my-team-member.php';
+require_once __DIR__ . '/includes/handlers/my-articles.php';
 
 add_action('rest_api_init', function () {
+    $article_id = ['required' => true, 'type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'];
+    register_rest_route('cdcf/v1', '/my-articles', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_my_articles_list',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => ['page' => ['type' => 'integer', 'default' => 1, 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg']],
+        ],
+        [
+            'methods'             => 'POST',
+            'callback'            => 'cdcf_rest_my_articles_create',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => ['lang' => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg']],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/my-articles/(?P<id>\d+)', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_my_articles_get',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => ['id' => $article_id],
+        ],
+        [
+            'methods'             => 'PATCH',
+            'callback'            => 'cdcf_rest_my_articles_update',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => [
+                'id'         => $article_id,
+                'version'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+                'title'      => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+                'content'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'wp_kses_post', 'validate_callback' => 'rest_validate_request_arg'],
+                'excerpt'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_textarea_field', 'validate_callback' => 'rest_validate_request_arg'],
+                'cover_id'   => ['required' => true, 'type' => 'integer', 'minimum' => 0, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+                'action'     => ['type' => 'string', 'default' => 'save', 'enum' => CDCF_MY_ARTICLE_ACTIONS, 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
+                'publish_at' => ['type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+                'translate'  => ['type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean', 'validate_callback' => 'rest_validate_request_arg'],
+            ],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/my-articles/(?P<id>\d+)/images', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_my_articles_image',
+        'permission_callback' => 'cdcf_my_articles_permission',
+        'args'                => [
+            'id'  => $article_id,
+            'alt' => ['type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+        ],
+    ]);
     register_rest_route('cdcf/v1', '/my-team-member', [
         'methods'             => 'GET',
         'callback'            => 'cdcf_rest_get_my_team_member',
@@ -823,6 +872,7 @@ require_once __DIR__ . '/includes/handlers/notifications.php';
 require_once __DIR__ . '/includes/notices/reader-language.php';
 require_once __DIR__ . '/includes/notices/preferences.php';
 require_once __DIR__ . '/includes/notices/new-article.php';
+require_once __DIR__ . '/includes/scheduled-publish.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.
 if (is_readable(__DIR__ . '/vendor/autoload.php')) {
@@ -844,13 +894,18 @@ require_once __DIR__ . '/includes/admin/review-access.php';
 // is loaded (plugins load before the theme) only when that plugin is
 // active; without it, review emails are sent inline.
 if (class_exists('Soderlind\\RedisQueue\\Jobs\\Abstract_Base_Job')) {
+    require_once __DIR__ . '/includes/job-attempts.php';
     require_once __DIR__ . '/includes/review/email-job.php';
     add_filter('redis_queue_create_job', 'cdcf_review_create_email_job', 10, 3);
     require_once __DIR__ . '/includes/notices/notice-job.php';
     add_filter('redis_queue_create_job', 'cdcf_notice_create_job', 10, 3);
+    require_once __DIR__ . '/includes/scheduled-publish-job.php';
+    add_filter('redis_queue_create_job', 'cdcf_publish_create_job', 10, 3);
 }
 add_action('init', 'cdcf_new_article_maybe_upgrade');
 add_action('transition_post_status', 'cdcf_new_article_on_publish', 20, 3);
+add_action('transition_post_status', 'cdcf_schedule_publish_job', 20, 3);
+add_action('transition_post_status', 'cdcf_translate_on_publish', 30, 3);
 
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);
 add_action('init', 'cdcf_notifications_maybe_upgrade');

@@ -30,8 +30,8 @@ import clsx from 'clsx'
 import { isAllowedLinkHref } from '@/lib/review-editor'
 
 /**
- * Formatting toolbar for a TipTap editor, shared by the bio editor and the
- * council review editor.
+ * Formatting toolbar for a TipTap editor, shared by the bio, article and
+ * council review editors.
  *
  * Variants:
  *  - `bio`: the bio editor's set, with a per-link target choice.
@@ -39,6 +39,7 @@ import { isAllowedLinkHref } from '@/lib/review-editor'
  *    Review entries are stored as Markdown, which cannot hold a link
  *    target, so the target choice is hidden; links must be absolute
  *    http(s) or mailto, matching what MarkdownView renders.
+ *  - `article`: review's buttons, with bio's link target choice.
  *
  * Exposes the formatting marks + block types StarterKit + Link already
  * provide via keyboard shortcuts (Ctrl+B, Ctrl+I, Markdown autocomplete,
@@ -68,13 +69,17 @@ export function EditorToolbar({
   editor,
   ariaLabel,
   variant,
+  children,
 }: {
   editor: Editor | null
   ariaLabel: string
-  variant: 'bio' | 'review'
+  variant: 'bio' | 'review' | 'article'
+  /** Further buttons, after the link button. */
+  children?: ReactNode
 }) {
   const t = useTranslations('EditorToolbar')
   const review = variant === 'review'
+  const rich = variant !== 'bio'
   const [linkInvalid, setLinkInvalid] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkHref, setLinkHref] = useState('')
@@ -149,7 +154,7 @@ export function EditorToolbar({
     if (href === '') {
       // Empty URL submitted on Apply → treat as "remove the link".
       editor.chain().focus().extendMarkRange('link').unsetLink().run()
-    } else if (review && !isAllowedLinkHref(href)) {
+    } else if (rich && !isAllowedLinkHref(href)) {
       setLinkInvalid(true)
       return
     } else {
@@ -161,7 +166,7 @@ export function EditorToolbar({
         .run()
     }
     closeLinkPopover()
-  }, [editor, linkHref, linkTarget, review, closeLinkPopover])
+  }, [editor, linkHref, linkTarget, review, rich, closeLinkPopover])
 
   const removeLink = useCallback(() => {
     if (!editor) return
@@ -189,7 +194,7 @@ export function EditorToolbar({
         aria-label={ariaLabel}
         className="flex flex-wrap items-center gap-1 rounded-t-md border border-b-0 border-gray-300 bg-gray-50 px-2 py-1.5"
       >
-        {formatGroups(editor, review).map((group) => (
+        {formatGroups(editor, rich).map((group) => (
           <Fragment key={group[0].key}>
             {group.map((b) => (
               <ToolbarButton
@@ -221,6 +226,7 @@ export function EditorToolbar({
         >
           <LinkIcon className="h-4 w-4" />
         </ToolbarButton>
+        {children}
       </div>
 
       {linkOpen && (
@@ -263,8 +269,8 @@ type FormatButton = {
   run: () => void
 }
 
-/** Toolbar buttons in separator-delimited groups; `review` adds four. */
-function formatGroups(editor: Editor, review: boolean): FormatButton[][] {
+/** Toolbar buttons in separator-delimited groups; `rich` adds four. */
+function formatGroups(editor: Editor, rich: boolean): FormatButton[][] {
   const chain = () => editor.chain().focus()
   const marks: FormatButton[] = [
     {
@@ -279,7 +285,7 @@ function formatGroups(editor: Editor, review: boolean): FormatButton[][] {
       isActive: () => editor.isActive('italic'),
       run: () => chain().toggleItalic().run(),
     },
-    ...(review
+    ...(rich
       ? ([
           {
             key: 'strike',
@@ -315,7 +321,7 @@ function formatGroups(editor: Editor, review: boolean): FormatButton[][] {
       isActive: () => editor.isActive('orderedList'),
       run: () => chain().toggleOrderedList().run(),
     },
-    ...(review
+    ...(rich
       ? ([
           {
             key: 'blockquote',
@@ -335,7 +341,7 @@ function formatGroups(editor: Editor, review: boolean): FormatButton[][] {
   return [marks, headings, blocks]
 }
 
-function ToolbarButton({
+export function ToolbarButton({
   ref,
   label,
   isActive,

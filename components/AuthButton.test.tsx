@@ -317,3 +317,35 @@ describe('AuthButton menu with focus inside', () => {
     expect(container.querySelector('select')).toBeNull()
   })
 })
+
+describe('AuthButton menu', () => {
+  it('asks again what a new account may do', async () => {
+    let writer = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ writer })))
+    )
+    const before = session
+    const view = renderDom(<AuthButton />)
+    await act(async () => {})
+    act(() =>
+      present(
+        view.container.querySelector<HTMLElement>('[aria-haspopup=menu]')
+      ).focus()
+    )
+    const link = () => view.container.querySelector('a[href="/my-articles"]')
+    expect(link()).not.toBeNull()
+
+    // Changed in another tab: still 'authenticated'.
+    writer = false
+    session = {
+      status: 'authenticated',
+      data: { user: { name: 'B', email: 'b@example.org' } },
+    }
+    view.rerender(<AuthButton />)
+    await act(async () => {})
+    expect(link()).toBeNull()
+    session = before
+    view.unmount()
+  })
+})

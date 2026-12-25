@@ -156,6 +156,11 @@ All endpoints accept either **Application Password** (for the Python CLI and oth
 | `DELETE`    | `/push/subscriptions`              | Remove the caller's own device by `endpoint` (`{ deleted }`). Any signed-in user.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `GET`/`PUT` | `/me/reader-language`              | The caller's notice language (`en`/`it`/`es`/`fr`/`pt`/`de`; none stored reads as `en`). `PUT` takes `lang` and `chosen` (`true` once the reader picked it; a browsing language never overwrites a chosen one). Any signed-in user.                                                                                                                                                                                                                                                                                                                                                               |
 | `GET`/`PUT` | `/me/notification-settings`        | The caller's phone and email choices per kind of notification (`settings: { <kind>: { push, email } }`), only the kinds they can receive. `PUT` keeps the choice of kinds and channels left out; `400` on an unknown kind or channel or a non-boolean. Any signed-in user.                                                                                                                                                                                                                                                                                                                        |
+| `GET`       | `/my-articles`                     | The caller's own articles, originals only, newest change first (`page`, 20 per page; `articles`, `has_more`, `can {publish, upload}`). Requires `edit_posts` (see [Articles written on the website](#articles-written-on-the-website)).                                                                                                                                                                                                                                                                                                                                                           |
+| `POST`      | `/my-articles`                     | A new empty draft in `lang`; answers `{ id }` with `201`. Requires `edit_posts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `GET`       | `/my-articles/{id}`                | One of the caller's own articles with its text, cover and `version`. `404` when it is not theirs, `409 edit_in_wordpress` when it was last changed elsewhere.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `PATCH`     | `/my-articles/{id}`                | Save it: `version`, `title`, `content`, `excerpt`, `cover_id`, `action` (`save`, `publish`, `schedule` with `publish_at`, `draft`), `translate`. `409 article_changed` on a stale `version`; `400 article_incomplete` or `invalid_date`. A contributor's `publish` submits it for review.                                                                                                                                                                                                                                                                                                         |
+| `POST`      | `/my-articles/{id}/images`         | Upload an image for the cover or text: multipart `file` (PNG, JPEG, WebP or GIF by content, ≤ 5 MB) and `alt`. Requires `upload_files`.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `POST`      | `/donation-acknowledgment`         | Mail a donor their gift acknowledgment. Called server-to-server by the Stripe webhook handler: needs `edit_posts` **and** an `X-CDCF-Signature` HMAC-SHA256 of the raw body under `CDCF_DONATION_MAIL_SECRET` (refused when unset), and accepts only `billing.stripe.com` portal links. Owns idempotency (72h transient on the Stripe event id), the `livemode` test-mode branch, and all six locales of copy.                                                                                                                                                                                    |
 | `POST`      | `/donation-portal-link`            | Mail a donor a one-time link into Stripe's Customer Portal. Same signature and `billing.stripe.com` rules as `/donation-acknowledgment`. An empty `portal_url` (no matching Stripe customer) sends nothing and still reports success, so the response cannot reveal who has donated.                                                                                                                                                                                                                                                                                                              |
 | `POST`      | `/donation-cancellation`           | Mail a monthly donor a confirmation that their gift is cancelled (not when it ended after failed payments) and the Foundation (`CDCF_DONATION_NOTIFY_INBOX`, default the admin email) a notice with the gift and the portal cancellation reason. Also the Foundation-only notices when a monthly gift starts, is reactivated, paused or resumed (`kind`). Same signature rule as `/donation-acknowledgment`; one idempotency guard per email; test mode sends both to `CDCF_DONATION_TEST_INBOX`.                                                                                                 |
@@ -435,6 +440,34 @@ The translation job sets `<pre>` blocks with a `<code>` aside, so code never
 reaches the AI (a job whose code cannot be set aside fails); other preformatted text, such as a poem, is translated. An
 answer with a text missing fails the job, and nothing of it is saved. A new
 translation of a published article takes its original's date.
+
+### Articles written on the website
+
+`/[lang]/my-articles` (list) and `/[lang]/my-articles/[id]` (editor) let anyone
+WordPress lets write articles do so without wp-admin. WordPress decides
+everything (`includes/handlers/my-articles.php`); the account menu shows the
+link after `/api/my-articles/check`.
+
+- Only the caller's own originals are listed. One is editable here while its text
+  is what this editor saved last (`_cdcf_web_editor`, a hash of the content), so
+  blocks written in wp-admin and imported articles are never flattened.
+- A scheduled article or event (`future`), wherever it was scheduled, is
+  published by a delayed queue job (`CDCF_Publish_Job`,
+  `includes/scheduled-publish.php`), with WP-Cron as fallback. The job publishes
+  only what is still scheduled and due, under the lock the editor saves with, so
+  moving or cancelling needs no cleanup.
+- Translations start when the article goes public, not when it is scheduled
+  (`_cdcf_translate_on_publish`). Whoever schedules or publishes it must have the
+  right to translate it, or the request is dropped. A job two minutes after
+  publication queues again the languages that no queue had accepted.
+- Unsaved changes are kept in local storage, per author (`lib/article-backup.ts`),
+  and restored on the next visit; only a successful save of them or the author
+  clears them. When they cannot be kept, leaving the page asks first.
+  When the article was saved elsewhere since, the author chooses.
+- Preview (`/api/my-articles/{id}/preview`) turns on draft mode after WordPress
+  confirmed that the article is the caller's. The cookie naming the previewed
+  post is signed with `AUTH_SECRET` (`lib/wordpress/preview.ts`), or an author
+  could change it to read any draft. It lasts an hour, or until sign-out.
 
 ### Translation activity
 
