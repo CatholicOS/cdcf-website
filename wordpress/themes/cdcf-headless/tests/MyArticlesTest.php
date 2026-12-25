@@ -32,6 +32,10 @@ final class MyArticlesTest extends TestCase
         Functions\when('current_user_can')->alias(fn(string $cap) => !in_array($cap, $this->denied, true));
         Functions\when('get_post')->alias(fn(int $id) => $this->posts[$id] ?? null);
         Functions\when('get_post_meta')->alias(fn($id, $key) => $this->meta["$id:$key"] ?? '');
+        Functions\when('add_post_meta')->alias(function ($id, $key, $value, $unique): bool {
+            $this->meta["$id:$key"] ??= $value;
+            return $unique;
+        });
         Functions\when('update_post_meta')->alias(function ($id, $key, $value): bool {
             $this->meta["$id:$key"] = $value;
             return true;
@@ -287,6 +291,141 @@ final class MyArticlesTest extends TestCase
         $this->assertSame(['article_published', 409], $this->refusal($this->save(['action' => 'schedule'])));
     }
 
+    /** Delete the article as the author sees it now; `$db` answers the transaction and the row lock. */
+    private function deletion(?string $version = null, array $db = [1, '5']): mixed
+    {
+        $this->wpdb->results = $db;
+        return cdcf_rest_my_articles_delete($this->request([
+            'id' => 5, 'version' => $version ?? cdcf_article_version($this->posts[5]),
+        ]));
+    }
+
+    public function test_only_a_draft_that_was_never_public_can_be_deleted(): void
+    {
+        $trashed = [];
+        $never   = ['post_date_gmt' => '0000-00-00 00:00:00'];
+        Functions\when('wp_trash_post')->alias(function (int $id) use (&$trashed): WP_Post {
+            $trashed[] = $id;
+            return $this->posts[$id];
+        });
+        $delete = $this->deletion(...);
+
+        $post = $this->article($never);
+        $version = cdcf_article_version($post);
+        $post->post_author = 8;
+        $this->assertNotSame($version, cdcf_article_version($post));
+        $post->post_author = 7;
+        $this->assertSame(['article_changed', 409], $this->refusal($delete('old')));
+        foreach (['publish', 'future', 'pending'] as $status) {
+            $post->post_status = $status;
+            $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
+        }
+
+        $post->post_status = 'draft';
+        cdcf_remember_public_article('draft', 'future', $post);
+        $this->assertTrue(cdcf_present_my_article_full($post)['deletable']);
+        cdcf_remember_public_article('publish', 'draft', $post);
+        $this->assertFalse(cdcf_present_my_article_full($post)['deletable']);
+        $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
+
+        // Withdrawn after having been public before this was remembered.
+        $this->meta = [];
+        $post = $this->article(['post_date_gmt' => '2026-12-01 08:00:00']);
+        $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
+        $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '0';
+        $this->assertTrue(cdcf_present_my_article_full($post)['deletable']);
+        cdcf_remember_public_article('draft', 'publish', $post);
+        $this->assertFalse(cdcf_present_my_article_full($post)['deletable']);
+
+        $this->meta = [];
+        $this->article($never);
+        $this->denied = ['delete_post'];
+        $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
+        $this->article(['post_author' => 8]);
+        $this->denied = [];
+        $this->assertSame(['article_not_found', 404], $this->refusal($delete()));
+        $this->assertSame([], $trashed);
+
+        $this->article($never);
+        $this->assertSame(['deleted' => true], $delete());
+        $this->assertSame([5], $trashed);
+        $this->assertSame('0', $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META]);
+    }
+
+    public function test_a_change_made_in_wordpress_just_before_the_deletion_is_seen(): void
+    {
+        Functions\expect('wp_trash_post')->never();
+        $changes = [
+            'article_not_found'     => fn() => $this->posts[5]->post_author = 8,
+            'edit_in_wordpress'     => fn() => $this->posts[5]->post_content = '<p>more</p>',
+            'article_changed'       => fn() => $this->posts[5]->post_title = 'Other',
+            // Published and withdrawn: a draft again, as it was.
+            'article_not_deletable' => fn() => $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '1',
+        ];
+        foreach ($changes as $code => $change) {
+            $this->meta = [];
+            $this->article(['post_date_gmt' => '0000-00-00 00:00:00']);
+            Functions\when('clean_post_cache')->alias(function () use ($change): void {
+                // Only what is read under the row lock can know of it.
+                if (str_ends_with(end($this->wpdb->queries) ?: '', 'FOR UPDATE')) {
+                    $change();
+                }
+            });
+            $this->assertSame($code, $this->refusal($this->deletion())[0]);
+            $this->assertSame('COMMIT', $this->lastTransactionQuery());
+        }
+    }
+
+    public function test_nothing_is_deleted_without_the_row_lock(): void
+    {
+        Functions\expect('wp_trash_post')->never();
+        $this->article(['post_date_gmt' => '0000-00-00 00:00:00']);
+        $this->assertSame(['article_not_deleted', 500], $this->refusal($this->deletion(null, [false])));
+        $this->assertSame('START TRANSACTION', $this->lastTransactionQuery());
+        $this->assertSame(['article_busy', 409], $this->refusal($this->deletion(null, [1, null])));
+    }
+
+    public function test_a_deletion_that_was_not_committed_is_not_reported_as_done(): void
+    {
+        $this->article(['post_date_gmt' => '0000-00-00 00:00:00']);
+        Functions\when('wp_trash_post')->alias(fn(int $id) => $this->posts[$id]);
+        $this->assertSame(['article_not_deleted', 500], $this->refusal($this->deletion(null, [1, '5', false])));
+        $this->assertContains('ROLLBACK', $this->wpdb->queries);
+    }
+
+    /** The last statement but for the article lock's own. */
+    private function lastTransactionQuery(): string
+    {
+        $queries = array_filter($this->wpdb->queries, static fn(string $sql) => !str_contains($sql, '_LOCK('));
+        return (string) end($queries);
+    }
+
+    public function test_a_failed_deletion_leaves_no_trace(): void
+    {
+        $this->article(['post_date_gmt' => '0000-00-00 00:00:00']);
+        Functions\when('wp_trash_post')->alias(function (int $id): bool {
+            $this->meta["$id:_wp_trash_meta_status"] = 'draft';
+            $this->meta["$id:_wp_trash_meta_time"]   = 1;
+            return false;
+        });
+        $this->assertSame(['article_not_deleted', 500], $this->refusal($this->deletion()));
+        $this->assertArrayNotHasKey('5:_wp_trash_meta_status', $this->meta);
+        $this->assertArrayNotHasKey('5:_wp_trash_meta_time', $this->meta);
+        $this->assertContains('COMMIT', $this->wpdb->queries);
+    }
+
+    public function test_an_empty_draft_never_public_can_go_to_the_trash_and_back(): void
+    {
+        $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '0';
+        $this->meta['6:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '1';
+        foreach (['trash' => false, 'draft' => false, 'publish' => true] as $status => $refused) {
+            $this->assertSame($refused, cdcf_allow_empty_draft(true, ['ID' => 5, 'post_status' => $status]));
+        }
+        $this->assertTrue(cdcf_allow_empty_draft(true, ['ID' => 6, 'post_status' => 'draft']));
+        $this->assertTrue(cdcf_allow_empty_draft(true, ['post_status' => 'draft']));
+        $this->assertFalse(cdcf_allow_empty_draft(false, ['ID' => 6, 'post_status' => 'publish']));
+    }
+
     public function test_a_save_in_the_last_minute_does_not_publish_early(): void
     {
         $this->article(['post_status' => 'future', 'post_date_gmt' => gmdate('Y-m-d H:i:s', time() + 90)]);
@@ -342,6 +481,12 @@ final class MyArticlesTest extends TestCase
         $this->assertSame(['id' => 5], cdcf_rest_my_articles_create($this->request(['lang' => 'it']))->get_data());
         $this->assertSame([5, 'it'], $lang);
         $this->assertTrue(cdcf_article_is_web_edited($this->article(['post_content' => ''], false)));
+        $this->assertTrue(cdcf_article_was_never_public($this->posts[5]));
+
+        // Published in wp-admin before the creation has ended.
+        $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '1';
+        cdcf_rest_my_articles_create($this->request(['lang' => 'it']));
+        $this->assertFalse(cdcf_article_was_never_public($this->posts[5]));
     }
 
     public function test_an_image_is_checked_by_its_content_and_kept_with_its_description(): void

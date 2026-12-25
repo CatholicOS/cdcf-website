@@ -16,6 +16,9 @@ vi.mock('@/lib/review-client', async (original) => ({
   reviewFetch,
 }))
 
+const replace = vi.hoisted(() => vi.fn())
+vi.mock('@/src/i18n/navigation', () => ({ useRouter: () => ({ replace }) }))
+
 import { ArticleEditor } from './ArticleEditor'
 
 const draft: MyArticleFull = {
@@ -33,6 +36,7 @@ const draft: MyArticleFull = {
   version: 'v1',
   author: 7,
   translate: false,
+  deletable: true,
   can: { publish: true, upload: true },
 }
 const answer = (change: Partial<MyArticleFull> = {}) => ({
@@ -61,6 +65,7 @@ const press = async (root: HTMLElement, text: string) => {
 
 beforeEach(() => {
   reviewFetch.mockReset()
+  replace.mockReset()
   localStorage.clear()
 })
 afterEach(() => {
@@ -104,6 +109,53 @@ describe('ArticleEditor', () => {
     expect(root.textContent).toContain('changed elsewhere')
     expect(root.querySelector<HTMLInputElement>('input')?.value).toBe('Mine')
     expect(buttonByText(root, 'Save draft')?.disabled).toBe(false)
+  })
+
+  it('deletes a draft only after asking, with what was kept of it', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const root = await mount()
+    typeInto(root.querySelector('input[type=text]'), 'Mine')
+    await press(root, 'Delete draft')
+    expect(reviewFetch).not.toHaveBeenCalled()
+
+    confirm.mockReturnValue(true)
+    reviewFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      code: 'article_changed',
+    })
+    await press(root, 'Delete draft')
+    expect(root.textContent).toContain('changed elsewhere')
+    expect(replace).not.toHaveBeenCalled()
+    expect(root.querySelector('[inert]')).toBeNull()
+
+    // Another tab kept its own changes since.
+    writeArticleBackup(draft, { ...draft, title: 'Other', at: 1 })
+    let deleted: (answer: unknown) => void = () => {}
+    reviewFetch.mockReturnValueOnce(
+      new Promise((resolve) => {
+        deleted = resolve
+      })
+    )
+    await press(root, 'Delete draft')
+    expect(root.querySelector('[inert] input[type=text]')).not.toBeNull()
+    await act(async () => deleted({ ok: true, data: { deleted: true } }))
+    expect(reviewFetch).toHaveBeenLastCalledWith(
+      '/api/my-articles/5?version=v1',
+      { method: 'DELETE' }
+    )
+    expect(replace).toHaveBeenCalledWith('/my-articles')
+    // An upload that ends now, say, is not kept either.
+    typeInto(root.querySelector('input[type=text]'), 'Late')
+    view.unmount()
+    expect(readArticleBackup(draft)).toBeNull()
+    vi.unstubAllGlobals()
+  })
+
+  it('offers no deletion of an article that was public', async () => {
+    const root = await mount({ deletable: false })
+    expect(buttonByText(root, 'Delete draft')).toBeUndefined()
   })
 
   it('publishes only after the confirmation', async () => {

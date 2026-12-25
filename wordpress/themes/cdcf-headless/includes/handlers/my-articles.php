@@ -12,12 +12,15 @@
  *   POST  /cdcf/v1/my-articles               a new draft { lang }
  *   GET   /cdcf/v1/my-articles/{id}          one article, to edit
  *   PATCH /cdcf/v1/my-articles/{id}          save, and publish, schedule or take back to draft
+ *   DELETE /cdcf/v1/my-articles/{id}         move a draft that was never public to the trash { version }
  *   POST  /cdcf/v1/my-articles/{id}/images   multipart `file`, `alt`
  */
 
 defined('ABSPATH') || exit;
 
 const CDCF_WEB_EDITOR_META = '_cdcf_web_editor';
+/** '1' once an article has been public, '0' for one begun here that has not; absent when unknown. */
+const CDCF_ARTICLE_WAS_PUBLIC_META = '_cdcf_was_public';
 const CDCF_MY_ARTICLES_PER_PAGE = 20;
 /** save: keep the status. draft: withdraw a scheduled or submitted article. */
 const CDCF_MY_ARTICLE_ACTIONS = ['save', 'publish', 'schedule', 'draft'];
@@ -52,6 +55,8 @@ function cdcf_article_version(WP_Post $post): string {
         cdcf_article_scheduled_at($post),
         (int) get_post_thumbnail_id($post->ID),
         cdcf_article_asks_for_translation($post),
+        // One given to another author is not saved or deleted from an editor opened before.
+        (int) $post->post_author,
     ]));
 }
 
@@ -59,6 +64,35 @@ function cdcf_article_version(WP_Post $post): string {
 function cdcf_article_asks_for_translation(WP_Post $post): bool {
     return $post->post_status !== 'publish'
         && (string) get_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, true) === '1';
+}
+
+/** `transition_post_status`: remember that an article is, or until now was, public. */
+function cdcf_remember_public_article(string $new, string $old, WP_Post $post): void {
+    if (($new === 'publish') !== ($old === 'publish') && $post->post_type === 'post') {
+        update_post_meta($post->ID, CDCF_ARTICLE_WAS_PUBLIC_META, '1');
+    }
+}
+
+/**
+ * Whether it is known that an article was never public. Without
+ * CDCF_ARTICLE_WAS_PUBLIC_META, only a post never given a date is: WordPress
+ * dates it when it is published or scheduled, and keeps the date.
+ */
+function cdcf_article_was_never_public(WP_Post $post): bool {
+    $known = (string) get_post_meta($post->ID, CDCF_ARTICLE_WAS_PUBLIC_META, true);
+    return $known === '0' || ($known === '' && $post->post_date_gmt === '0000-00-00 00:00:00');
+}
+
+/**
+ * Whether its author may delete it here: a draft that was never public. Only
+ * where the trash keeps it for the 30 days that the website promises; turned
+ * off, WordPress would delete it for good.
+ */
+function cdcf_article_is_deletable(WP_Post $post): bool {
+    return EMPTY_TRASH_DAYS >= 30
+        && $post->post_status === 'draft'
+        && cdcf_article_was_never_public($post)
+        && current_user_can('delete_post', $post->ID);
 }
 
 /** When a scheduled article goes public, in ISO 8601; '' for any other. */
@@ -93,6 +127,7 @@ function cdcf_present_my_article_full(WP_Post $post): array {
         'version'   => cdcf_article_version($post),
         'author'    => (int) $post->post_author,
         'translate' => cdcf_article_asks_for_translation($post),
+        'deletable' => cdcf_article_is_deletable($post),
         'can'       => cdcf_my_articles_can(),
     ];
 }
@@ -171,6 +206,8 @@ function cdcf_rest_my_articles_create(WP_REST_Request $request) {
     }
     pll_set_post_language($id, $lang);
     update_post_meta($id, CDCF_WEB_EDITOR_META, cdcf_article_hash(''));
+    // Never over the '1' of one that wp-admin published meanwhile.
+    add_post_meta($id, CDCF_ARTICLE_WAS_PUBLIC_META, '0', true);
     return new WP_REST_Response(['id' => $id], 201);
 }
 
@@ -189,6 +226,78 @@ function cdcf_rest_my_articles_update(WP_REST_Request $request) {
         return is_wp_error($saved) ? $saved : rest_ensure_response(
             cdcf_present_my_article_full($saved) + cdcf_translate_saved_article($saved, (bool) $request['translate'])
         );
+    }) ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
+}
+
+/**
+ * `wp_insert_post_empty_content`: WordPress would refuse to move a draft with
+ * no title, content and excerpt to the trash, or to restore it from there.
+ */
+function cdcf_allow_empty_draft(bool $refuse, array $data): bool {
+    return $refuse && !(
+        in_array($data['post_status'] ?? '', ['draft', 'trash'], true)
+        && (string) get_post_meta((int) ($data['ID'] ?? 0), CDCF_ARTICLE_WAS_PUBLIC_META, true) === '0'
+    );
+}
+
+/**
+ * Move the caller's draft to the trash, if it is still theirs, never public and
+ * as they saw it. wp-admin does not take the article lock, so everything is
+ * checked while the row is locked: a change made there first is seen, and one
+ * made meanwhile waits.
+ *
+ * @return true|WP_Error
+ */
+function cdcf_trash_my_draft(int $post_id, string $version) {
+    global $wpdb;
+    if ($wpdb->query('START TRANSACTION') === false) {
+        return new WP_Error('article_not_deleted', 'The article could not be deleted.', ['status' => 500]);
+    }
+    try {
+        // First of all: what is read after it is what was there once it was locked.
+        if ((int) $wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID = %d FOR UPDATE", $post_id)) !== $post_id) {
+            return new WP_Error('article_busy', 'The article could not be locked.', ['status' => 409]);
+        }
+        clean_post_cache($post_id);
+        $post = cdcf_get_my_article($post_id);
+        if (is_wp_error($post)) {
+            return $post;
+        }
+        if (!hash_equals(cdcf_article_version($post), $version)) {
+            return new WP_Error('article_changed', 'The article was changed elsewhere since you opened it.', ['status' => 409]);
+        }
+        if (!cdcf_article_is_deletable($post)) {
+            return new WP_Error('article_not_deletable', 'Only a draft that was never published can be deleted here.', ['status' => 409]);
+        }
+        // The trash gives it a date, which would leave this unknown once restored.
+        update_post_meta($post_id, CDCF_ARTICLE_WAS_PUBLIC_META, '0');
+        if (wp_trash_post($post_id)) {
+            if ($wpdb->query('COMMIT') !== false) {
+                return true;
+            }
+            $wpdb->query('ROLLBACK');
+            clean_post_cache($post_id);
+            return new WP_Error('article_not_deleted', 'The article could not be deleted.', ['status' => 500]);
+        }
+        // Stored before the update that failed. A time left behind would later
+        // have WordPress empty the draft from the trash too early.
+        delete_post_meta($post_id, '_wp_trash_meta_status');
+        delete_post_meta($post_id, '_wp_trash_meta_time');
+        return new WP_Error('article_not_deleted', 'The article could not be deleted.', ['status' => 500]);
+    } finally {
+        $wpdb->query('COMMIT');
+    }
+}
+
+/** Move a draft to the trash, where an administrator can restore it. */
+function cdcf_rest_my_articles_delete(WP_REST_Request $request) {
+    return cdcf_with_article_lock((int) $request['id'], 2, static function () use ($request) {
+        $post = cdcf_get_my_article((int) $request['id']);
+        if (is_wp_error($post)) {
+            return $post;
+        }
+        $trashed = cdcf_trash_my_draft($post->ID, (string) $request['version']);
+        return is_wp_error($trashed) ? $trashed : rest_ensure_response(['deleted' => true]);
     }) ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
 }
 

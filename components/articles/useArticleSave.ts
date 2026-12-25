@@ -27,6 +27,8 @@ export function useArticleSave(
   onSaved: (article: MyArticleFull) => void
 ) {
   const [status, setStatus] = useState<SaveState>({ kind: 'idle' })
+  // Stays true once deleted, until the editor is left.
+  const [removing, setRemoving] = useState(false)
   const saving = status.kind === 'saving'
 
   /** Answers whether it was saved. */
@@ -64,10 +66,34 @@ export function useArticleSave(
     return true
   }
 
+  /** Delete the draft; answers whether it is gone. */
+  const remove = async (): Promise<boolean> => {
+    if (saving) return false
+    setStatus({ kind: 'saving' })
+    setRemoving(true)
+    const query = new URLSearchParams({ version: article.version })
+    const result = await reviewFetch(
+      `/api/my-articles/${article.id}?${query}`,
+      { method: 'DELETE' }
+    )
+    if (result.ok) {
+      unsaved.forget()
+    } else {
+      setRemoving(false)
+      setStatus({
+        kind: 'error',
+        key: articleErrorKey(result.status, result.code),
+      })
+    }
+    return result.ok
+  }
+
   return {
     status,
     saving,
+    removing,
     save,
+    remove,
     /** The author writes on: the last outcome no longer applies. */
     clear: () =>
       setStatus((prev) => (prev.kind === 'saving' ? prev : { kind: 'idle' })),

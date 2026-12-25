@@ -847,6 +847,8 @@
     "preview": "Anteprima",
     "view": "Visualizza",
     "backToDraft": "Riporta a bozza",
+    "delete": "Elimina bozza",
+    "deleteConfirm": "Eliminare questa bozza? Finisce nel cestino, da cui un amministratore può ripristinarla per 30 giorni.",
     "publish": "Pubblica…",
     "submit": "Invia per la revisione…",
     "changeTime": "Cambia orario…",

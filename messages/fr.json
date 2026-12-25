@@ -847,6 +847,8 @@
     "preview": "Aperçu",
     "view": "Voir",
     "backToDraft": "Remettre en brouillon",
+    "delete": "Supprimer le brouillon",
+    "deleteConfirm": "Supprimer ce brouillon ? Il ira dans la corbeille, d’où un administrateur peut le restaurer pendant 30 jours.",
     "publish": "Publier…",
     "submit": "Soumettre à relecture…",
     "changeTime": "Changer l'heure…",

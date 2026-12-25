@@ -1,5 +1,6 @@
 import type { Ref } from 'react'
 import { useTranslations } from 'next-intl'
+import { DeleteDraft } from '@/components/articles/DeleteDraft'
 import type { MyArticleFull } from '@/lib/my-articles'
 
 /** The buttons under the editor, by the article's status and the author's rights. */
@@ -13,6 +14,7 @@ export function ArticleActions({
   onPreview,
   onWithdraw,
   onPublish,
+  onDelete,
 }: {
   article: MyArticleFull
   /** Whether there is anything to save. */
@@ -25,6 +27,7 @@ export function ArticleActions({
   onPreview: () => void
   onWithdraw: () => void
   onPublish: () => void
+  onDelete: () => Promise<boolean>
 }) {
   const t = useTranslations('ArticleEditor')
   const published = article.status === 'publish'
@@ -80,6 +83,9 @@ export function ArticleActions({
               ? t('changeTime')
               : t('publish')}
         </button>
+      )}
+      {article.deletable && (
+        <DeleteDraft disabled={saving} onDelete={onDelete} />
       )}
     </div>
   )

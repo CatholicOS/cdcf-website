@@ -847,6 +847,8 @@
     "preview": "Pré-visualizar",
     "view": "Ver",
     "backToDraft": "Voltar a rascunho",
+    "delete": "Eliminar rascunho",
+    "deleteConfirm": "Eliminar este rascunho? Vai para o lixo, de onde um administrador o pode restaurar durante 30 dias.",
     "publish": "Publicar…",
     "submit": "Enviar para revisão…",
     "changeTime": "Alterar a hora…",

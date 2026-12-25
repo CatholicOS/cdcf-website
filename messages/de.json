@@ -847,6 +847,8 @@
     "preview": "Vorschau",
     "view": "Ansehen",
     "backToDraft": "Zurück zum Entwurf",
+    "delete": "Entwurf löschen",
+    "deleteConfirm": "Diesen Entwurf löschen? Er kommt in den Papierkorb, aus dem ihn die Administration 30 Tage lang wiederherstellen kann.",
     "publish": "Veröffentlichen…",
     "submit": "Zur Prüfung einreichen…",
     "changeTime": "Zeitpunkt ändern…",

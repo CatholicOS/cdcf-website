@@ -40,6 +40,15 @@ export function saveMyArticle(
   return wpRequest(session, `${BASE}/${id}`, { method: 'PATCH', json: save })
 }
 
+export function deleteMyArticle(
+  session: Session | null,
+  id: number,
+  version: string
+): Promise<{ deleted: boolean }> {
+  const query = new URLSearchParams({ version })
+  return wpRequest(session, `${BASE}/${id}?${query}`, { method: 'DELETE' })
+}
+
 export function uploadArticleImage(
   session: Session | null,
   id: number,
