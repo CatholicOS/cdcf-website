@@ -95,6 +95,8 @@ export interface ReviewProject {
   id: number
   title: string
   content: string
+  /** Automatic translations of the title and content, by language. */
+  translations?: Record<string, { title: string; content: string }>
   post_type: string
   post_status: string
   stage: ReviewStage

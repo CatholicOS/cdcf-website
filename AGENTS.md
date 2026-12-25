@@ -350,6 +350,19 @@ exposed on `/review/projects`, `/review/projects/{id}`, `/review/inbox` and
 `/submission-status/{id}`. Design:
 `docs/superpowers/specs/2026-10-21-community-referral-review-design.md`.
 
+A submission or referral is translated for the members as soon as it arrives
+(`includes/review/translation.php`, one `cdcf_review_translation` job per
+language). Only the title and description go to OpenAI, never the submitter's
+name and email fields; email addresses, phone numbers and the submitter's name
+found in the text are replaced by placeholders and put back afterwards, and a
+translation that loses one is not stored. Results are private post meta, shown
+in the workspace with the original one click away; an edited submission shows
+only the original, and is not translated again. Nothing more is sent once the
+project is decided or withdrawn, and nothing at all unless the form that sent it
+showed the notice (`translation_notice`) and the description has at most 20,000
+characters. The forms and the privacy policy (foundation-docs) describe this:
+change them together.
+
 Submitters follow their review at `/[lang]/submission-status/[id]` with no
 account. Every submitter email (`includes/review/email-strings.php`, six
 languages) carries a new random token, stored only as a SHA-256 hash, which

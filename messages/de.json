@@ -79,6 +79,7 @@
     "language": "Sprache",
     "submissionLanguage": "Inhaltssprache",
     "submissionLanguageHint": "Verfassen Sie Ihre Einreichung in einer der 6 unterst\u00fctzten Sprachen. Wir \u00fcbersetzen sie automatisch in die anderen 5.",
+    "submissionTranslationNotice": "Der Projektname und diese Beschreibung werden automatisch von einem externen KI-Dienst übersetzt, sobald Sie das Formular absenden, damit alle Mitglieder unserer Räte sie lesen können. Bitte nennen Sie keine Namen oder Kontaktdaten anderer Personen.",
     "descriptionWordCount": "{words} W\u00f6rter \u00b7 {chars} Zeichen",
     "descriptionTruncatedHint": "Ab {limit} W\u00f6rtern werden Beschreibungen in Vorschau-Karten gek\u00fcrzt"
   },
@@ -402,6 +403,7 @@
     "saving": "Wird gespeichert …",
     "edit": "Bearbeiten",
     "submission": {
+      "translated": "Automatisch übersetzt {language, select, en {aus dem Englischen} it {aus dem Italienischen} es {aus dem Spanischen} fr {aus dem Französischen} pt {aus dem Portugiesischen} de {aus dem Deutschen} other {aus einer anderen Sprache}}. Original anzeigen",
       "heading": "Einreichung",
       "website": "Website",
       "repositories": "Repositorys",
@@ -716,6 +718,7 @@
       },
       "jobTypes": {
         "cdcf_translation": "Übersetzung",
+        "cdcf_review_translation": "Übersetzung einer Einreichung",
         "cdcf_review_email": "Prüf-E-Mail"
       }
     }

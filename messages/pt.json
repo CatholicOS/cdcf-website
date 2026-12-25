@@ -79,6 +79,7 @@
     "language": "Idioma",
     "submissionLanguage": "Idioma do conte\u00fado",
     "submissionLanguageHint": "Escreva sua submiss\u00e3o em qualquer um dos 6 idiomas suportados. Traduziremos automaticamente para os outros 5.",
+    "submissionTranslationNotice": "O nome do projeto e esta descrição são traduzidos automaticamente por um serviço externo de IA assim que envia o formulário, para que todos os membros dos nossos conselhos os possam ler. Não inclua nomes nem contactos de outras pessoas.",
     "descriptionWordCount": "{words} palavras \u00b7 {chars} caracteres",
     "descriptionTruncatedHint": "Acima de {limit} palavras as descri\u00e7\u00f5es s\u00e3o truncadas nos cart\u00f5es de visualiza\u00e7\u00e3o"
   },
@@ -402,6 +403,7 @@
     "saving": "A guardar…",
     "edit": "Editar",
     "submission": {
+      "translated": "Tradução automática {language, select, en {do inglês} it {do italiano} es {do espanhol} fr {do francês} pt {do português} de {do alemão} other {de outro idioma}}. Mostrar o original",
       "heading": "Submissão",
       "website": "Sítio web",
       "repositories": "Repositórios",
@@ -716,6 +718,7 @@
       },
       "jobTypes": {
         "cdcf_translation": "Tradução",
+        "cdcf_review_translation": "Tradução de uma submissão",
         "cdcf_review_email": "E-mail de revisão"
       }
     }

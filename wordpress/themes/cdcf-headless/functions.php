@@ -847,6 +847,7 @@ require_once __DIR__ . '/includes/review/member-email-strings.php';
 require_once __DIR__ . '/includes/review/member-emails.php';
 require_once __DIR__ . '/includes/review/decision.php';
 require_once __DIR__ . '/includes/review/attachments.php';
+require_once __DIR__ . '/includes/review/translation.php';
 require_once __DIR__ . '/includes/handlers/review.php';
 require_once __DIR__ . '/includes/activity/notifications.php';
 require_once __DIR__ . '/includes/activity/publish.php';
@@ -897,6 +898,8 @@ if (class_exists('Soderlind\\RedisQueue\\Jobs\\Abstract_Base_Job')) {
     require_once __DIR__ . '/includes/job-attempts.php';
     require_once __DIR__ . '/includes/review/email-job.php';
     add_filter('redis_queue_create_job', 'cdcf_review_create_email_job', 10, 3);
+    require_once __DIR__ . '/includes/review/translation-job.php';
+    add_filter('redis_queue_create_job', 'cdcf_review_create_translation_job', 10, 3);
     require_once __DIR__ . '/includes/notices/notice-job.php';
     add_filter('redis_queue_create_job', 'cdcf_notice_create_job', 10, 3);
     require_once __DIR__ . '/includes/scheduled-publish-job.php';
@@ -1171,6 +1174,7 @@ add_action('rest_api_init', function () {
             'language'          => ['required' => false, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'default' => ''],
             'submitter_name'    => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
             'submitter_email'   => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_email'],
+            'translation_notice' => ['required' => false, 'type' => 'boolean', 'sanitize_callback' => 'rest_sanitize_boolean', 'default' => false],
             'verification_code' => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
         ],
     ]);
@@ -1225,6 +1229,7 @@ add_action('rest_api_init', function () {
             'language'          => ['required' => false, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'default' => ''],
             'submitter_name'    => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
             'submitter_email'   => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_email'],
+            'translation_notice' => ['required' => false, 'type' => 'boolean', 'sanitize_callback' => 'rest_sanitize_boolean', 'default' => false],
             'verification_code' => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
         ],
     ]);

@@ -45,6 +45,22 @@ final class SubmitProjectHandlerTest extends SubmissionHandlerTestBase
         return $req;
     }
 
+    public function test_a_submission_is_queued_for_translation_by_id_alone(): void
+    {
+        $this->stubCommonFunctions();
+        $this->allowAllFunctionsToExist();
+        $queued = [];
+        Functions\when('cdcf_review_queue_translations')->alias(function (...$args) use (&$queued): void {
+            $queued[] = $args;
+        });
+
+        $this->invokeHandler($this->makeRequest());
+        $this->assertSame([], $queued, 'a form that did not say so');
+
+        $out = $this->invokeHandler($this->makeRequest(['translation_notice' => true]));
+        $this->assertSame([[$out['post_id']]], $queued);
+    }
+
     public function test_always_writes_project_url_and_status_incubating(): void
     {
         $this->stubCommonFunctions();

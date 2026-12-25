@@ -79,6 +79,7 @@
     "language": "Lingua",
     "submissionLanguage": "Lingua del contenuto",
     "submissionLanguageHint": "Scrivi la tua candidatura in una qualsiasi delle 6 lingue supportate. La tradurremo automaticamente nelle altre 5.",
+    "submissionTranslationNotice": "Il nome del progetto e questa descrizione vengono tradotti automaticamente da un servizio di IA esterno appena invii il modulo, così che tutti i membri dei nostri consigli possano leggerli. Non inserire nomi e recapiti di altre persone.",
     "descriptionWordCount": "{words} parole \u00b7 {chars} caratteri",
     "descriptionTruncatedHint": "Oltre {limit} parole le descrizioni vengono troncate nelle anteprime"
   },
@@ -402,6 +403,7 @@
     "saving": "Salvataggio…",
     "edit": "Modifica",
     "submission": {
+      "translated": "Traduzione automatica {language, select, en {dall’inglese} it {dall’italiano} es {dallo spagnolo} fr {dal francese} pt {dal portoghese} de {dal tedesco} other {da un’altra lingua}}. Mostra l’originale",
       "heading": "Proposta",
       "website": "Sito web",
       "repositories": "Repository",
@@ -716,6 +718,7 @@
       },
       "jobTypes": {
         "cdcf_translation": "Traduzione",
+        "cdcf_review_translation": "Traduzione di una candidatura",
         "cdcf_review_email": "Email di revisione"
       }
     }
