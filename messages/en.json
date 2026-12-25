@@ -729,6 +729,9 @@
     "unreadMarker": "Unread",
     "empty": "No notifications.",
     "markAllRead": "Mark all read",
+    "remove": "Remove",
+    "removeFailed": "The notification could not be removed. Try again.",
+    "removeHint": "Removing a notification only clears it from your list. The review, discussion or article is not affected, and other members still see theirs.",
     "pagination": "Pages",
     "newer": "Newer",
     "older": "Older"

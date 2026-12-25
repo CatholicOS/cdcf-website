@@ -156,6 +156,18 @@ final class NotificationsTest extends TestCase
         $this->assertFalse($out['has_more']);
     }
 
+    public function test_a_list_that_cannot_be_read_is_an_error_and_not_empty(): void
+    {
+        $this->wpdb->results[] = [];
+        $this->wpdb->last_error = "Unknown column 'hidden_at' in 'where clause'";
+        Functions\when('get_current_user_id')->justReturn(3);
+
+        $out = cdcf_rest_notifications_list(new WP_REST_Request());
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame(500, $out->get_error_data()['status']);
+    }
+
     public function test_list_reports_more_than_one_page(): void
     {
         $this->wpdb->results[] = array_map(fn(int $i) => $this->row(100 - $i), range(0, 20));
@@ -263,5 +275,53 @@ final class NotificationsTest extends TestCase
 
         $this->wpdb->results[] = '5';
         $this->assertSame(['unread' => 5], cdcf_rest_notifications_count($this->request([])));
+    }
+
+    public function test_removed_notifications_are_left_out_of_the_list(): void
+    {
+        cdcf_notifications_list(3, 1, false);
+
+        $this->assertStringContainsString('user_id = 3 AND hidden_at IS NULL', $this->wpdb->queries[0]);
+    }
+
+    public function test_remove_route_hides_and_reads_only_the_caller_s_rows(): void
+    {
+        $this->wpdb->results[] = 2;
+        $this->wpdb->results[] = '1';
+
+        $this->assertSame(['unread' => 1], cdcf_rest_notifications_remove($this->request(['ids' => [9, 8]])));
+
+        $sql = $this->wpdb->queries[0];
+        $this->assertStringStartsWith('UPDATE wp_cdcf_notifications SET hidden_at = ', $sql);
+        $this->assertStringContainsString('read_at = COALESCE(read_at, ', $sql);
+        $this->assertStringContainsString('WHERE user_id = 3 AND hidden_at IS NULL AND id IN (9,8)', $sql);
+    }
+
+    public function test_remove_route_refuses_no_ids_or_too_many_and_reports_a_failure(): void
+    {
+        foreach ([[], range(1, 201)] as $ids) {
+            $this->assertSame(400, cdcf_rest_notifications_remove($this->request(['ids' => $ids]))->get_error_data()['status']);
+        }
+        $this->assertSame([], $this->wpdb->queries);
+        $this->wpdb->results[] = false;
+        $this->assertSame(500, cdcf_rest_notifications_remove($this->request(['ids' => [9]]))->get_error_data()['status']);
+    }
+
+    public function test_the_version_is_stored_only_once_the_column_exists(): void
+    {
+        Functions\when('get_option')->justReturn('1');
+        Functions\when('dbDelta')->justReturn([]);
+        $stored = [];
+        Functions\when('update_option')->alias(function (string $k, string $v) use (&$stored): bool {
+            $stored[] = $v;
+            return true;
+        });
+        $this->wpdb->results = ['wp_cdcf_notifications', null];
+        cdcf_notifications_maybe_upgrade();
+        $this->assertSame([], $stored);
+
+        $this->wpdb->results = ['wp_cdcf_notifications', 'hidden_at'];
+        cdcf_notifications_maybe_upgrade();
+        $this->assertSame([CDCF_NOTIFICATIONS_DB_VERSION], $stored);
     }
 }

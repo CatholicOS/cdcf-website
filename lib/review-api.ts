@@ -307,6 +307,17 @@ export function markInboxRead(
   })
 }
 
+/** Remove notifications from the caller's own list. */
+export function removeInboxItems(
+  session: Session | null,
+  eventIds: number[]
+): Promise<InboxCount> {
+  return wpRequest<InboxCount>(session, '/cdcf/v1/review/inbox/remove', {
+    method: 'POST',
+    json: { event_ids: eventIds },
+  })
+}
+
 export function fetchPushKey(): Promise<{ key: string }> {
   return wpRequest<{ key: string }>(null, '/cdcf/v1/push/key', {
     anonymous: true,

@@ -676,6 +676,16 @@ function cdcf_review_route_args(): array {
                 'sanitize_callback' => 'rest_sanitize_boolean',
             ],
         ],
+        '/review/inbox/remove' => [
+            'event_ids' => [
+                'required'          => true,
+                'type'              => 'array',
+                'items'             => ['type' => 'integer'],
+                'maxItems'          => 200,
+                'sanitize_callback' => 'cdcf_review_sanitize_id_list',
+                'validate_callback' => 'rest_validate_request_arg',
+            ],
+        ],
         '/review/projects' => [
             'stage' => [
                 'required'          => false,
@@ -910,6 +920,9 @@ function cdcf_rest_review_inbox(WP_REST_Request $request) {
     cdcf_review_catch_up_notifications($uid);
     $page = max(1, (int) $request['page']);
     $out  = cdcf_review_inbox($uid, (bool) $request['unread'], $page);
+    if ($out === null) {
+        return new WP_Error('list_failed', 'The notifications could not be read.', ['status' => 500]);
+    }
     return rest_ensure_response([
         'items'    => $out['items'],
         'page'     => $page,
@@ -935,6 +948,18 @@ function cdcf_rest_review_inbox_read(WP_REST_Request $request) {
             return new WP_Error('invalid_input', 'Pass event_ids or all.', ['status' => 400]);
         }
         cdcf_review_mark_read($uid, $ids);
+    }
+    return rest_ensure_response(['unread' => cdcf_review_unread_total($uid)]);
+}
+
+function cdcf_rest_review_inbox_remove(WP_REST_Request $request) {
+    $uid = get_current_user_id();
+    $ids = (array) $request['event_ids'];
+    if (!$ids || count($ids) > CDCF_NOTIFICATIONS_READ_MAX) {
+        return new WP_Error('invalid_input', 'Pass between 1 and ' . CDCF_NOTIFICATIONS_READ_MAX . ' event_ids.', ['status' => 400]);
+    }
+    if (cdcf_review_hide_notifications($uid, $ids) === false) {
+        return new WP_Error('remove_failed', 'The notifications could not be removed.', ['status' => 500]);
     }
     return rest_ensure_response(['unread' => cdcf_review_unread_total($uid)]);
 }

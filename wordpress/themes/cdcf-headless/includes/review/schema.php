@@ -10,7 +10,8 @@
  *   cdcf_review_entries        reviews, replies, discussion, submitter Q&A
  *   cdcf_review_attachments    files attached to entries (used from Phase 2)
  *   cdcf_review_events         activity log behind the bell and emails
- *   cdcf_review_notifications  one row per (event, recipient) with read state
+ *   cdcf_review_notifications  one row per (event, recipient) with read state;
+ *                              hidden_at when the recipient removed it from their list
  *
  * One review per reviewer per project is enforced by the unique key on
  * (project_id, review_slot): review_slot carries the author id on
@@ -19,7 +20,7 @@
 
 defined('ABSPATH') || exit;
 
-const CDCF_REVIEW_DB_VERSION  = '4';
+const CDCF_REVIEW_DB_VERSION  = '5';
 const CDCF_REVIEW_STAGE_META  = '_cdcf_review_stage';
 const CDCF_REVIEW_STAGES      = ['in_review', 'awaiting_submitter', 'decided'];
 const CDCF_REVIEW_VOTES       = ['cdcf', 'community', 'reject'];
@@ -86,6 +87,7 @@ function cdcf_review_schema_sql(string $charset_collate): array {
   event_id bigint(20) unsigned NOT NULL,
   user_id bigint(20) unsigned NOT NULL,
   read_at datetime(6) DEFAULT NULL,
+  hidden_at datetime(6) DEFAULT NULL,
   PRIMARY KEY  (event_id,user_id),
   KEY user_unread (user_id,read_at),
   KEY user_event (user_id,event_id)
@@ -120,6 +122,10 @@ function cdcf_review_maybe_upgrade(): void {
         if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
             return;
         }
+    }
+    // The inbox query needs this column (version 5).
+    if (!cdcf_table_has_column(cdcf_review_table('notifications'), 'hidden_at')) {
+        return;
     }
     cdcf_review_backfill_stage();
     cdcf_review_backfill_published_decisions();

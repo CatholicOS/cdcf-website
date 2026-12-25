@@ -878,6 +878,7 @@ add_action('rest_api_init', function () {
         '/review/inbox'                           => ['GET', 'cdcf_rest_review_inbox', 'cdcf_rest_review_permission_view'],
         '/review/inbox/count'                     => ['GET', 'cdcf_rest_review_inbox_count', 'cdcf_rest_review_permission_view'],
         '/review/inbox/read'                      => ['POST', 'cdcf_rest_review_inbox_read', 'cdcf_rest_review_permission_view'],
+        '/review/inbox/remove'                    => ['POST', 'cdcf_rest_review_inbox_remove', 'cdcf_rest_review_permission_view'],
         '/review/projects'                       => ['GET', 'cdcf_rest_review_list_projects', 'cdcf_rest_review_permission_view'],
         '/review/projects/(?P<id>\d+)'           => ['GET', 'cdcf_rest_review_get_project', 'cdcf_rest_review_permission_view'],
         '/review/projects/(?P<id>\d+)/my-review' => ['PUT', 'cdcf_rest_review_put_my_review', 'cdcf_rest_review_permission_vote'],
@@ -921,6 +922,14 @@ add_action('rest_api_init', function () {
         'args'                => [
             'ids' => ['required' => false, 'type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 200, 'default' => [], 'sanitize_callback' => 'cdcf_review_sanitize_id_list', 'validate_callback' => 'rest_validate_request_arg'],
             'all' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/notifications/remove', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_notifications_remove',
+        'permission_callback' => $signed_in,
+        'args'                => [
+            'ids' => ['required' => true, 'type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 200, 'sanitize_callback' => 'cdcf_review_sanitize_id_list', 'validate_callback' => 'rest_validate_request_arg'],
         ],
     ]);
     register_rest_route('cdcf/v1', '/me/reader-language', [

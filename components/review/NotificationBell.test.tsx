@@ -489,6 +489,46 @@ describe('NotificationBell', () => {
     expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
   })
 
+  it('reads an open list again when the inbox reports a change', async () => {
+    fetchMock.mockResolvedValueOnce(json({ unread: 1 }))
+    const c = await mount()
+    const page = { page: 1, has_more: false }
+    fetchMock.mockResolvedValueOnce(
+      json({ ...page, items: [item()], unread: 1 })
+    )
+    await act(async () => click(bell(c)))
+    await flush()
+    expect(c.textContent).toContain('Liturgy Helper')
+    fetchMock
+      .mockResolvedValueOnce(json({ ...page, items: [], unread: 0 }))
+      .mockResolvedValueOnce(json({ unread: 0 }))
+    await act(async () => {
+      window.dispatchEvent(new Event(INBOX_CHANGED_EVENT))
+    })
+    await flush()
+    expect(c.textContent).not.toContain('Liturgy Helper')
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
+  })
+
+  it('counts again after a change even if the bell closes before its list', async () => {
+    fetchMock.mockResolvedValueOnce(json({ unread: 1 }))
+    const c = await mount()
+    fetchMock.mockResolvedValueOnce(
+      json({ items: [item()], page: 1, has_more: false, unread: 1 })
+    )
+    await act(async () => click(bell(c)))
+    await flush()
+    fetchMock
+      .mockReturnValueOnce(new Promise<Response>(() => {}))
+      .mockResolvedValueOnce(json({ unread: 0 }))
+    await act(async () => {
+      window.dispatchEvent(new Event(INBOX_CHANGED_EVENT))
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    await flush()
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
+  })
+
   it('refreshes the count when the inbox reports a change', async () => {
     fetchMock.mockResolvedValueOnce(json({ unread: 3 }))
     const c = await mount()
@@ -594,6 +634,33 @@ describe('NotificationBell with general notices', () => {
     )
     expect(rows[1]).toContain('Fr. A replied to your review · Liturgy Helper')
     expect(c.querySelector('a[href="/notifications"]')).toBeTruthy()
+  })
+
+  it('keeps the rows of a list that cannot be read again', async () => {
+    const table: Record<string, unknown> = {
+      '/api/review/inbox/count': { unread: 1 },
+      '/api/notifications/count': { unread: 1 },
+      '/api/review/inbox': {
+        items: [item()],
+        page: 1,
+        has_more: false,
+        unread: 1,
+      },
+      '/api/notifications': { items: [notice()], unread: 1, hasMore: false },
+    }
+    routes(table)
+    const c = await mountWith({ review: true, notices: true })
+    await act(async () => click(bell(c)))
+    await flush()
+    delete table['/api/review/inbox']
+    table['/api/notifications'] = { items: [], unread: 0, hasMore: false }
+    await act(async () => {
+      window.dispatchEvent(new Event(INBOX_CHANGED_EVENT))
+    })
+    await flush()
+    const rows = [...c.querySelectorAll('li')].map((li) => li.textContent)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toContain('Liturgy Helper')
   })
 
   it('marks a notice read when it is followed', async () => {
