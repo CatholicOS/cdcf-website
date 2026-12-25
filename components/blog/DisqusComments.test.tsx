@@ -2,13 +2,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { buttonByText, click, renderDom } from '@/components/testing/renderDom'
 
+const post = { slug: 'a-post', title: 'A post' }
 let view: ReturnType<typeof renderDom>
 let appended: string[]
 const mount = async (shortname: string) => {
   vi.resetModules()
   vi.stubEnv('NEXT_PUBLIC_DISQUS_SHORTNAME', shortname)
   const { default: DisqusComments } = await import('./DisqusComments')
-  view = renderDom(<DisqusComments slug="a-post" title="A post" />)
+  view = renderDom(<DisqusComments {...post} />)
   return view.container
 }
 
