@@ -53,7 +53,7 @@ export default function Footer() {
   return (
     <footer className="bg-cdcf-navy text-white">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-5">
           {/* Brand column */}
           <div className="lg:col-span-2">
             <Link href="/" className="flex items-center gap-3">
@@ -172,9 +172,26 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Legal column (privacy policy, terms, licenses: legal.*
-              messages) returns once those pages exist; with it the grid
-              goes back to lg:grid-cols-5. */}
+          {/* Legal column. The privacy policy is a top-level WordPress page
+              published from foundation-docs (policies/privacy-policy.md), so
+              it is linked here and not in the header navigation. Terms of
+              Use and Licenses (legal.terms, legal.licenses) join it once
+              those pages exist. */}
+          <div>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-cdcf-gold">
+              {t('legal.title')}
+            </h3>
+            <ul className="mt-4 space-y-3">
+              <li>
+                <Link
+                  href={localize('/privacy-policy')}
+                  className="text-sm text-gray-300 transition-colors hover:text-white"
+                >
+                  {t('legal.privacy')}
+                </Link>
+              </li>
+            </ul>
+          </div>
         </div>
 
         {/* Bottom bar */}
