@@ -9,8 +9,8 @@ defined('ABSPATH') || exit;
 
 const CDCF_REVIEW_INBOX_PAGE_SIZE = 20;
 
-/** @return array{items: list<array>, has_more: bool} Newest first. */
-function cdcf_review_inbox(int $user_id, bool $unread_only, int $page): array {
+/** @return array{items: list<array>, has_more: bool}|null Newest first; null when the database cannot answer. */
+function cdcf_review_inbox(int $user_id, bool $unread_only, int $page): ?array {
     global $wpdb;
     $notifications = cdcf_review_table('notifications');
     $events        = cdcf_review_table('events');
@@ -18,7 +18,7 @@ function cdcf_review_inbox(int $user_id, bool $unread_only, int $page): array {
     $rows = $wpdb->get_results(
         $wpdb->prepare(
             'SELECT e.id, e.project_id, e.type, e.actor_user_id, e.entry_id, e.data, e.created_at, n.read_at'
-            . " FROM {$notifications} n JOIN {$events} e ON e.id = n.event_id WHERE n.user_id = %d"
+            . " FROM {$notifications} n JOIN {$events} e ON e.id = n.event_id WHERE n.user_id = %d AND n.hidden_at IS NULL"
             . ($unread_only ? ' AND n.read_at IS NULL' : '')
             // n.event_id equals e.id; sorting on it lets user_event / user_unread serve the order.
             . ' ORDER BY n.event_id DESC LIMIT %d OFFSET %d',
@@ -28,7 +28,10 @@ function cdcf_review_inbox(int $user_id, bool $unread_only, int $page): array {
         ),
         ARRAY_A
     );
-    $rows    = is_array($rows) ? $rows : [];
+    // Never an empty list instead: it would pass for an inbox with nothing in it.
+    if (!is_array($rows) || $wpdb->last_error !== '') {
+        return null;
+    }
     $page    = array_slice($rows, 0, $limit);
     $replies = [];
     foreach ($page as $row) {
@@ -100,4 +103,29 @@ function cdcf_review_mark_read(int $user_id, ?array $event_ids = null, ?int $pro
         $sql .= $wpdb->prepare(" AND event_id IN (SELECT id FROM {$events} WHERE project_id = %d)", $project_id);
     }
     $wpdb->query($sql);
+}
+
+/**
+ * Remove notifications from the user's own list. The rows stay, hidden and
+ * read: cdcf_review_catch_up_notifications() would add deleted ones again.
+ * Never touches another user's rows.
+ *
+ * @param list<int> $event_ids
+ * @return int|false Rows changed, false when the update failed.
+ */
+function cdcf_review_hide_notifications(int $user_id, array $event_ids) {
+    global $wpdb;
+    $ids = array_values(array_filter(array_map('intval', $event_ids), static fn(int $id) => $id > 0));
+    if (!$ids) {
+        return 0;
+    }
+    $notifications = cdcf_review_table('notifications');
+    $now           = cdcf_review_now();
+    $changed       = $wpdb->query($wpdb->prepare(
+        "UPDATE {$notifications} SET hidden_at = %s, read_at = COALESCE(read_at, %s) WHERE user_id = %d AND hidden_at IS NULL",
+        $now,
+        $now,
+        $user_id
+    ) . ' AND event_id IN (' . cdcf_review_id_list($ids) . ')');
+    return $changed === false ? false : (int) $changed;
 }

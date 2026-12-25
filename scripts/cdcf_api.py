@@ -427,11 +427,17 @@ class CdcfClient:
         return self._wp_post("cdcf/v1/translate-all", {"source_id": source_id})
 
     def deploy_translation(self, source_id: int, target_lang: str, content: str,
-                           title: str | None = None) -> dict:
-        """POST /cdcf/v1/deploy-translation"""
+                           title: str | None = None, reviewed: bool = False) -> dict:
+        """POST /cdcf/v1/deploy-translation
+
+        reviewed: a person wrote or checked the text, so readers are not told
+        that it was translated automatically.
+        """
         data = {"source_id": source_id, "target_lang": target_lang, "content": content}
         if title is not None:
             data["title"] = title
+        if reviewed:
+            data["reviewed"] = True
         return self._wp_post("cdcf/v1/deploy-translation", data)
 
     def link_translations(self, translations: dict[str, int]) -> dict:
@@ -621,6 +627,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--target-lang", required=True)
     p.add_argument("--content", required=True)
     p.add_argument("--title")
+    p.add_argument("--reviewed", action="store_true",
+                   help="A person wrote or checked the text")
 
     # link-translations
     p = sub.add_parser("link-translations", help="Link translation post IDs across languages")
@@ -805,7 +813,8 @@ def _run_cli(args: argparse.Namespace, client: CdcfClient) -> dict:
         if args.title:
             kwargs["title"] = args.title
         return client.deploy_translation(
-            args.source_id, args.target_lang, args.content, **kwargs)
+            args.source_id, args.target_lang, args.content,
+            reviewed=args.reviewed, **kwargs)
 
     if cmd == "link-translations":
         translations = json.loads(args.translations)

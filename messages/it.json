@@ -730,6 +730,9 @@
     "unreadMarker": "Non letta",
     "empty": "Nessuna notifica.",
     "markAllRead": "Segna tutte come lette",
+    "remove": "Rimuovi",
+    "removeFailed": "Non è stato possibile rimuovere la notifica. Riprova.",
+    "removeHint": "Rimuovere una notifica la toglie solo dal tuo elenco. La revisione, la discussione o l'articolo non cambiano, e gli altri membri continuano a vedere le proprie notifiche.",
     "pagination": "Pagine",
     "newer": "Più recenti",
     "older": "Meno recenti"
@@ -743,6 +746,7 @@
     "save": "Salva",
     "saving": "Salvataggio…",
     "saved": "Salvato.",
+    "partly": "Alcune di queste notifiche non ti riguardano più, quindi le scelte corrispondenti non sono state salvate.",
     "failed": "Non è stato possibile salvare le impostazioni. Le tue scelte sono ancora qui: riprova.",
     "expired": "La sessione è scaduta. Accedi di nuovo per modificare le impostazioni.",
     "deviceTitle": "Notifiche sul telefono su questo dispositivo",

@@ -730,6 +730,9 @@
     "unreadMarker": "Unread",
     "empty": "No notifications.",
     "markAllRead": "Mark all read",
+    "remove": "Remove",
+    "removeFailed": "The notification could not be removed. Try again.",
+    "removeHint": "Removing a notification only clears it from your list. The review, discussion or article is not affected, and other members still see theirs.",
     "pagination": "Pages",
     "newer": "Newer",
     "older": "Older"
@@ -743,6 +746,7 @@
     "save": "Save",
     "saving": "Saving…",
     "saved": "Saved.",
+    "partly": "Some of these notifications no longer apply to you, so your choices for them were not saved.",
     "failed": "The settings could not be saved. Your choices are still here: try again.",
     "expired": "Your session has expired. Sign in again to change your settings.",
     "deviceTitle": "Phone notifications on this device",

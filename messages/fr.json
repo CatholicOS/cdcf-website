@@ -730,6 +730,9 @@
     "unreadMarker": "Non lue",
     "empty": "Aucune notification.",
     "markAllRead": "Tout marquer comme lu",
+    "remove": "Retirer",
+    "removeFailed": "La notification n'a pas pu être retirée. Réessayez.",
+    "removeHint": "Retirer une notification l'enlève seulement de votre liste. L'évaluation, la discussion ou l'article ne changent pas, et les autres membres voient toujours les leurs.",
     "pagination": "Pages",
     "newer": "Plus récentes",
     "older": "Plus anciennes"
@@ -743,6 +746,7 @@
     "save": "Enregistrer",
     "saving": "Enregistrement…",
     "saved": "Enregistré.",
+    "partly": "Certaines de ces notifications ne vous concernent plus : vos choix à leur sujet n'ont pas été enregistrés.",
     "failed": "Les paramètres n'ont pas pu être enregistrés. Vos choix sont toujours là : réessayez.",
     "expired": "Votre session a expiré. Reconnectez-vous pour modifier vos paramètres.",
     "deviceTitle": "Notifications sur téléphone sur cet appareil",

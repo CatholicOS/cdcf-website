@@ -205,13 +205,28 @@ foreach ( $source_posts as $source ) {
             $translated = $result;
         }
 
+        $has_new_text   = isset( $translated['post_title'] ) || isset( $translated['post_content'] ) || isset( $translated['post_excerpt'] );
+        $records_origin = $has_new_text && function_exists( 'cdcf_records_translation_origin' ) && cdcf_records_translation_origin( $source->post_type );
+
         // 3. Create or update the translation post.
         if ( $is_update ) {
             $update_data = [ 'ID' => $translation_id ];
             if ( isset( $translated['post_title'] ) )   $update_data['post_title']   = $translated['post_title'];
             if ( isset( $translated['post_content'] ) )  $update_data['post_content'] = wp_kses_post( $translated['post_content'] );
             if ( isset( $translated['post_excerpt'] ) )  $update_data['post_excerpt'] = $translated['post_excerpt'];
-            wp_update_post( $update_data );
+
+            // Marked before the text is replaced: readers see it at once.
+            $origin_before = $records_origin ? cdcf_translation_origin_state( (int) $translation_id ) : null;
+            $marked        = ! $records_origin || cdcf_prepare_translation_origin( (int) $translation_id, $default_lang );
+            $saved         = $marked ? wp_update_post( $update_data ) : 0;
+            if ( is_wp_error( $saved ) || ! $saved ) {
+                if ( null !== $origin_before ) {
+                    cdcf_restore_translation_origin( (int) $translation_id, $origin_before );
+                }
+                WP_CLI::warning( "    Failed to update ID {$translation_id}, left as it was." );
+                $stats['errors']++;
+                continue;
+            }
         } else {
             $new_post_data = [
                 'post_type'    => $source->post_type,
@@ -220,7 +235,8 @@ foreach ( $source_posts as $source ) {
                     ? wp_kses_post( $translated['post_content'] )
                     : ( $source->post_content ?? '' ),
                 'post_excerpt' => $translated['post_excerpt'] ?? ( $source->post_excerpt ?? '' ),
-                'post_status'  => 'publish',
+                // Published at the end, once its language and origin are set.
+                'post_status'  => 'draft',
                 'post_name'    => $source->post_name,
             ];
 
@@ -236,6 +252,15 @@ foreach ( $source_posts as $source ) {
             $translations          = pll_get_post_translations( $source->ID );
             $translations[ $lang ] = $translation_id;
             pll_save_post_translations( $translations );
+
+            if ( $records_origin && ! cdcf_prepare_translation_origin( (int) $translation_id, $default_lang ) ) {
+                // Removed, so that the next run creates it again: a draft
+                // left behind would be taken for a finished translation.
+                cdcf_discard_unfinished_translation( (int) $translation_id );
+                WP_CLI::warning( "    The original language of ID {$translation_id} could not be recorded, removed again." );
+                $stats['errors']++;
+                continue;
+            }
         }
 
         // 4. Copy page template.
@@ -255,6 +280,9 @@ foreach ( $source_posts as $source ) {
             $fields = get_field_objects( $source->ID );
             if ( $fields ) {
                 foreach ( $fields as $field ) {
+                    if ( in_array( $field['name'], [ 'translated_from', 'translation_reviewed' ], true ) ) {
+                        continue;
+                    }
                     if ( in_array( $field['type'], $translatable_types, true ) ) {
                         $key = 'acf_' . $field['name'];
                         if ( isset( $translated[ $key ] ) ) {
@@ -267,9 +295,14 @@ foreach ( $source_posts as $source ) {
             }
         }
 
-        $has_new_text = isset( $translated['post_title'] ) || isset( $translated['post_content'] ) || isset( $translated['post_excerpt'] );
-        if ( 'post' === $source->post_type && $has_new_text && function_exists( 'cdcf_record_translation_origin' ) ) {
-            cdcf_record_translation_origin( (int) $translation_id, $default_lang );
+        if ( ! $is_update ) {
+            $published = wp_update_post( [ 'ID' => $translation_id, 'post_status' => 'publish' ] );
+            if ( is_wp_error( $published ) || ! $published ) {
+                cdcf_discard_unfinished_translation( (int) $translation_id );
+                WP_CLI::warning( "    ID {$translation_id} could not be published, removed again." );
+                $stats['errors']++;
+                continue;
+            }
         }
 
         if ( $is_update ) {

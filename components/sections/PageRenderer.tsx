@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react'
 import { getTranslations } from 'next-intl/server'
 import type {
+  TranslationOrigin,
   WPPage,
   WPProject,
   WPPartner,
@@ -14,6 +16,7 @@ import ProjectGrid from './ProjectGrid'
 import BlogFeed from './BlogFeed'
 import NewsletterSignup from './NewsletterSignup'
 import ArticlesUnavailable from '@/components/blog/ArticlesUnavailable'
+import TranslationNote from '@/components/blog/TranslationNote'
 import BlogNav from '@/components/blog/BlogNav'
 import SearchBox from '@/components/blog/SearchBox'
 import {
@@ -56,7 +59,12 @@ interface PageRendererProps {
   blogEntries?: FeedEntry[]
   /** WordPress could not be read, so `blogEntries` lacks its articles. */
   blogUnavailable?: boolean
+  /** The page's original, when the text shown is an unreviewed AI translation. */
+  origin?: TranslationOrigin | null
 }
+
+/** Pages that are mainly a text, which say when it was translated automatically. */
+export const TEXT_TEMPLATES = ['Default', 'About', 'Governance TOC']
 
 export default async function PageRenderer({
   page,
@@ -72,9 +80,11 @@ export default async function PageRenderer({
   events = [],
   blogEntries = [],
   blogUnavailable = false,
+  origin = null,
 }: PageRendererProps) {
   const template = page.template?.templateName || 'Default'
   const t = await getTranslations('about')
+  const note = origin && <TranslationNote origin={origin} />
 
   return (
     <>
@@ -90,7 +100,7 @@ export default async function PageRenderer({
       {/* Template-specific sections */}
       {template === 'Home' &&
         (await renderHome(page, sponsors, partners, events, locale))}
-      {template === 'About' && renderAbout(page, t)}
+      {template === 'About' && renderAbout(page, t, note)}
       {template === 'Projects' &&
         renderProjects(page, projects, await getTranslations('projects'))}
       {template === 'Community' &&
@@ -107,9 +117,9 @@ export default async function PageRenderer({
         />
       )}
       {template === 'Governance TOC' &&
-        renderGovernanceTOC(page, childPages, parentPath)}
+        renderGovernanceTOC(page, childPages, parentPath, note)}
       {template === 'Default' &&
-        renderDefault(page, isLogoSymbolism, fishExplanationHtml)}
+        renderDefault(page, note, isLogoSymbolism, fishExplanationHtml)}
 
       {/* CTA — shared across templates that use it */}
       {page.cta?.ctaHeading && <CallToAction cta={page.cta} />}
@@ -167,7 +177,11 @@ async function renderHome(
 }
 
 /** About page body: intro text, then the Board and both advisory councils. */
-function renderAbout(page: WPPage, t: (key: string) => string) {
+function renderAbout(
+  page: WPPage,
+  t: (key: string) => string,
+  note: ReactNode
+) {
   const about = page.aboutFields
   // One registry for the page's three bio sections, filled in render order,
   // so a person on both the Board and a council gets two distinct anchors.
@@ -186,7 +200,9 @@ function renderAbout(page: WPPage, t: (key: string) => string) {
   )
   return (
     <>
-      {page.content && <TextSection heading="" body={page.content} />}
+      {page.content && (
+        <TextSection heading="" body={page.content} note={note} />
+      )}
 
       {about?.teamMembers?.nodes && about.teamMembers.nodes.length > 0 && (
         <GovernanceSection
@@ -360,11 +376,14 @@ function renderContact(page: WPPage) {
 function renderGovernanceTOC(
   page: WPPage,
   childPages: WPChildPage[],
-  parentPath: string
+  parentPath: string,
+  note: ReactNode
 ) {
   return (
     <>
-      {page.content && <TextSection heading="" body={page.content} />}
+      {page.content && (
+        <TextSection heading="" body={page.content} note={note} />
+      )}
       <GovernanceTOC pages={childPages} parentPath={parentPath} />
     </>
   )
@@ -372,6 +391,7 @@ function renderGovernanceTOC(
 
 function renderDefault(
   page: WPPage,
+  note: ReactNode,
   isLogoSymbolism?: boolean,
   fishExplanationHtml?: string
 ) {
@@ -380,6 +400,7 @@ function renderDefault(
     <TextSection
       heading=""
       body={page.content}
+      note={note}
       width="full"
       isLogoSymbolism={isLogoSymbolism}
       fishExplanationHtml={fishExplanationHtml}

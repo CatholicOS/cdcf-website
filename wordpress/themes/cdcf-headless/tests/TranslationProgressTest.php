@@ -73,8 +73,15 @@ final class TranslationProgressTest extends TestCase
         Functions\when('pll_get_post_language')->justReturn('');
         Functions\when('pll_get_post')->justReturn(0);
         Functions\when('get_field_objects')->justReturn([]);
-        Functions\when('get_field')->justReturn('');
-        Functions\when('update_field')->justReturn(true);
+        // Stores the fields that say where a translation came from.
+        $stored = [];
+        Functions\when('update_field')->alias(static function (string $key, $value, int $id) use (&$stored): bool {
+            $stored[$id][str_replace(['field_page_', 'field_'], '', $key)] = $value;
+            return true;
+        });
+        Functions\when('get_field')->alias(static function (string $name, $id = 0) use (&$stored) {
+            return $stored[(int) $id][$name] ?? '';
+        });
         Functions\when('wp_update_post')->justReturn(99);
         Functions\when('get_post_thumbnail_id')->justReturn(0);
         Functions\when('get_post_status')->justReturn('draft');

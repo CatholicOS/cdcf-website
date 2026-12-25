@@ -730,6 +730,9 @@
     "unreadMarker": "Ungelesen",
     "empty": "Keine Benachrichtigungen.",
     "markAllRead": "Alle als gelesen markieren",
+    "remove": "Entfernen",
+    "removeFailed": "Die Benachrichtigung konnte nicht entfernt werden. Versuchen Sie es erneut.",
+    "removeHint": "Beim Entfernen verschwindet eine Benachrichtigung nur aus Ihrer Liste. Die Bewertung, die Diskussion oder der Artikel bleibt unverändert, und andere Mitglieder sehen ihre Benachrichtigungen weiterhin.",
     "pagination": "Seiten",
     "newer": "Neuere",
     "older": "Ältere"
@@ -743,6 +746,7 @@
     "save": "Speichern",
     "saving": "Wird gespeichert…",
     "saved": "Gespeichert.",
+    "partly": "Einige dieser Benachrichtigungen betreffen Sie nicht mehr, daher wurden Ihre Einstellungen dafür nicht gespeichert.",
     "failed": "Die Einstellungen konnten nicht gespeichert werden. Ihre Auswahl ist noch da: Versuchen Sie es erneut.",
     "expired": "Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an, um Ihre Einstellungen zu ändern.",
     "deviceTitle": "Benachrichtigungen auf diesem Gerät",

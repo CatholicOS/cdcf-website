@@ -98,6 +98,33 @@ describe('NotificationSettingsForm', () => {
     )
   })
 
+  it('can take back a choice whose save failed but may be stored', async () => {
+    answer(500, { error: 'settings_not_saved' })
+    const c = mount()
+    click(box(c, 'New articles: Email'))
+    await save(c)
+    click(box(c, 'New articles: Email'))
+    answer(200, { settings: initial })
+    await save(c)
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      settings: { articles: { email: false } },
+    })
+    expect(
+      (buttonByText(c, 'Save') as HTMLButtonElement | undefined)?.disabled
+    ).toBe(true)
+  })
+
+  it('says so when a kind the user no longer receives was not saved', async () => {
+    answer(200, { settings: { articles: initial.articles } })
+    const c = mount()
+    click(box(c, 'Submissions and decisions: Email'))
+    await save(c)
+    expect(box(c, 'Submissions and decisions: Email')).toBeNull()
+    expect(c.querySelector('[role="status"]')?.textContent).toContain(
+      'no longer apply to you'
+    )
+  })
+
   it('offers to sign in again when the session has expired', async () => {
     answer(401, { error: 'unauthorized' })
     const c = mount()

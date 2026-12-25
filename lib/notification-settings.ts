@@ -65,9 +65,12 @@ export function parseNotificationSettings(
   return complete ? (parsed as NotificationSettings) : null
 }
 
-/** What differs between the settings as loaded and as edited. */
+/**
+ * What differs between the settings as loaded and as edited. A choice missing
+ * from `loaded` is not known to be stored, so it always counts as changed.
+ */
 export function changedNotificationSettings(
-  loaded: NotificationSettings,
+  loaded: NotificationChanges,
   edited: NotificationSettings
 ): NotificationChanges {
   const out: NotificationChanges = {}
@@ -77,6 +80,21 @@ export function changedNotificationSettings(
       if (on !== undefined && on !== loaded[kind]?.[channel]) {
         out[kind] = { ...out[kind], [channel]: on }
       }
+    }
+  }
+  return out
+}
+
+/** `loaded` without the choices in `sent`, which may or may not be stored. */
+export function withoutSentChoices(
+  loaded: NotificationChanges,
+  sent: NotificationChanges
+): NotificationChanges {
+  const out: NotificationChanges = { ...loaded }
+  for (const kind of NOTIFICATION_KINDS) {
+    for (const channel of NOTIFICATION_CHANNELS) {
+      if (sent[kind]?.[channel] === undefined) continue
+      out[kind] = { ...out[kind], [channel]: undefined }
     }
   }
   return out

@@ -188,7 +188,7 @@ final class NotificationPreferencesTest extends TestCase
             return $cached ? '' : ($this->meta["$u:$k"] ?? '');
         });
         Functions\when('wp_cache_delete')->alias(function () use (&$cached): bool {
-            $this->assertNotSame([], $this->wpdb->locks, 'read again only under the lock');
+            $this->assertSame(['get:cdcf_notification_prefs_5'], $this->wpdb->locks, 'read again only under the lock');
             $cached = false;
             return true;
         });
