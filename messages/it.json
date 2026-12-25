@@ -79,7 +79,7 @@
     "language": "Lingua",
     "submissionLanguage": "Lingua del contenuto",
     "submissionLanguageHint": "Scrivi la tua candidatura in una qualsiasi delle 6 lingue supportate. La tradurremo automaticamente nelle altre 5.",
-    "submissionTranslationNotice": "Il nome del progetto e questa descrizione vengono tradotti automaticamente da OpenAI appena invii il modulo, così che tutti i membri dei nostri consigli possano leggerli. Non inserire nomi e recapiti di altre persone.",
+    "submissionTranslationNotice": "Il nome del progetto e questa descrizione vengono tradotti automaticamente da un servizio di IA esterno appena invii il modulo, così che tutti i membri dei nostri consigli possano leggerli. Non inserire nomi e recapiti di altre persone.",
     "descriptionWordCount": "{words} parole \u00b7 {chars} caratteri",
     "descriptionTruncatedHint": "Oltre {limit} parole le descrizioni vengono troncate nelle anteprime"
   },

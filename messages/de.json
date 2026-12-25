@@ -79,7 +79,7 @@
     "language": "Sprache",
     "submissionLanguage": "Inhaltssprache",
     "submissionLanguageHint": "Verfassen Sie Ihre Einreichung in einer der 6 unterst\u00fctzten Sprachen. Wir \u00fcbersetzen sie automatisch in die anderen 5.",
-    "submissionTranslationNotice": "Der Projektname und diese Beschreibung werden automatisch von OpenAI übersetzt, sobald Sie das Formular absenden, damit alle Mitglieder unserer Räte sie lesen können. Bitte nennen Sie keine Namen oder Kontaktdaten anderer Personen.",
+    "submissionTranslationNotice": "Der Projektname und diese Beschreibung werden automatisch von einem externen KI-Dienst übersetzt, sobald Sie das Formular absenden, damit alle Mitglieder unserer Räte sie lesen können. Bitte nennen Sie keine Namen oder Kontaktdaten anderer Personen.",
     "descriptionWordCount": "{words} W\u00f6rter \u00b7 {chars} Zeichen",
     "descriptionTruncatedHint": "Ab {limit} W\u00f6rtern werden Beschreibungen in Vorschau-Karten gek\u00fcrzt"
   },
