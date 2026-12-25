@@ -8,7 +8,7 @@
 
 defined('ABSPATH') || exit;
 
-/** Set once the rows of accounts deleted before this existed are gone. */
+/** When rows of accounts that no longer exist were last removed. */
 const CDCF_ORPHANS_REMOVED_OPTION = 'cdcf_account_orphans_removed';
 
 /** @return list<string> Tables with one owner, `user_id`, per row. */
@@ -21,19 +21,20 @@ function cdcf_delete_account_data(int $user_id): void {
     global $wpdb;
     foreach (cdcf_account_tables() as $table) {
         if ($wpdb->query($wpdb->prepare("DELETE FROM {$table} WHERE user_id = %d", $user_id)) === false) {
+            // Left to cdcf_remove_account_orphans().
             error_log("[cdcf-account] rows of deleted user {$user_id} could not be removed from {$table}");
-            // Have the next visit to wp-admin remove them.
-            delete_option(CDCF_ORPHANS_REMOVED_OPTION);
         }
     }
 }
 
 /**
- * Remove the rows of accounts that no longer exist, once. On `admin_init`,
- * after the tables are created; tried again until every table is done.
+ * Remove the rows of accounts that no longer exist, once a day: those of
+ * accounts deleted before this existed, those a deletion could not remove, and
+ * those a request under way wrote after it. On `admin_init`, after the tables
+ * are created; a failure is tried again on the next visit.
  */
 function cdcf_remove_account_orphans(): void {
-    if (get_option(CDCF_ORPHANS_REMOVED_OPTION)) {
+    if ((int) get_option(CDCF_ORPHANS_REMOVED_OPTION) > time() - DAY_IN_SECONDS) {
         return;
     }
     global $wpdb;
@@ -44,5 +45,5 @@ function cdcf_remove_account_orphans(): void {
             return;
         }
     }
-    update_option(CDCF_ORPHANS_REMOVED_OPTION, '1');
+    update_option(CDCF_ORPHANS_REMOVED_OPTION, time());
 }
