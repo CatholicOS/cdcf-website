@@ -186,6 +186,15 @@ final class ScheduledPublishTest extends TestCase
         $this->assertSame(['', ['de', 'fr', 'fr']], [$this->meta, $tried]);
     }
 
+    public function test_a_withdrawal_ends_what_was_still_to_be_queued(): void
+    {
+        $this->meta = 'de';
+        cdcf_translate_on_publish('publish', 'publish', $this->post);
+        $this->assertSame('de', $this->meta);
+        cdcf_translate_on_publish('draft', 'publish', $this->post);
+        $this->assertSame('', $this->meta);
+    }
+
     public function test_a_publisher_who_may_not_translate_it_drops_the_request(): void
     {
         Functions\when('error_log')->justReturn(true);

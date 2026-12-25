@@ -193,8 +193,8 @@ function cdcf_rest_my_articles_update(WP_REST_Request $request) {
 }
 
 /**
- * Queue the translations asked for with a save. One not yet public is
- * translated when it goes public.
+ * Queue the translations asked for with a save, and have the queue try again
+ * those it did not accept. One not yet public is translated when it goes public.
  *
  * @return array{queued: list<string>, translation_failed: bool}
  */
@@ -202,15 +202,14 @@ function cdcf_translate_saved_article(WP_Post $saved, bool $translate): array {
     if (!$translate || $saved->post_status !== 'publish') {
         return ['queued' => [], 'translation_failed' => false];
     }
-    $result = cdcf_translate_all_caller_denied($saved->ID) ?? cdcf_enqueue_all_translations($saved->ID);
-    if (is_wp_error($result)) {
+    if (cdcf_translate_all_caller_denied($saved->ID) !== null) {
         return ['queued' => [], 'translation_failed' => true];
     }
-    if ($result['errors'] === []) {
-        // What an earlier publication could not queue is now queued too.
-        delete_post_meta($saved->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
-    }
-    return ['queued' => $result['queued'], 'translation_failed' => $result['errors'] !== []];
+    update_post_meta($saved->ID, CDCF_TRANSLATE_ON_PUBLISH_META, '1');
+    cdcf_queue_publish_job(['post_id' => $saved->ID, 'translate' => true], CDCF_TRANSLATE_CHECK_DELAY);
+    $queued = [];
+    $done   = cdcf_queue_missing_translations($saved->ID, $queued);
+    return ['queued' => $queued, 'translation_failed' => !$done];
 }
 
 /** The post dates for a publication time; WordPress ignores a draft's without `edit_date`. */
@@ -236,8 +235,9 @@ function cdcf_article_next_status(WP_Post $post, string $action, string $publish
         return [current_user_can('publish_post', $post->ID) ? 'publish' : 'pending', cdcf_article_dates(time())];
     }
     if ($action !== 'schedule') {
-        // WordPress would publish it at once, before its time.
-        if ($status === 'future' && $post->post_date_gmt <= gmdate('Y-m-d H:i:s', time() + MINUTE_IN_SECONDS)) {
+        // WordPress would publish it at once, before its time; with a margin,
+        // as for a new time below.
+        if ($status === 'future' && $post->post_date_gmt <= gmdate('Y-m-d H:i:s', time() + 2 * MINUTE_IN_SECONDS)) {
             return new WP_Error('invalid_date', 'The article is about to be published: choose another time, or publish it now.', ['status' => 400]);
         }
         return [$status, []];

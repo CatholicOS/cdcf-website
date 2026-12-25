@@ -70,6 +70,11 @@ export function useArticleForm(
     editExcerpt: edited(setExcerpt),
     editCover: edited(setCover),
     fill,
+    /** Show the title and summary as WordPress stored them. */
+    settle: (stored: Pick<ArticleText, 'title' | 'excerpt'>) => {
+      setTitle(stored.title)
+      setExcerpt(stored.excerpt)
+    },
     read: (): ArticleText => ({
       title,
       content: !editor || editor.isEmpty ? '' : editor.getHTML(),

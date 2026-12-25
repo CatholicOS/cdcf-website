@@ -72,7 +72,7 @@ describe('ArticleEditor', () => {
   it('saves what changed, on the version it was read at', async () => {
     const root = await mount()
     expect(buttonByText(root, 'Save draft')?.disabled).toBe(true)
-    reviewFetch.mockResolvedValue(answer({ title: 'New' }))
+    reviewFetch.mockResolvedValue(answer({ title: 'New, as stored' }))
     typeInto(root.querySelector('input[type=text]'), ' New ')
     await press(root, 'Save draft')
     expect(sent()).toEqual({
@@ -86,6 +86,9 @@ describe('ArticleEditor', () => {
       translate: false,
     })
     expect(root.textContent).toContain('Draft saved.')
+    expect(
+      root.querySelector<HTMLInputElement>('input[type=text]')?.value
+    ).toBe('New, as stored')
     expect(buttonByText(root, 'Save draft')?.disabled).toBe(true)
   })
 

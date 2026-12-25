@@ -70,8 +70,16 @@ final class MyArticlesTest extends TestCase
         Functions\when('cdcf_translate_all_caller_denied')->justReturn(null);
         Functions\when('cdcf_enqueue_all_translations')->alias(function (int $id): array {
             $this->translated[] = $id;
-            return ['queued' => ['en', 'de'], 'errors' => []];
+            return ['source_lang' => 'it', 'queued' => ['en', 'de'], 'errors' => []];
         });
+        Functions\when('pll_languages_list')->justReturn(['it', 'en', 'de']);
+        Functions\when('get_post_status')->alias(fn(int $id) => $this->posts[$id]->post_status);
+        Functions\when('redis_queue')->justReturn((object) ['queue_manager' => new class {
+            public function enqueue(): int
+            {
+                return 1;
+            }
+        }]);
     }
 
     protected function tearDown(): void
@@ -223,6 +231,16 @@ final class MyArticlesTest extends TestCase
         $this->assertSame([5], $this->translated);
     }
 
+    public function test_languages_not_accepted_are_left_for_another_try(): void
+    {
+        $this->article();
+        Functions\when('cdcf_enqueue_all_translations')->justReturn(['source_lang' => 'it', 'queued' => ['en'], 'errors' => ['x']]);
+        $saved = $this->save(['action' => 'publish', 'translate' => true]);
+
+        $this->assertSame([['en'], true], [$saved['queued'], $saved['translation_failed']]);
+        $this->assertSame('de', $this->meta['5:' . CDCF_TRANSLATE_ON_PUBLISH_META]);
+    }
+
     public function test_a_translation_that_cannot_be_queued_does_not_undo_publishing(): void
     {
         $this->article();
@@ -271,7 +289,7 @@ final class MyArticlesTest extends TestCase
 
     public function test_a_save_in_the_last_minute_does_not_publish_early(): void
     {
-        $this->article(['post_status' => 'future', 'post_date_gmt' => gmdate('Y-m-d H:i:s', time() + 30)]);
+        $this->article(['post_status' => 'future', 'post_date_gmt' => gmdate('Y-m-d H:i:s', time() + 90)]);
         $this->assertSame(['invalid_date', 400], $this->refusal($this->save()));
         $this->assertSame('future', $this->posts[5]->post_status);
         $this->assertSame('draft', $this->save(['action' => 'draft'])['status']);

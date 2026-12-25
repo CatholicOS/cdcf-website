@@ -92,6 +92,11 @@ function cdcf_schedule_publish_job(string $new, string $old, WP_Post $post): voi
  * is the queue's worker, with an account of its own.
  */
 function cdcf_translate_on_publish(string $new, string $old, WP_Post $post): void {
+    if ($old === 'publish' && $new !== 'publish') {
+        // Withdrawn: what was still to be queued ends with that publication.
+        delete_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
+        return;
+    }
     if (!in_array($new, ['future', 'publish'], true) || $old === 'publish'
         || (string) get_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, true) !== '1') {
         return;
@@ -130,8 +135,12 @@ function cdcf_queue_requested_translations(int $post_id): bool {
     return cdcf_with_article_lock($post_id, 10, static fn (): bool => cdcf_queue_missing_translations($post_id)) ?? false;
 }
 
-/** The work of cdcf_queue_requested_translations(), under its lock. */
-function cdcf_queue_missing_translations(int $post_id): bool {
+/**
+ * The work of cdcf_queue_requested_translations(), under its lock.
+ *
+ * @param list<string> $queued Receives the languages queued now.
+ */
+function cdcf_queue_missing_translations(int $post_id, array &$queued = []): bool {
     $wanted = (string) get_post_meta($post_id, CDCF_TRANSLATE_ON_PUBLISH_META, true);
     if ($wanted === '' || get_post_status($post_id) !== 'publish') {
         return true;
@@ -141,16 +150,19 @@ function cdcf_queue_missing_translations(int $post_id): bool {
         if (is_wp_error($result)) {
             return false;
         }
+        $queued  = $result['queued'];
         $missing = array_diff(
             (array) pll_languages_list(['fields' => 'slug']),
             [$result['source_lang']],
-            $result['queued']
+            $queued
         );
     } else {
+        $asked   = explode(',', $wanted);
         $missing = array_filter(
-            explode(',', $wanted),
+            $asked,
             static fn (string $lang): bool => is_wp_error(cdcf_enqueue_post_translation($post_id, $lang))
         );
+        $queued = array_values(array_diff($asked, $missing));
     }
     if ($missing === []) {
         delete_post_meta($post_id, CDCF_TRANSLATE_ON_PUBLISH_META);

@@ -55,7 +55,7 @@ export function useArticleSave(
       return false
     }
     onSaved(result.data)
-    saved()
+    saved(result.data)
     setStatus({
       kind: 'saved',
       queued: result.data.queued,

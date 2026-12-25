@@ -125,7 +125,7 @@ export function useUnsavedChanges(
     /** Call before a save, and what it returns once the save succeeded. */
     startSave: () => {
       const at = edits.current
-      return () => {
+      return (stored: MyArticleFull) => {
         // Changes the author has not decided on stay, and stay on offer.
         if (found?.kind !== 'conflict') {
           clearArticleBackup(article, keptAt.current)
@@ -133,6 +133,7 @@ export function useUnsavedChanges(
         }
         if (edits.current === at) {
           clearTimeout(timer.current)
+          form.settle(stored)
           setDirty(false)
         } else {
           // Typed during the save: kept as changes to the new version.

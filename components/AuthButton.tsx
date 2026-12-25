@@ -123,6 +123,7 @@ export default function AuthButton() {
     fetch('/api/my-bio/check', { signal: controller.signal, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
+        if (controller.signal.aborted) return
         if (body && typeof body === 'object' && 'linked' in body) {
           setHasBioLink(Boolean(body.linked))
         }
@@ -143,6 +144,7 @@ export default function AuthButton() {
     fetch('/api/review/me', { signal: controller.signal, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
+        if (controller.signal.aborted) return
         if (body && typeof body === 'object' && 'member' in body) {
           setHasReviewAccess(Boolean(body.member))
         }
@@ -165,7 +167,10 @@ export default function AuthButton() {
       cache: 'no-store',
     })
       .then((res) => (res.ok ? res.json() : null))
-      .then((body) => setIsWriter(body?.writer === true))
+      .then((body) => {
+        if (controller.signal.aborted) return
+        setIsWriter(body?.writer === true)
+      })
       .catch(() => {
         /* aborted or network error — leave isWriter as-is */
       })
