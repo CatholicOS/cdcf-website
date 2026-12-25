@@ -38,6 +38,8 @@ export interface MyArticleFull extends MyArticle {
   excerpt: string
   cover: ArticleImage | null
   version: string
+  /** The author's WordPress user id: the signed-in user's own. */
+  author: number
   /** Whether it will be translated when it goes public. */
   translate: boolean
   can: ArticlePermissions

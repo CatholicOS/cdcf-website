@@ -833,6 +833,7 @@
     "save": "Salva",
     "saveDraft": "Salva bozza",
     "draftSaved": "Bozza salvata.",
+    "leaveUnsaved": "Non è stato possibile conservare le ultime modifiche in questo browser. Uscire senza salvarle?",
     "kept": "Le modifiche non salvate sono conservate in questo browser.",
     "restored": "Le tue modifiche non salvate del <when></when> sono state ripristinate.",
     "conflict": "Questo browser conserva modifiche non salvate del <when></when>, ma nel frattempo l'articolo è stato salvato, forse su un altro dispositivo.",
@@ -872,7 +873,7 @@
       "tooLarge": "L'immagine supera i 5 MB.",
       "imageType": "Scegli un'immagine PNG, JPEG, WebP o GIF.",
       "tooLong": "L'articolo è troppo lungo per essere salvato.",
-      "generic": "Qualcosa è andato storto e non è stato salvato nulla. Riprova."
+      "generic": "Qualcosa è andato storto e non possiamo confermare che le modifiche siano state salvate. Riprova."
     }
   }
 }

@@ -833,6 +833,7 @@
     "save": "Save",
     "saveDraft": "Save draft",
     "draftSaved": "Draft saved.",
+    "leaveUnsaved": "Your latest changes could not be kept in this browser. Leave without saving them?",
     "kept": "Unsaved changes are kept in this browser.",
     "restored": "Your unsaved changes from <when></when> were restored.",
     "conflict": "This browser has unsaved changes from <when></when>, but the article has been saved since then, perhaps on another device.",
@@ -872,7 +873,7 @@
       "tooLarge": "The image is larger than 5 MB.",
       "imageType": "Choose a PNG, JPEG, WebP or GIF image.",
       "tooLong": "The article is too long to save.",
-      "generic": "Something went wrong and nothing was saved. Please try again."
+      "generic": "Something went wrong, and we could not confirm that your changes were saved. Please try again."
     }
   }
 }

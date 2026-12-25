@@ -14,50 +14,139 @@ defined('ABSPATH') || exit;
 const CDCF_PUBLISH_JOB = 'cdcf_publish';
 const CDCF_TRANSLATE_ON_PUBLISH_META = '_cdcf_translate_on_publish';
 
-/** Publish a scheduled item whose time has come; one moved later has its own job. */
-function cdcf_publish_when_due(int $post_id): void {
-    clean_post_cache($post_id);
-    $post = $post_id > 0 ? get_post($post_id) : null;
-    if (!$post instanceof WP_Post || $post->post_status !== 'future'
-        || $post->post_date_gmt > gmdate('Y-m-d H:i:s')) {
-        return;
+/** How long after publication the queue checks that the translations were queued. */
+const CDCF_TRANSLATE_CHECK_DELAY = 120;
+
+/**
+ * Run `$work` while no other request saves or publishes this item; null when
+ * the lock is not free within `$wait` seconds.
+ */
+function cdcf_with_article_lock(int $post_id, int $wait, callable $work): mixed {
+    global $wpdb;
+    $lock = 'cdcf_my_article_' . $post_id;
+    if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, $wait)) !== '1') {
+        return null;
     }
-    wp_publish_post($post_id);
+    try {
+        // Read the database, not what this request cached before the lock.
+        clean_post_cache($post_id);
+        return $work();
+    } finally {
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+    }
+}
+
+/**
+ * Publish a scheduled item whose time has come; one moved later has its own
+ * job. Under the website editor's lock, so that one taken back or moved there
+ * meanwhile is not published.
+ *
+ * @return bool False when the item was being saved: try again.
+ */
+function cdcf_publish_when_due(int $post_id): bool {
+    if ($post_id <= 0) {
+        return true;
+    }
+    return cdcf_with_article_lock($post_id, 10, static function () use ($post_id): bool {
+        $post = get_post($post_id);
+        if ($post instanceof WP_Post && $post->post_status === 'future'
+            && $post->post_date_gmt <= gmdate('Y-m-d H:i:s')) {
+            wp_publish_post($post_id);
+        }
+        return true;
+    }) ?? false;
+}
+
+/** Queue a CDCF_Publish_Job; false when the queue is missing or refuses. */
+function cdcf_queue_publish_job(array $payload, int $delay): bool {
+    if (!function_exists('redis_queue') || !class_exists('CDCF_Publish_Job')) {
+        return false;
+    }
+    try {
+        return redis_queue()->queue_manager->enqueue(new CDCF_Publish_Job($payload), $delay) !== false;
+    } catch (\Throwable $e) {
+        return false;
+    }
 }
 
 /** `transition_post_status`: queue the publication of a scheduled item. */
 function cdcf_schedule_publish_job(string $new, string $old, WP_Post $post): void {
     unset($old); // A new date on an item already scheduled counts too.
-    if ($new !== 'future' || !in_array($post->post_type, ['post', 'event'], true) 
-        || !function_exists('redis_queue') || !class_exists('CDCF_Publish_Job')) {
+    if ($new !== 'future' || !in_array($post->post_type, ['post', 'event'], true)) {
         return;
     }
     // At least a second, as the queue takes 0 as "no delay".
     $delay = max(1, (int) strtotime($post->post_date_gmt . ' UTC') - time());
-    try {
-        $queued = redis_queue()->queue_manager->enqueue(new CDCF_Publish_Job(['post_id' => $post->ID]), $delay) !== false;
-    } catch (\Throwable $e) {
-        $queued = false;
-    }
-    if (!$queued) {
+    if (!cdcf_queue_publish_job(['post_id' => $post->ID], $delay)) {
         // A fixed message: exception text could carry connection details.
         error_log('[cdcf-publish] scheduling failed, leaving it to WP-Cron');
     }
 }
 
-/** `transition_post_status`: translate an article that asked for it. */
+/**
+ * `transition_post_status`: translate an article that asked for it.
+ *
+ * Whoever schedules or publishes it answers for the request, which may be a
+ * contributor's: without the right to translate it, the request is dropped.
+ * The queue's worker, publishing on time, carries out what was allowed then.
+ */
 function cdcf_translate_on_publish(string $new, string $old, WP_Post $post): void {
-    if ($new !== 'publish' || $old === 'publish'
+    if (!in_array($new, ['future', 'publish'], true) || $old === 'publish'
         || (string) get_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, true) !== '1') {
         return;
     }
-    delete_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
+    if (get_current_user_id() > 0 && cdcf_translate_all_caller_denied($post->ID) !== null) {
+        delete_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
+        error_log("[cdcf-publish] article {$post->ID} was not translated: its publisher may not translate it");
+        return;
+    }
+    if ($new !== 'publish') {
+        return;
+    }
     $post_id = $post->ID;
+    // In case this request stops before the end, or not every language is
+    // accepted. It finds nothing to do otherwise.
+    cdcf_queue_publish_job(['post_id' => $post_id, 'translate' => true], CDCF_TRANSLATE_CHECK_DELAY);
     // After the request's other work on the article is stored.
     add_action('shutdown', static function () use ($post_id): void {
-        $result = cdcf_enqueue_all_translations($post_id);
-        if (is_wp_error($result) || $result['errors'] !== []) {
+        if (!cdcf_queue_requested_translations($post_id)) {
             error_log("[cdcf-publish] the translations of article {$post_id} could not all be queued");
         }
     });
+}
+
+/**
+ * Queue the translations a published article still asks for. The request is
+ * dropped once every language is accepted; until then it holds '1' for all of
+ * them, or the ones still missing ("de,fr"), so none is translated twice.
+ *
+ * @return bool Whether nothing is left to queue.
+ */
+function cdcf_queue_requested_translations(int $post_id): bool {
+    $wanted = (string) get_post_meta($post_id, CDCF_TRANSLATE_ON_PUBLISH_META, true);
+    if ($wanted === '' || get_post_status($post_id) !== 'publish') {
+        return true;
+    }
+    if ($wanted === '1') {
+        $result = cdcf_enqueue_all_translations($post_id);
+        if (is_wp_error($result)) {
+            return false;
+        }
+        $missing = array_diff(
+            (array) pll_languages_list(['fields' => 'slug']),
+            [$result['source_lang']],
+            $result['queued']
+        );
+    } else {
+        $missing = array_filter(
+            explode(',', $wanted),
+            static fn (string $lang): bool => is_wp_error(cdcf_enqueue_post_translation($post_id, $lang))
+        );
+    }
+    if ($missing === []) {
+        delete_post_meta($post_id, CDCF_TRANSLATE_ON_PUBLISH_META);
+        return true;
+    }
+    update_post_meta($post_id, CDCF_TRANSLATE_ON_PUBLISH_META, implode(',', $missing));
+    return false;
 }

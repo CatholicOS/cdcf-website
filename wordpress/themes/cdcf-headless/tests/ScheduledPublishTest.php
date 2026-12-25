@@ -12,12 +12,30 @@ final class ScheduledPublishTest extends TestCase
     private ?WP_Post $post = null;
     /** @var list<int> */
     private array $published = [];
+    private FakeWpdb $wpdb;
+    private string $meta = '';
 
     protected function setUp(): void
     {
         parent::setUp();
         Monkey\setUp();
         $this->published = [];
+        $GLOBALS['wpdb'] = $this->wpdb = new FakeWpdb();
+        $this->wpdb->grantLocks = true;
+        $this->meta = '1';
+        Functions\when('get_post_meta')->alias(fn(): string => $this->meta);
+        Functions\when('update_post_meta')->alias(function ($id, $key, string $value): bool {
+            $this->meta = $value;
+            return true;
+        });
+        Functions\when('delete_post_meta')->alias(function (): bool {
+            $this->meta = '';
+            return true;
+        });
+        Functions\when('get_post_status')->justReturn('publish');
+        Functions\when('get_current_user_id')->justReturn(7);
+        Functions\when('cdcf_translate_all_caller_denied')->justReturn(null);
+        Functions\when('pll_languages_list')->justReturn(['en', 'it', 'de', 'fr']);
         $this->post = new WP_Post();
         $this->post->ID = 5;
         $this->post->post_status = 'future';
@@ -31,6 +49,7 @@ final class ScheduledPublishTest extends TestCase
 
     protected function tearDown(): void
     {
+        unset($GLOBALS['wpdb']);
         Monkey\tearDown();
         parent::tearDown();
     }
@@ -103,32 +122,80 @@ final class ScheduledPublishTest extends TestCase
         $this->assertStringNotContainsString('secret', $logs[0]);
     }
 
+    public function test_one_being_saved_is_tried_again_a_few_times(): void
+    {
+        $this->wpdb->grantLocks = false;
+        $this->wpdb->results = ['0'];
+        $job = cdcf_publish_create_job(null, CDCF_PUBLISH_JOB, ['post_id' => 5]);
+        $error = null;
+        try {
+            $job->execute();
+        } catch (RuntimeException $e) {
+            $error = $e;
+        }
+        $this->assertNotNull($error);
+        $this->assertSame([], $this->published);
+        // The queue passes 1 each time; the job counts for itself.
+        $this->assertSame([true, true, false], array_map(static fn() => $job->should_retry($error, 1), [1, 2, 3]));
+    }
+
     public function test_going_public_translates_an_article_that_asked_once(): void
     {
-        $meta = '1';
+        $manager = $this->queue();
         $shutdown = [];
         $translated = [];
-        Functions\when('get_post_meta')->alias(function () use (&$meta): string {
-            return $meta;
-        });
-        Functions\when('delete_post_meta')->alias(function () use (&$meta): bool {
-            $meta = '';
-            return true;
-        });
         Functions\when('add_action')->alias(function (string $hook, callable $fn) use (&$shutdown): bool {
             $shutdown[] = $fn;
             return true;
         });
         Functions\when('cdcf_enqueue_all_translations')->alias(function (int $id) use (&$translated): array {
             $translated[] = $id;
-            return ['errors' => []];
+            return ['source_lang' => 'en', 'queued' => ['it', 'de', 'fr'], 'errors' => []];
         });
 
         cdcf_translate_on_publish('future', 'draft', $this->post);
+        $this->assertSame([], $shutdown);
         cdcf_translate_on_publish('publish', 'future', $this->post);
-        cdcf_translate_on_publish('publish', 'future', $this->post);
+        $this->assertSame([[CDCF_PUBLISH_JOB, ['post_id' => 5, 'translate' => true], CDCF_TRANSLATE_CHECK_DELAY]], $manager->jobs);
         array_map(static fn(callable $fn) => $fn(), $shutdown);
+        // The check that follows has nothing left to do.
+        cdcf_publish_create_job(null, CDCF_PUBLISH_JOB, ['post_id' => 5, 'translate' => true])->execute();
+        cdcf_translate_on_publish('publish', 'future', $this->post);
 
         $this->assertSame([5], $translated);
+        $this->assertCount(1, $shutdown);
+    }
+
+    public function test_only_the_languages_that_were_not_queued_are_tried_again(): void
+    {
+        Functions\when('cdcf_enqueue_all_translations')->justReturn(['source_lang' => 'en', 'queued' => ['it'], 'errors' => ['x']]);
+        $this->assertFalse(cdcf_queue_requested_translations(5));
+        $this->assertSame('de,fr', $this->meta);
+
+        $down = ['fr'];
+        $tried = [];
+        Functions\when('cdcf_enqueue_post_translation')->alias(function (int $id, string $lang) use (&$down, &$tried) {
+            $tried[] = $lang;
+            return in_array($lang, $down, true) ? new WP_Error('not_queued', 'x') : ['post_id' => 1];
+        });
+        $this->assertFalse(cdcf_queue_requested_translations(5));
+        $this->assertSame('fr', $this->meta);
+        $down = [];
+        $this->assertTrue(cdcf_queue_requested_translations(5));
+        $this->assertSame(['', ['de', 'fr', 'fr']], [$this->meta, $tried]);
+    }
+
+    public function test_a_publisher_who_may_not_translate_it_drops_the_request(): void
+    {
+        Functions\when('error_log')->justReturn(true);
+        Functions\when('cdcf_translate_all_caller_denied')->justReturn(new WP_Error('rest_forbidden', 'x'));
+        // On time, by the queue's worker or WP-Cron: decided when scheduled.
+        Functions\when('get_current_user_id')->justReturn(0);
+        cdcf_translate_on_publish('future', 'draft', $this->post);
+        $this->assertSame('1', $this->meta);
+
+        Functions\when('get_current_user_id')->justReturn(7);
+        cdcf_translate_on_publish('future', 'pending', $this->post);
+        $this->assertSame('', $this->meta);
     }
 }

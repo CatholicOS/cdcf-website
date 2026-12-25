@@ -833,6 +833,7 @@
     "save": "Guardar",
     "saveDraft": "Guardar rascunho",
     "draftSaved": "Rascunho guardado.",
+    "leaveUnsaved": "Não foi possível manter as últimas alterações neste navegador. Sair sem as guardar?",
     "kept": "As alterações por guardar são mantidas neste navegador.",
     "restored": "As suas alterações por guardar de <when></when> foram recuperadas.",
     "conflict": "Este navegador tem alterações por guardar de <when></when>, mas o artigo foi guardado desde então, talvez noutro dispositivo.",
@@ -872,7 +873,7 @@
       "tooLarge": "A imagem tem mais de 5 MB.",
       "imageType": "Escolha uma imagem PNG, JPEG, WebP ou GIF.",
       "tooLong": "O artigo é demasiado longo para ser guardado.",
-      "generic": "Algo correu mal e nada foi guardado. Tente novamente."
+      "generic": "Algo correu mal e não podemos confirmar que as alterações foram guardadas. Tente novamente."
     }
   }
 }

@@ -7,7 +7,7 @@ import {
   renderDom,
   typeInto,
 } from '@/components/testing/renderDom'
-import { readArticleBackup } from '@/lib/article-backup'
+import { readArticleBackup, writeArticleBackup } from '@/lib/article-backup'
 import { toLocalInput, type MyArticleFull } from '@/lib/my-articles'
 
 const reviewFetch = vi.hoisted(() => vi.fn())
@@ -31,6 +31,7 @@ const draft: MyArticleFull = {
   excerpt: '',
   cover: null,
   version: 'v1',
+  author: 7,
   translate: false,
   can: { publish: true, upload: true },
 }
@@ -156,6 +157,16 @@ describe('ArticleEditor', () => {
     expect(sent()).toMatchObject({ action: 'save', translate: true })
   })
 
+  it('keeps the exact time of a scheduled article that is not moved', async () => {
+    // Seconds stand for the hour that comes twice: the field shows neither.
+    const at = '2099-01-01T09:00:30.000Z'
+    const root = await mount({ status: 'future', publish_at: at })
+    reviewFetch.mockResolvedValue(answer())
+    await press(root, 'Change time…')
+    await press(root, 'Schedule')
+    expect(sent()).toMatchObject({ action: 'schedule', publish_at: at })
+  })
+
   it('lets a contributor submit, not publish or upload', async () => {
     const root = await mount({ can: { publish: false, upload: false } })
     expect(buttonByText(root, 'Publish…')).toBeUndefined()
@@ -176,9 +187,9 @@ describe('ArticleEditor', () => {
       const root = await mount()
       vi.useFakeTimers()
       typeInto(titleOf(root), 'Mine')
-      expect(readArticleBackup(5)).toBeNull()
+      expect(readArticleBackup(draft)).toBeNull()
       act(() => void vi.advanceTimersByTime(1000))
-      expect(readArticleBackup(5)).toMatchObject({
+      expect(readArticleBackup(draft)).toMatchObject({
         version: 'v1',
         title: 'Mine',
         content: '<p>Text</p>',
@@ -193,6 +204,10 @@ describe('ArticleEditor', () => {
       expect(root.textContent).toContain('were restored')
       expect(buttonByText(root, 'Save draft')?.disabled).toBe(false)
 
+      // Kept once more, at another time.
+      vi.spyOn(Date, 'now').mockReturnValueOnce(1)
+      window.dispatchEvent(new Event('beforeunload'))
+      expect(readArticleBackup(draft)?.at).toBe(1)
       await press(root, 'Discard the unsaved changes')
       expect(titleOf(root)?.value).toBe('Old title')
       root = await reopen()
@@ -205,10 +220,10 @@ describe('ArticleEditor', () => {
       window.dispatchEvent(new Event('beforeunload'))
       reviewFetch.mockResolvedValueOnce({ ok: false, status: 500 })
       await press(root, 'Save draft')
-      expect(readArticleBackup(5)?.title).toBe('Mine')
+      expect(readArticleBackup(draft)?.title).toBe('Mine')
       reviewFetch.mockResolvedValueOnce(answer({ title: 'Mine' }))
       await press(root, 'Save draft')
-      expect(readArticleBackup(5)).toBeNull()
+      expect(readArticleBackup(draft)).toBeNull()
     })
 
     it('typed during a save are kept for the version it made', async () => {
@@ -220,7 +235,7 @@ describe('ArticleEditor', () => {
       typeInto(titleOf(root), 'Two')
       await act(async () => finish(answer({ title: 'One' })))
       view.unmount()
-      expect(readArticleBackup(5)).toMatchObject({
+      expect(readArticleBackup(draft)).toMatchObject({
         version: 'v2',
         title: 'Two',
       })
@@ -237,19 +252,79 @@ describe('ArticleEditor', () => {
       const leaving = new Event('beforeunload', { cancelable: true })
       window.dispatchEvent(leaving)
       expect(leaving.defaultPrevented).toBe(true)
-      expect(readArticleBackup(5)?.title).toBe('Mine')
+      expect(readArticleBackup(draft)?.title).toBe('Mine')
 
       // Nor does saving the other text drop them.
       reviewFetch.mockResolvedValue(answer({ version: 'v10' }))
       await press(root, 'Save draft')
-      expect(readArticleBackup(5)?.title).toBe('Mine')
+      expect(readArticleBackup(draft)?.title).toBe('Mine')
 
       await press(root, 'Use the unsaved changes')
       expect(titleOf(root)?.value).toBe('Mine')
       reviewFetch.mockResolvedValue(answer())
       await press(root, 'Save draft')
       expect(sent(1)).toMatchObject({ version: 'v10', title: 'Mine' })
-      expect(readArticleBackup(5)).toBeNull()
+      expect(readArticleBackup(draft)).toBeNull()
+    })
+
+    it('of another tab survive a save, and another author never sees them', async () => {
+      const root = await mount()
+      typeInto(titleOf(root), 'Mine')
+      window.dispatchEvent(new Event('beforeunload'))
+      const other = {
+        version: 'v1',
+        title: 'Other tab',
+        content: '',
+        excerpt: '',
+        cover: null,
+        at: 1,
+      }
+      writeArticleBackup(draft, other)
+      reviewFetch.mockResolvedValue(answer({ title: 'Mine' }))
+      await press(root, 'Save draft')
+      expect(readArticleBackup(draft)).toEqual(other)
+      expect(titleOf(await reopen({ author: 8 }))?.value).toBe('Old title')
+    })
+
+    it('cannot be discarded during a save', async () => {
+      typeInto(titleOf(await mount()), 'Mine')
+      const root = await reopen()
+      reviewFetch.mockReturnValue(new Promise(() => {}))
+      await press(root, 'Save draft')
+      expect(buttonByText(root, 'Discard the unsaved changes')?.disabled).toBe(
+        true
+      )
+    })
+
+    it('are asked about before a link is followed, when they cannot be kept', async () => {
+      const root = await mount()
+      const link = document.createElement('a')
+      link.href = '/my-articles'
+      document.body.append(link)
+      // Stands for the router, which handles the link's click itself.
+      const followed = vi.fn((event: Event) => event.preventDefault())
+      link.addEventListener('click', followed)
+      const confirm = vi.fn(() => false)
+      vi.stubGlobal('confirm', confirm)
+      typeInto(titleOf(root), 'Mine')
+      click(link)
+      expect(confirm).not.toHaveBeenCalled()
+      expect(followed).toHaveBeenCalledTimes(1)
+
+      vi.stubGlobal('localStorage', {
+        getItem: () => null,
+        setItem: () => {
+          throw new Error('full')
+        },
+      })
+      click(link)
+      expect(confirm).toHaveBeenCalledTimes(1)
+      expect(followed).toHaveBeenCalledTimes(1)
+      confirm.mockReturnValue(true)
+      click(link)
+      expect(followed).toHaveBeenCalledTimes(2)
+      link.remove()
+      vi.unstubAllGlobals()
     })
 
     it('bring the browser warning only when they cannot be kept', async () => {

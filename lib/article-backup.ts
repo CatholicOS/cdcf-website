@@ -2,7 +2,8 @@ import type { ArticleImage } from '@/lib/my-articles'
 
 /**
  * Unsaved changes to an article, kept in this browser until they are saved
- * (or discarded). Only the author can open the article they belong to.
+ * (or discarded). Kept per author: a browser can be shared, and an article
+ * can be given to another author.
  */
 export interface ArticleBackup {
   /** The saved version the changes were made to. */
@@ -15,7 +16,13 @@ export interface ArticleBackup {
   at: number
 }
 
-const key = (id: number) => `cdcf-article-${id}`
+/** The article the changes belong to, and who writes it. */
+export interface BackupOwner {
+  id: number
+  author: number
+}
+
+const key = ({ id, author }: BackupOwner) => `cdcf-article-${author}-${id}`
 
 function isImage(value: unknown): value is ArticleImage {
   const image = value as Partial<ArticleImage> | null | undefined
@@ -27,9 +34,9 @@ function isImage(value: unknown): value is ArticleImage {
 }
 
 /** Null when there is none, or it cannot be read. */
-export function readArticleBackup(id: number): ArticleBackup | null {
+export function readArticleBackup(owner: BackupOwner): ArticleBackup | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(key(id)) ?? 'null')
+    const raw = JSON.parse(localStorage.getItem(key(owner)) ?? 'null')
     const texts = [raw?.version, raw?.title, raw?.content, raw?.excerpt]
     return texts.every((text) => typeof text === 'string') &&
       Number.isFinite(raw.at) &&
@@ -42,18 +49,23 @@ export function readArticleBackup(id: number): ArticleBackup | null {
 }
 
 /** Whether it was kept: storage can be full or turned off. */
-export function writeArticleBackup(id: number, backup: ArticleBackup): boolean {
+export function writeArticleBackup(
+  owner: BackupOwner,
+  backup: ArticleBackup
+): boolean {
   try {
-    localStorage.setItem(key(id), JSON.stringify(backup))
+    localStorage.setItem(key(owner), JSON.stringify(backup))
     return true
   } catch {
     return false
   }
 }
 
-export function clearArticleBackup(id: number): void {
+/** Remove the changes kept at `at`; others, kept by another tab, stay. */
+export function clearArticleBackup(owner: BackupOwner, at: number): void {
+  if (readArticleBackup(owner)?.at !== at) return
   try {
-    localStorage.removeItem(key(id))
+    localStorage.removeItem(key(owner))
   } catch {
     // Storage is turned off, so nothing was kept either.
   }

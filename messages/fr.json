@@ -833,6 +833,7 @@
     "save": "Enregistrer",
     "saveDraft": "Enregistrer le brouillon",
     "draftSaved": "Brouillon enregistré.",
+    "leaveUnsaved": "Vos dernières modifications n'ont pas pu être conservées dans ce navigateur. Quitter sans les enregistrer ?",
     "kept": "Les modifications non enregistrées sont conservées dans ce navigateur.",
     "restored": "Vos modifications non enregistrées du <when></when> ont été rétablies.",
     "conflict": "Ce navigateur conserve des modifications non enregistrées du <when></when>, mais l'article a été enregistré depuis, peut-être sur un autre appareil.",
@@ -872,7 +873,7 @@
       "tooLarge": "L'image dépasse 5 Mo.",
       "imageType": "Choisissez une image PNG, JPEG, WebP ou GIF.",
       "tooLong": "L'article est trop long pour être enregistré.",
-      "generic": "Une erreur s'est produite et rien n'a été enregistré. Veuillez réessayer."
+      "generic": "Une erreur s'est produite et nous ne pouvons pas confirmer que vos modifications ont été enregistrées. Veuillez réessayer."
     }
   }
 }

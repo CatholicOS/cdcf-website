@@ -58,6 +58,9 @@ export default function AuthButton() {
   const t = useTranslations('Auth')
   const ts = useTranslations('NotificationSettings')
   const locale = useLocale()
+  const userKey = session?.user?.email ?? session?.user?.name ?? undefined
+  // Null when nobody is signed in.
+  const account = status === 'authenticated' ? (userKey ?? '') : null
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
   const [hasReviewAccess, setHasReviewAccess] = useState(false)
@@ -111,12 +114,11 @@ export default function AuthButton() {
   // session is authenticated. The route is cheap (it short-circuits to
   // 200 for anon and for authenticated-but-not-linked users), so a
   // single fire-and-forget request keeps the dropdown decision off the
-  // hot path. We don't reset hasBioLink when the session disappears —
-  // the dropdown is gated on `session.user` below, so any stale `true`
-  // is invisible until the user signs in again, at which point the
-  // effect re-fires.
+  // hot path. Another tab can change the account while `status` stays
+  // 'authenticated', so the answer is dropped and asked again whenever
+  // the user changes; the same goes for the two checks below.
   useEffect(() => {
-    if (status !== 'authenticated') return
+    if (account === null) return
     const controller = new AbortController()
     fetch('/api/my-bio/check', { signal: controller.signal, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
@@ -128,12 +130,15 @@ export default function AuthButton() {
       .catch(() => {
         /* aborted or network error — leave hasBioLink as-is */
       })
-    return () => controller.abort()
-  }, [status])
+    return () => {
+      controller.abort()
+      setHasBioLink(false)
+    }
+  }, [account])
 
   // Same fire-and-forget pattern for council/Board review access.
   useEffect(() => {
-    if (status !== 'authenticated') return
+    if (account === null) return
     const controller = new AbortController()
     fetch('/api/review/me', { signal: controller.signal, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
@@ -145,12 +150,15 @@ export default function AuthButton() {
       .catch(() => {
         /* aborted or network error — leave hasReviewAccess as-is */
       })
-    return () => controller.abort()
-  }, [status])
+    return () => {
+      controller.abort()
+      setHasReviewAccess(false)
+    }
+  }, [account])
 
   // And for those who may write articles.
   useEffect(() => {
-    if (status !== 'authenticated') return
+    if (account === null) return
     const controller = new AbortController()
     fetch('/api/my-articles/check', {
       signal: controller.signal,
@@ -161,11 +169,13 @@ export default function AuthButton() {
       .catch(() => {
         /* aborted or network error — leave isWriter as-is */
       })
-    return () => controller.abort()
-  }, [status])
+    return () => {
+      controller.abort()
+      setIsWriter(false)
+    }
+  }, [account])
 
   // Tell WordPress the language this reader browses in, for notices.
-  const userKey = session?.user?.email ?? session?.user?.name ?? undefined
   useEffect(() => {
     if (status !== 'authenticated') return
     void recordBrowsingLanguage(locale, userKey)

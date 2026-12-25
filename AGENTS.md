@@ -454,16 +454,20 @@ link after `/api/my-articles/check`.
 - A scheduled article or event (`future`), wherever it was scheduled, is
   published by a delayed queue job (`CDCF_Publish_Job`,
   `includes/scheduled-publish.php`), with WP-Cron as fallback. The job publishes
-  only what is still scheduled and due, so moving or cancelling needs no cleanup.
+  only what is still scheduled and due, under the lock the editor saves with, so
+  moving or cancelling needs no cleanup.
 - Translations start when the article goes public, not when it is scheduled
-  (`_cdcf_translate_on_publish`).
-- Unsaved changes are kept in local storage (`lib/article-backup.ts`) and
-  restored on the next visit; only a successful save or the author clears them.
+  (`_cdcf_translate_on_publish`). Whoever schedules or publishes it must have the
+  right to translate it, or the request is dropped. A job two minutes after
+  publication queues again the languages that no queue had accepted.
+- Unsaved changes are kept in local storage, per author (`lib/article-backup.ts`),
+  and restored on the next visit; only a successful save of them or the author
+  clears them. When they cannot be kept, leaving the page asks first.
   When the article was saved elsewhere since, the author chooses.
 - Preview (`/api/my-articles/{id}/preview`) turns on draft mode after WordPress
   confirmed that the article is the caller's. The cookie naming the previewed
   post is signed with `AUTH_SECRET` (`lib/wordpress/preview.ts`), or an author
-  could change it to read any draft.
+  could change it to read any draft. It lasts an hour, or until sign-out.
 
 ### Translation activity
 

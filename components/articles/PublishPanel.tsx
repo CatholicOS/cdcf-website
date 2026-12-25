@@ -44,9 +44,10 @@ export function PublishPanel({
   const t = useTranslations('ArticleEditor')
   const id = useId()
   const [later, setLater] = useState(scheduledAt !== '')
-  const [when, setWhen] = useState(() =>
+  const [first] = useState(() =>
     toLocalInput(scheduledAt ? new Date(scheduledAt) : tomorrowMorning())
   )
+  const [when, setWhen] = useState(first)
   const [translate, setTranslate] = useState(initialTranslate)
   const [badDate, setBadDate] = useState(false)
 
@@ -55,7 +56,9 @@ export function PublishPanel({
       onConfirm({ action: 'publish', publish_at: '', translate })
       return
     }
-    const at = new Date(when)
+    // Left as it was, it stays the same instant: when the clocks go back, the
+    // same local time comes twice.
+    const at = new Date(scheduledAt && when === first ? scheduledAt : when)
     if (!(at.getTime() >= Date.now() + MIN_AHEAD_MS)) {
       setBadDate(true)
       return

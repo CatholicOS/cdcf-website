@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { type NextRequest, NextResponse } from 'next/server'
 import { getToken } from 'next-auth/jwt'
+import { PREVIEW_COOKIE } from '@/lib/wordpress/preview'
 
 /**
  * RP-initiated logout for the Zitadel session.
@@ -126,6 +127,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       // Auth.js writes them in the first place.
     })
   }
+
+  // A preview opened by this account ends with its session.
+  store.delete(PREVIEW_COOKIE)
 
   const issuer = process.env.AUTH_ZITADEL_ISSUER
   // Without an issuer there's nothing to redirect to for the upstream

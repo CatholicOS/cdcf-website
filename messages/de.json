@@ -833,6 +833,7 @@
     "save": "Speichern",
     "saveDraft": "Entwurf speichern",
     "draftSaved": "Entwurf gespeichert.",
+    "leaveUnsaved": "Ihre letzten Änderungen konnten in diesem Browser nicht aufbewahrt werden. Ohne Speichern verlassen?",
     "kept": "Nicht gespeicherte Änderungen bleiben in diesem Browser erhalten.",
     "restored": "Ihre nicht gespeicherten Änderungen vom <when></when> wurden wiederhergestellt.",
     "conflict": "Dieser Browser enthält nicht gespeicherte Änderungen vom <when></when>, aber der Artikel wurde seitdem gespeichert, vielleicht auf einem anderen Gerät.",
@@ -872,7 +873,7 @@
       "tooLarge": "Das Bild ist größer als 5 MB.",
       "imageType": "Wählen Sie ein PNG-, JPEG-, WebP- oder GIF-Bild.",
       "tooLong": "Der Artikel ist zu lang zum Speichern.",
-      "generic": "Etwas ist schiefgelaufen, und es wurde nichts gespeichert. Bitte versuchen Sie es erneut."
+      "generic": "Etwas ist schiefgelaufen, und wir können nicht bestätigen, dass Ihre Änderungen gespeichert wurden. Bitte versuchen Sie es erneut."
     }
   }
 }

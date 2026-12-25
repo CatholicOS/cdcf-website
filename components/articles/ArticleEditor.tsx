@@ -5,6 +5,8 @@ import { useLocale, useTranslations } from 'next-intl'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { PhotoIcon } from '@heroicons/react/24/outline'
 import { EditorToolbar, ToolbarButton } from '@/components/EditorToolbar'
+import { CoverField } from '@/components/articles/CoverField'
+import { FoundChanges, type Found } from '@/components/articles/FoundChanges'
 import { LocalTime } from '@/components/activity/LocalTime'
 import { ImageUpload } from '@/components/articles/ImageUpload'
 import { PublishPanel } from '@/components/articles/PublishPanel'
@@ -34,6 +36,23 @@ type Status =
 /** Kept in the browser this long after the last change. */
 const BACKUP_DELAY_MS = 1000
 
+/** Whether a click follows a link to another page of the website, in this tab. */
+function leavesPage(event: MouseEvent): boolean {
+  if (event.button !== 0) return false
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return false
+  }
+  const link = (event.target as Element | null)?.closest('a')
+  // A link in the text being written is not followed.
+  if (!link?.href || link.closest('[contenteditable]')) return false
+  if (link.target && link.target !== '_self') return false
+  return (
+    link.origin === window.location.origin &&
+    link.pathname + link.search !==
+      window.location.pathname + window.location.search
+  )
+}
+
 const INPUT =
   'mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 shadow-sm focus:border-cdcf-navy focus:outline-none focus:ring-1 focus:ring-cdcf-navy'
 
@@ -58,14 +77,15 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   const edits = useRef(0)
   // Unsaved changes found on opening: `restored` into the form, or, when the
   // article was saved since, a `conflict` the author has to decide.
-  const [found, setFound] = useState<{
-    kind: 'restored' | 'conflict'
-    backup: ArticleBackup
-  } | null>(null)
+  const [found, setFound] = useState<Found | null>(null)
   const [kept, setKept] = useState(false)
   const backupTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // What to keep now; answers whether nothing would be lost by leaving.
   const backUp = useRef<() => boolean>(() => true)
+  // When the changes this editor keeps were kept; another tab may keep its own.
+  const keptAt = useRef(0)
+  // The author chose to leave, so the browser need not ask again.
+  const leaving = useRef(false)
   const publishButton = useRef<HTMLButtonElement>(null)
 
   const published = article.status === 'publish'
@@ -111,14 +131,16 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
       if (!dirty) return true
       // Until the author decides, the changes found are not overwritten.
       if (!editor || found?.kind === 'conflict') return false
-      const ok = writeArticleBackup(article.id, {
+      const at = Date.now()
+      const ok = writeArticleBackup(article, {
         version: article.version,
         title,
         content: text(),
         excerpt,
         cover,
-        at: Date.now(),
+        at,
       })
+      if (ok) keptAt.current = at
       setKept(ok)
       return ok
     }
@@ -127,7 +149,8 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   // Leaving within the delay: closing, switching app or following a link.
   useEffect(() => {
     const leave = (event: BeforeUnloadEvent) => {
-      if (!backUp.current()) event.preventDefault()
+      if (!backUp.current() && !leaving.current) event.preventDefault()
+      leaving.current = false
     }
     const hide = () => {
       if (document.visibilityState === 'hidden') backUp.current()
@@ -142,6 +165,22 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
     }
   }, [])
 
+  // A link followed inside the website brings no `beforeunload`.
+  useEffect(() => {
+    const follow = (event: MouseEvent) => {
+      if (!leavesPage(event) || backUp.current()) return
+      if (window.confirm(t('leaveUnsaved'))) {
+        leaving.current = true
+      } else {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    // Before the link's own handler.
+    document.addEventListener('click', follow, true)
+    return () => document.removeEventListener('click', follow, true)
+  }, [t])
+
   const fill = useCallback(
     (from: Pick<ArticleBackup, 'title' | 'content' | 'excerpt' | 'cover'>) => {
       setTitle(from.title)
@@ -155,7 +194,7 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   // Once, when the editor is ready.
   useEffect(() => {
     if (!editor) return
-    const backup = readArticleBackup(initial.id)
+    const backup = readArticleBackup(initial)
     if (!backup) return
     const same =
       backup.title === initial.title &&
@@ -163,12 +202,13 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
       backup.excerpt === initial.excerpt &&
       backup.cover?.id === initial.cover?.id
     if (same) {
-      clearArticleBackup(initial.id)
+      clearArticleBackup(initial, backup.at)
     } else if (backup.version === initial.version) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the browser's storage, once
       fill(backup)
       setDirty(true)
       setKept(true)
+      keptAt.current = backup.at
       setFound({ kind: 'restored', backup })
     } else {
       setFound({ kind: 'conflict', backup })
@@ -177,20 +217,23 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
 
   const applyBackup = (backup: ArticleBackup) => {
     fill(backup)
+    keptAt.current = backup.at
     markDirty()
     setFound(null)
   }
 
-  const discardBackup = (restored: boolean) => {
-    if (restored) {
+  const discardBackup = ({ kind, backup }: Found) => {
+    if (kind === 'restored') {
       clearTimeout(backupTimer.current)
       fill(article)
       setDirty(false)
+      // Kept again since, perhaps, when the author switched away.
+      clearArticleBackup(article, keptAt.current)
     } else {
+      clearArticleBackup(article, backup.at)
       // What was written since opening can be kept now.
       backupTimer.current = setTimeout(() => backUp.current(), 0)
     }
-    clearArticleBackup(article.id)
     setFound(null)
   }
 
@@ -221,7 +264,7 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
     // Changes the author has not decided on stay, and stay on offer. What was
     // typed during the save is kept again, as changes to the new version.
     if (found?.kind !== 'conflict') {
-      clearArticleBackup(article.id)
+      clearArticleBackup(article, keptAt.current)
       setFound(null)
     }
     if (edits.current === at) {
@@ -263,36 +306,12 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   return (
     <div className="space-y-6">
       {found && (
-        <div
-          role="status"
-          className="space-y-2 rounded-md border border-cdcf-gold bg-gray-50 p-4 text-sm"
-        >
-          <p>
-            {t.rich(found.kind, {
-              when: () => (
-                <LocalTime seconds={found.backup.at / 1000} locale={locale} />
-              ),
-            })}
-          </p>
-          <div className="flex flex-wrap gap-4">
-            {found.kind === 'conflict' && (
-              <button
-                type="button"
-                onClick={() => applyBackup(found.backup)}
-                className="text-cdcf-navy hover:underline"
-              >
-                {t('useUnsaved')}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => discardBackup(found.kind === 'restored')}
-              className="text-red-700 hover:underline"
-            >
-              {t('discard')}
-            </button>
-          </div>
-        </div>
+        <FoundChanges
+          found={found}
+          busy={saving}
+          onUse={() => applyBackup(found.backup)}
+          onDiscard={() => discardBackup(found)}
+        />
       )}
       <p className="text-sm text-gray-600">
         <strong>{ts(`status.${article.status}`)}</strong>
@@ -333,53 +352,17 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
         />
       </div>
 
-      <div className="space-y-2">
-        <span className="text-sm font-medium">{t('cover')}</span>
-        {cover && (
-          // eslint-disable-next-line @next/next/no-img-element -- as uploaded, on the CMS
-          <img
-            src={cover.url}
-            alt={cover.alt}
-            className="max-h-64 rounded-md border border-gray-200"
-          />
-        )}
-        {open === 'cover' ? (
-          <ImageUpload
-            articleId={article.id}
-            label={t('cover')}
-            onCancel={() => setOpen(null)}
-            onUploaded={(image) => {
-              setCover(image)
-              markDirty()
-              setOpen(null)
-            }}
-          />
-        ) : (
-          <div className="flex gap-4 text-sm">
-            {article.can.upload && (
-              <button
-                type="button"
-                onClick={() => setOpen('cover')}
-                className="text-cdcf-navy hover:underline"
-              >
-                {cover ? t('coverReplace') : t('coverAdd')}
-              </button>
-            )}
-            {cover && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCover(null)
-                  markDirty()
-                }}
-                className="text-red-700 hover:underline"
-              >
-                {t('coverRemove')}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <CoverField
+        articleId={article.id}
+        cover={cover}
+        canUpload={article.can.upload}
+        open={open === 'cover'}
+        onOpen={(show) => setOpen(show ? 'cover' : null)}
+        onChange={(image) => {
+          setCover(image)
+          markDirty()
+        }}
+      />
 
       <div>
         <label htmlFor={`${id}-excerpt`} className="text-sm font-medium">

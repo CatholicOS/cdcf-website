@@ -33,21 +33,32 @@ function cdcf_my_articles_can(): array {
     return ['publish' => current_user_can('publish_posts'), 'upload' => current_user_can('upload_files')];
 }
 
+function cdcf_article_hash(string $content): string {
+    return hash('sha256', $content);
+}
+
 /** Whether the content is as the website's editor saved it. */
 function cdcf_article_is_web_edited(WP_Post $post): bool {
-    return hash_equals(md5($post->post_content), (string) get_post_meta($post->ID, CDCF_WEB_EDITOR_META, true));
+    return hash_equals(cdcf_article_hash($post->post_content), (string) get_post_meta($post->ID, CDCF_WEB_EDITOR_META, true));
 }
 
 /** Changes whenever anything edited here changes, wherever it was changed. */
 function cdcf_article_version(WP_Post $post): string {
-    return md5((string) wp_json_encode([
+    return cdcf_article_hash((string) wp_json_encode([
         $post->post_title,
         $post->post_content,
         $post->post_excerpt,
         $post->post_status,
         cdcf_article_scheduled_at($post),
         (int) get_post_thumbnail_id($post->ID),
+        cdcf_article_asks_for_translation($post),
     ]));
+}
+
+/** Whether it will be translated when it goes public. */
+function cdcf_article_asks_for_translation(WP_Post $post): bool {
+    return $post->post_status !== 'publish'
+        && (string) get_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, true) === '1';
 }
 
 /** When a scheduled article goes public, in ISO 8601; '' for any other. */
@@ -80,7 +91,8 @@ function cdcf_present_my_article_full(WP_Post $post): array {
         'excerpt'   => cdcf_article_plain($post->post_excerpt),
         'cover'     => $cover > 0 ? cdcf_present_article_image($cover) : null,
         'version'   => cdcf_article_version($post),
-        'translate' => (string) get_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, true) === '1',
+        'author'    => (int) $post->post_author,
+        'translate' => cdcf_article_asks_for_translation($post),
         'can'       => cdcf_my_articles_can(),
     ];
 }
@@ -158,7 +170,7 @@ function cdcf_rest_my_articles_create(WP_REST_Request $request) {
         return new WP_Error('article_not_saved', 'The article could not be created.', ['status' => 500]);
     }
     pll_set_post_language($id, $lang);
-    update_post_meta($id, CDCF_WEB_EDITOR_META, md5(''));
+    update_post_meta($id, CDCF_WEB_EDITOR_META, cdcf_article_hash(''));
     return new WP_REST_Response(['id' => $id], 201);
 }
 
@@ -172,18 +184,8 @@ function cdcf_rest_my_articles_get(WP_REST_Request $request) {
  * same time cannot both pass the version check.
  */
 function cdcf_rest_my_articles_update(WP_REST_Request $request) {
-    global $wpdb;
-    $lock = 'cdcf_my_article_' . (int) $request['id'];
-    if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)', $lock, 2)) !== '1') {
-        return new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
-    }
-    try {
-        // Read the database, not what this request cached before the lock.
-        clean_post_cache((int) $request['id']);
-        $saved = cdcf_save_my_article($request);
-    } finally {
-        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
-    }
+    $saved = cdcf_with_article_lock((int) $request['id'], 2, static fn () => cdcf_save_my_article($request))
+        ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
     if (is_wp_error($saved)) {
         return $saved;
     }
@@ -195,6 +197,10 @@ function cdcf_rest_my_articles_update(WP_REST_Request $request) {
         $result = cdcf_translate_all_caller_denied($saved->ID) ?? cdcf_enqueue_all_translations($saved->ID);
         $failed = is_wp_error($result) || $result['errors'] !== [];
         $queued = is_wp_error($result) ? [] : $result['queued'];
+        if (!$failed) {
+            // What an earlier publication could not queue is now queued too.
+            delete_post_meta($saved->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
+        }
     }
     return rest_ensure_response(cdcf_present_my_article_full($saved) + [
         'queued'             => $queued,
@@ -206,6 +212,66 @@ function cdcf_rest_my_articles_update(WP_REST_Request $request) {
 function cdcf_article_dates(int $time): array {
     $gmt = gmdate('Y-m-d H:i:s', $time);
     return ['post_date_gmt' => $gmt, 'post_date' => get_date_from_gmt($gmt), 'edit_date' => true];
+}
+
+/**
+ * The status, and the dates that go with it, that a save gives an article.
+ *
+ * @return array{0: string, 1: array<string, mixed>}|WP_Error
+ */
+function cdcf_article_next_status(WP_Post $post, string $action, string $publish_at) {
+    $status = $post->post_status;
+    if ($action === 'draft') {
+        return $status === 'publish'
+            ? new WP_Error('article_published', 'A published article is withdrawn in WordPress.', ['status' => 409])
+            : ['draft', []];
+    }
+    if ($action === 'publish' && $status !== 'publish') {
+        // Now, also for one that was scheduled.
+        return [current_user_can('publish_post', $post->ID) ? 'publish' : 'pending', cdcf_article_dates(time())];
+    }
+    if ($action !== 'schedule') {
+        return [$status, []];
+    }
+    if ($status === 'publish') {
+        return new WP_Error('article_published', 'The article is already published.', ['status' => 409]);
+    }
+    if (!current_user_can('publish_post', $post->ID)) {
+        return new WP_Error('article_forbidden', 'You may not publish articles.', ['status' => 403]);
+    }
+    // WordPress publishes at once what is less than a minute ahead.
+    $at = rest_parse_date($publish_at);
+    if ($at === false || $at < time() + 2 * MINUTE_IN_SECONDS || $at > time() + YEAR_IN_SECONDS) {
+        return new WP_Error('invalid_date', 'Choose a time at least two minutes from now, within a year.', ['status' => 400]);
+    }
+    return ['future', cdcf_article_dates($at)];
+}
+
+/** Why this text and cover cannot be saved with this status, or null. */
+function cdcf_article_refusal(WP_Post $post, string $status, string $title, string $content, int $cover): ?WP_Error {
+    if ($status !== 'draft'
+        && (trim($title) === '' || (trim(wp_strip_all_tags($content)) === '' && !str_contains($content, '<img')))) {
+        return new WP_Error('article_incomplete', 'A published, scheduled or submitted article needs a title and a text.', ['status' => 400]);
+    }
+    if ($cover > 0 && $cover !== (int) get_post_thumbnail_id($post->ID)
+        && (!wp_attachment_is_image($cover) || !current_user_can('edit_post', $cover))) {
+        return new WP_Error('invalid_cover', 'The cover must be an image you uploaded.', ['status' => 400]);
+    }
+    return null;
+}
+
+/** Store the cover and the request for translations ('' for none). */
+function cdcf_store_article_extras(int $post_id, int $cover, string $translate): void {
+    if ($cover > 0) {
+        set_post_thumbnail($post_id, $cover);
+    } else {
+        delete_post_thumbnail($post_id);
+    }
+    if ($translate !== '') {
+        update_post_meta($post_id, CDCF_TRANSLATE_ON_PUBLISH_META, $translate);
+    } else {
+        delete_post_meta($post_id, CDCF_TRANSLATE_ON_PUBLISH_META);
+    }
 }
 
 /** @return WP_Post|WP_Error The article as stored. */
@@ -220,53 +286,29 @@ function cdcf_save_my_article(WP_REST_Request $request) {
     $title   = (string) $request['title'];
     $content = (string) $request['content'];
     $cover   = (int) $request['cover_id'];
-    $action  = (string) $request['action'];
-    $status  = $post->post_status;
-    $dates   = [];
-    if ($action === 'draft') {
-        if ($status === 'publish') {
-            return new WP_Error('article_published', 'A published article is withdrawn in WordPress.', ['status' => 409]);
-        }
-        $status = 'draft';
-    } elseif ($action === 'publish' && $status !== 'publish') {
-        $status = current_user_can('publish_post', $post->ID) ? 'publish' : 'pending';
-        // Now, also for one that was scheduled.
-        $dates = cdcf_article_dates(time());
-    } elseif ($action === 'schedule') {
-        if ($status === 'publish') {
-            return new WP_Error('article_published', 'The article is already published.', ['status' => 409]);
-        }
-        if (!current_user_can('publish_post', $post->ID)) {
-            return new WP_Error('article_forbidden', 'You may not publish articles.', ['status' => 403]);
-        }
-        // WordPress publishes at once what is less than a minute ahead.
-        $at = rest_parse_date((string) $request['publish_at']);
-        if ($at === false || $at < time() + 2 * MINUTE_IN_SECONDS || $at > time() + YEAR_IN_SECONDS) {
-            return new WP_Error('invalid_date', 'Choose a time at least two minutes from now, within a year.', ['status' => 400]);
-        }
-        $status = 'future';
-        $dates  = cdcf_article_dates($at);
+    $next    = cdcf_article_next_status($post, (string) $request['action'], (string) $request['publish_at']);
+    if (is_wp_error($next)) {
+        return $next;
     }
-    if ($status !== 'draft'
-        && (trim($title) === '' || (trim(wp_strip_all_tags($content)) === '' && !str_contains($content, '<img')))) {
-        return new WP_Error('article_incomplete', 'A published, scheduled or submitted article needs a title and a text.', ['status' => 400]);
-    }
-    if ($cover > 0 && $cover !== (int) get_post_thumbnail_id($post->ID)
-        && (!wp_attachment_is_image($cover) || !current_user_can('edit_post', $cover))) {
-        return new WP_Error('invalid_cover', 'The cover must be an image you uploaded.', ['status' => 400]);
+    [$status, $dates] = $next;
+    $refusal = cdcf_article_refusal($post, $status, $title, $content, $cover);
+    if ($refusal !== null) {
+        return $refusal;
     }
 
-    // Before publishing, whose hooks may already read it.
-    if ($cover > 0) {
-        set_post_thumbnail($post->ID, $cover);
-    } else {
-        delete_post_thumbnail($post->ID);
-    }
-    // Read by cdcf_translate_on_publish(); one published now is translated by the caller.
+    $cover_before     = (int) get_post_thumbnail_id($post->ID);
+    $translate_before = (string) get_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, true);
+    // Read by cdcf_translate_on_publish(); one published now is translated by
+    // the caller, and one already public may still have languages to queue.
+    $translate = $post->post_status === 'publish' ? $translate_before : '';
     if ($request['translate'] && in_array($status, ['future', 'pending'], true)) {
-        update_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, '1');
-    } else {
-        delete_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
+        $translate = '1';
+    }
+    // Before publishing, whose hooks may already read them.
+    cdcf_store_article_extras($post->ID, $cover, $translate);
+    // WordPress refuses a post with no title, content and excerpt; a draft may be empty.
+    if ($status === 'draft') {
+        add_filter('wp_insert_post_empty_content', '__return_false', 99);
     }
     $id = wp_update_post(wp_slash([
         'ID'           => $post->ID,
@@ -275,11 +317,13 @@ function cdcf_save_my_article(WP_REST_Request $request) {
         'post_excerpt' => (string) $request['excerpt'],
         'post_status'  => $status,
     ] + $dates), true);
+    remove_filter('wp_insert_post_empty_content', '__return_false', 99);
     if (is_wp_error($id)) {
+        cdcf_store_article_extras($post->ID, $cover_before, $translate_before);
         return new WP_Error('article_not_saved', 'The article could not be saved.', ['status' => 500]);
     }
     $saved = get_post($post->ID);
-    update_post_meta($post->ID, CDCF_WEB_EDITOR_META, md5($saved->post_content));
+    update_post_meta($post->ID, CDCF_WEB_EDITOR_META, cdcf_article_hash($saved->post_content));
     return $saved;
 }
 

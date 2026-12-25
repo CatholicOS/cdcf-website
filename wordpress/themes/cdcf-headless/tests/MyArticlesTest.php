@@ -89,7 +89,7 @@ final class MyArticlesTest extends TestCase
         }
         $this->posts[$post->ID] = $post;
         if ($web) {
-            $this->meta["{$post->ID}:" . CDCF_WEB_EDITOR_META] = md5($post->post_content);
+            $this->meta["{$post->ID}:" . CDCF_WEB_EDITOR_META] = cdcf_article_hash($post->post_content);
         }
         return $post;
     }
@@ -155,6 +155,53 @@ final class MyArticlesTest extends TestCase
         $this->assertNotSame($before, $saved['version']);
         $this->assertSame([], $this->translated);
         $this->assertSame(['get:cdcf_my_article_5', 'release:cdcf_my_article_5'], $this->wpdb->locks);
+    }
+
+    public function test_a_draft_can_be_emptied_and_nothing_else(): void
+    {
+        $this->article();
+        $allowed = null;
+        Functions\when('wp_update_post')->alias(function (array $data) use (&$allowed): int {
+            $allowed = has_filter('wp_insert_post_empty_content', '__return_false') !== false;
+            return $data['ID'];
+        });
+        $this->save(['title' => '', 'content' => '', 'excerpt' => '']);
+        $this->assertTrue($allowed);
+        $this->assertFalse(has_filter('wp_insert_post_empty_content', '__return_false'));
+        $this->save(['action' => 'publish']);
+        $this->assertFalse($allowed);
+    }
+
+    public function test_a_failed_save_leaves_the_cover_and_the_translation_choice(): void
+    {
+        $this->article(['post_status' => 'future', 'post_date_gmt' => '2099-01-01 00:00:00']);
+        $this->covers[5] = 90;
+        $this->meta['5:' . CDCF_TRANSLATE_ON_PUBLISH_META] = '1';
+        $before = cdcf_article_version($this->posts[5]);
+        Functions\when('wp_update_post')->justReturn(new WP_Error('db', 'Down'));
+
+        $this->assertSame(['article_not_saved', 500], $this->refusal($this->save()));
+        $this->assertSame([5 => 90], $this->covers);
+        $this->assertSame($before, cdcf_article_version($this->posts[5]));
+    }
+
+    public function test_the_translation_choice_is_part_of_the_version(): void
+    {
+        $this->article(['post_status' => 'future', 'post_date_gmt' => '2099-01-01 00:00:00']);
+        $before = cdcf_article_version($this->posts[5]);
+        $this->save(['title' => 'T', 'content' => '<p>x</p>', 'excerpt' => '', 'translate' => true]);
+        $this->assertNotSame($before, cdcf_article_version($this->posts[5]));
+    }
+
+    public function test_languages_still_to_be_queued_survive_a_plain_save_only(): void
+    {
+        $this->article(['post_status' => 'publish']);
+        $key = '5:' . CDCF_TRANSLATE_ON_PUBLISH_META;
+        $this->meta[$key] = 'de';
+        $this->save();
+        $this->assertSame('de', $this->meta[$key]);
+        $this->save(['translate' => true]);
+        $this->assertArrayNotHasKey($key, $this->meta);
     }
 
     public function test_a_stale_version_or_a_busy_lock_changes_nothing(): void
