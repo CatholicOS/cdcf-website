@@ -847,6 +847,8 @@
     "preview": "Vista previa",
     "view": "Ver",
     "backToDraft": "Volver a borrador",
+    "delete": "Eliminar borrador",
+    "deleteConfirm": "¿Eliminar este borrador? Irá a la papelera, de donde un administrador puede restaurarlo durante 30 días.",
     "publish": "Publicar…",
     "submit": "Enviar a revisión…",
     "changeTime": "Cambiar la hora…",

@@ -768,6 +768,15 @@ add_action('rest_api_init', function () {
                 'translate'  => ['type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean', 'validate_callback' => 'rest_validate_request_arg'],
             ],
         ],
+        [
+            'methods'             => 'DELETE',
+            'callback'            => 'cdcf_rest_my_articles_delete',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => [
+                'id'      => $article_id,
+                'version' => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+            ],
+        ],
     ]);
     register_rest_route('cdcf/v1', '/my-articles/(?P<id>\d+)/images', [
         'methods'             => 'POST',
@@ -906,6 +915,7 @@ add_action('init', 'cdcf_new_article_maybe_upgrade');
 add_action('transition_post_status', 'cdcf_new_article_on_publish', 20, 3);
 add_action('transition_post_status', 'cdcf_schedule_publish_job', 20, 3);
 add_action('transition_post_status', 'cdcf_translate_on_publish', 30, 3);
+add_action('transition_post_status', 'cdcf_remember_public_article', 10, 3);
 
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);
 add_action('init', 'cdcf_notifications_maybe_upgrade');

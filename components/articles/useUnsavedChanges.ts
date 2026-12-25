@@ -122,6 +122,14 @@ export function useUnsavedChanges(
       }
       setFound(null)
     },
+    /** The article is gone, and what was kept of it goes too. */
+    forget: () => {
+      clearTimeout(timer.current)
+      clearArticleBackup(article, found?.backup.at ?? keptAt.current)
+      clearArticleBackup(article, keptAt.current)
+      setDirty(false)
+      setFound(null)
+    },
     /** Call before a save, and what it returns once the save succeeded. */
     startSave: () => {
       const at = edits.current

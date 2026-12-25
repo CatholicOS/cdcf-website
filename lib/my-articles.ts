@@ -42,6 +42,8 @@ export interface MyArticleFull extends MyArticle {
   author: number
   /** Whether it will be translated when it goes public. */
   translate: boolean
+  /** Whether it is a draft that was never public, which its author may delete. */
+  deletable: boolean
   can: ArticlePermissions
 }
 
@@ -109,6 +111,7 @@ export function articleErrorKey(status: number, code?: string) {
   switch (code) {
     case 'article_changed':
     case 'article_busy':
+    case 'article_not_deletable':
       return 'changed'
     case 'edit_in_wordpress':
       return 'inWordPress'

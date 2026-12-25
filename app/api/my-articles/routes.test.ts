@@ -6,6 +6,7 @@ const auth = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/auth', () => ({ auth }))
 const api = vi.hoisted(() => ({
   createMyArticle: vi.fn(),
+  deleteMyArticle: vi.fn(),
   fetchMyArticles: vi.fn(),
   fetchMyArticle: vi.fn(),
   saveMyArticle: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock('next/navigation', () => ({
 
 import { POST as create } from './route'
 import { GET as check } from './check/route'
-import { PATCH as save } from './[id]/route'
+import { DELETE as remove, PATCH as save } from './[id]/route'
 import { POST as upload } from './[id]/images/route'
 import { GET as preview } from './[id]/preview/route'
 import { ReviewApiError } from '@/lib/review-api'
@@ -67,10 +68,11 @@ describe('my-articles routes', () => {
     const answers = await Promise.all([
       create(json('POST', { lang: 'it' })),
       save(json('PATCH', article), at('5')),
+      remove(new NextRequest(`${URL_}?version=v`), at('5')),
       upload(image(), at('5')),
       preview(new Request(URL_), at('5')),
     ])
-    expect(answers.map((r) => r.status)).toEqual([401, 401, 401, 401])
+    expect(answers.map((r) => r.status)).toEqual([401, 401, 401, 401, 401])
     expect(await (await check()).json()).toEqual({ writer: false })
     for (const mock of Object.values(api)) expect(mock).not.toHaveBeenCalled()
   })
@@ -105,6 +107,19 @@ describe('my-articles routes', () => {
     expect((await save(json('PATCH', article), at('5'))).status).toBe(409)
     expect((await save(json('PATCH', {}), at('5'))).status).toBe(400)
     expect((await save(json('PATCH', article), at('0x5'))).status).toBe(400)
+  })
+
+  it('delete a draft at the version it was read', async () => {
+    api.deleteMyArticle.mockResolvedValue({ deleted: true })
+    const at5 = (query: string) =>
+      remove(new NextRequest(`${URL_}${query}`, { method: 'DELETE' }), at('5'))
+    expect((await at5('')).status).toBe(400)
+    expect((await at5('?version=v1')).status).toBe(200)
+    expect(api.deleteMyArticle.mock.calls).toEqual([[session, 5, 'v1']])
+    api.deleteMyArticle.mockRejectedValueOnce(
+      new ReviewApiError('x', 409, 'article_not_deletable')
+    )
+    expect((await at5('?version=v1')).status).toBe(409)
   })
 
   it('upload an image with its description, and nothing else', async () => {

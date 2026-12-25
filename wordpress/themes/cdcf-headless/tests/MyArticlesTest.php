@@ -287,6 +287,47 @@ final class MyArticlesTest extends TestCase
         $this->assertSame(['article_published', 409], $this->refusal($this->save(['action' => 'schedule'])));
     }
 
+    public function test_only_a_draft_that_was_never_public_can_be_deleted(): void
+    {
+        $trashed = [];
+        Functions\when('wp_trash_post')->alias(function (int $id) use (&$trashed): WP_Post {
+            $trashed[] = $id;
+            return $this->posts[$id];
+        });
+        $delete = fn(?string $version = null) => cdcf_rest_my_articles_delete($this->request([
+            'id' => 5, 'version' => $version ?? cdcf_article_version($this->posts[5]),
+        ]));
+
+        $post = $this->article();
+        $this->assertSame(['article_changed', 409], $this->refusal($delete('old')));
+        foreach (['publish', 'future', 'pending'] as $status) {
+            $post->post_status = $status;
+            $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
+        }
+
+        $post->post_status = 'draft';
+        cdcf_remember_public_article('draft', 'future', $post);
+        $this->assertTrue(cdcf_present_my_article_full($post)['deletable']);
+        cdcf_remember_public_article('publish', 'draft', $post);
+        $this->assertFalse(cdcf_present_my_article_full($post)['deletable']);
+        $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
+
+        $this->meta = [];
+        $this->article();
+        $this->denied = ['delete_post'];
+        $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
+        $this->article(['post_author' => 8]);
+        $this->denied = [];
+        $this->assertSame(['article_not_found', 404], $this->refusal($delete()));
+        $this->assertSame([], $trashed);
+
+        $this->article();
+        $this->assertSame(['deleted' => true], $delete());
+        $this->assertSame([5], $trashed);
+        Functions\when('wp_trash_post')->justReturn(false);
+        $this->assertSame(['article_not_deleted', 500], $this->refusal($delete()));
+    }
+
     public function test_a_save_in_the_last_minute_does_not_publish_early(): void
     {
         $this->article(['post_status' => 'future', 'post_date_gmt' => gmdate('Y-m-d H:i:s', time() + 90)]);

@@ -60,7 +60,7 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   const onEdit = useRef<() => void>(() => {})
   const form = useArticleForm(initial, `${id}-text`, onEdit)
   const unsaved = useUnsavedChanges(initial, article, form)
-  const { status, saving, save, clear } = useArticleSave(
+  const { status, saving, save, remove, clear } = useArticleSave(
     article,
     form,
     unsaved,
@@ -198,6 +198,7 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
           void save({ action: 'draft', publish_at: '', translate: false })
         }
         onPublish={() => setOpen(open === 'publish' ? null : 'publish')}
+        onDelete={remove}
       />
     </div>
   )

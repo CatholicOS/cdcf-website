@@ -847,6 +847,8 @@
     "preview": "Preview",
     "view": "View",
     "backToDraft": "Back to draft",
+    "delete": "Delete draft",
+    "deleteConfirm": "Delete this draft? It goes to the trash, where an administrator can restore it for 30 days.",
     "publish": "Publish…",
     "submit": "Submit for review…",
     "changeTime": "Change time…",
