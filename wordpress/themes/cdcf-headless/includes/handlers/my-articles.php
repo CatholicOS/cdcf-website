@@ -89,9 +89,13 @@ function cdcf_article_was_never_public(WP_Post $post): bool {
     return $known === '0' || ($known === '' && $post->post_date_gmt === '0000-00-00 00:00:00');
 }
 
-/** Whether its author may delete it here: a draft that was never public. */
+/**
+ * Whether its author may delete it here: a draft that was never public. Not
+ * with the trash turned off, when WordPress would delete it for good.
+ */
 function cdcf_article_is_deletable(WP_Post $post): bool {
-    return $post->post_status === 'draft'
+    return EMPTY_TRASH_DAYS > 0
+        && $post->post_status === 'draft'
         && cdcf_article_was_never_public($post)
         && current_user_can('delete_post', $post->ID);
 }
@@ -232,24 +236,44 @@ function cdcf_rest_my_articles_update(WP_REST_Request $request) {
     }) ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
 }
 
-/** Whether the draft is now in the trash. */
-function cdcf_trash_draft(int $post_id): bool {
-    // WordPress would refuse to update a draft with no title, content and excerpt.
-    add_filter('wp_insert_post_empty_content', '__return_false', 99);
+/**
+ * `wp_insert_post_empty_content`: WordPress would refuse to move a draft with
+ * no title, content and excerpt to the trash, or to restore it from there.
+ */
+function cdcf_allow_empty_draft(bool $refuse, array $data): bool {
+    return $refuse && !(
+        in_array($data['post_status'] ?? '', ['draft', 'trash'], true)
+        && (string) get_post_meta((int) ($data['ID'] ?? 0), CDCF_ARTICLE_WAS_PUBLIC_META, true) === '0'
+    );
+}
+
+/**
+ * Move a draft that was never public to the trash. wp-admin does not take the
+ * article lock, so the row is locked while its status is checked and changed:
+ * an article published there first stays, and one published after it, too.
+ *
+ * @return true|WP_Error
+ */
+function cdcf_trash_draft(int $post_id) {
+    global $wpdb;
+    $wpdb->query('START TRANSACTION');
     try {
+        if ($wpdb->get_var($wpdb->prepare("SELECT post_status FROM {$wpdb->posts} WHERE ID = %d FOR UPDATE", $post_id)) !== 'draft') {
+            return new WP_Error('article_not_deletable', 'The article is no longer a draft.', ['status' => 409]);
+        }
+        // The trash gives it a date, which would leave this unknown once restored.
+        update_post_meta($post_id, CDCF_ARTICLE_WAS_PUBLIC_META, '0');
         if (wp_trash_post($post_id)) {
             return true;
         }
-    } finally {
-        remove_filter('wp_insert_post_empty_content', '__return_false', 99);
-    }
-    // Stored before the update that failed. A time left behind would later
-    // have WordPress empty the draft from the trash too early.
-    if (get_post_status($post_id) !== 'trash') {
+        // Stored before the update that failed. A time left behind would later
+        // have WordPress empty the draft from the trash too early.
         delete_post_meta($post_id, '_wp_trash_meta_status');
         delete_post_meta($post_id, '_wp_trash_meta_time');
+        return new WP_Error('article_not_deleted', 'The article could not be deleted.', ['status' => 500]);
+    } finally {
+        $wpdb->query('COMMIT');
     }
-    return false;
 }
 
 /** Move a draft to the trash, where an administrator can restore it. */
@@ -265,9 +289,8 @@ function cdcf_rest_my_articles_delete(WP_REST_Request $request) {
         if (!cdcf_article_is_deletable($post)) {
             return new WP_Error('article_not_deletable', 'Only a draft that was never published can be deleted here.', ['status' => 409]);
         }
-        return cdcf_trash_draft($post->ID)
-            ? rest_ensure_response(['deleted' => true])
-            : new WP_Error('article_not_deleted', 'The article could not be deleted.', ['status' => 500]);
+        $trashed = cdcf_trash_draft($post->ID);
+        return is_wp_error($trashed) ? $trashed : rest_ensure_response(['deleted' => true]);
     }) ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
 }
 

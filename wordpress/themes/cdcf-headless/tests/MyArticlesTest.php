@@ -350,30 +350,43 @@ final class MyArticlesTest extends TestCase
         $this->assertSame([], $trashed);
 
         $this->article($never);
+        $this->wpdb->results = [true, 'publish'];
+        $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()), 'published in wp-admin just now');
+        $this->assertSame([], $trashed);
+        $this->wpdb->queries = [];
+        $this->wpdb->results = [true, 'draft'];
         $this->assertSame(['deleted' => true], $delete());
         $this->assertSame([5], $trashed);
+        $this->assertSame('0', $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META]);
     }
 
-    public function test_an_empty_draft_can_be_deleted_and_a_failure_leaves_no_trace(): void
+    public function test_a_failed_deletion_leaves_no_trace(): void
     {
-        $this->article(['post_title' => '', 'post_content' => '', 'post_date_gmt' => '0000-00-00 00:00:00']);
-        $works = false;
-        Functions\when('wp_trash_post')->alias(function (int $id) use (&$works): bool {
-            $this->assertNotFalse(has_filter('wp_insert_post_empty_content', '__return_false'));
+        $this->article(['post_date_gmt' => '0000-00-00 00:00:00']);
+        Functions\when('wp_trash_post')->alias(function (int $id): bool {
             $this->meta["$id:_wp_trash_meta_status"] = 'draft';
             $this->meta["$id:_wp_trash_meta_time"]   = 1;
-            return $works;
+            return false;
         });
-        $delete = fn() => cdcf_rest_my_articles_delete($this->request(['id' => 5, 'version' => cdcf_article_version($this->posts[5])]));
-
-        $this->assertSame(['article_not_deleted', 500], $this->refusal($delete()));
-        $this->assertFalse(has_filter('wp_insert_post_empty_content', '__return_false'));
+        $this->wpdb->results = [true, 'draft'];
+        $this->assertSame(['article_not_deleted', 500], $this->refusal(cdcf_rest_my_articles_delete(
+            $this->request(['id' => 5, 'version' => cdcf_article_version($this->posts[5])])
+        )));
         $this->assertArrayNotHasKey('5:_wp_trash_meta_status', $this->meta);
         $this->assertArrayNotHasKey('5:_wp_trash_meta_time', $this->meta);
+        $this->assertContains('COMMIT', $this->wpdb->queries);
+    }
 
-        $works = true;
-        $this->assertSame(['deleted' => true], $delete());
-        $this->assertArrayHasKey('5:_wp_trash_meta_time', $this->meta);
+    public function test_an_empty_draft_never_public_can_go_to_the_trash_and_back(): void
+    {
+        $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '0';
+        $this->meta['6:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '1';
+        foreach (['trash' => false, 'draft' => false, 'publish' => true] as $status => $refused) {
+            $this->assertSame($refused, cdcf_allow_empty_draft(true, ['ID' => 5, 'post_status' => $status]));
+        }
+        $this->assertTrue(cdcf_allow_empty_draft(true, ['ID' => 6, 'post_status' => 'draft']));
+        $this->assertTrue(cdcf_allow_empty_draft(true, ['post_status' => 'draft']));
+        $this->assertFalse(cdcf_allow_empty_draft(false, ['ID' => 6, 'post_status' => 'publish']));
     }
 
     public function test_a_save_in_the_last_minute_does_not_publish_early(): void

@@ -917,6 +917,7 @@ add_action('transition_post_status', 'cdcf_new_article_on_publish', 20, 3);
 add_action('transition_post_status', 'cdcf_schedule_publish_job', 20, 3);
 add_action('transition_post_status', 'cdcf_translate_on_publish', 30, 3);
 add_action('transition_post_status', 'cdcf_remember_public_article', 10, 3);
+add_filter('wp_insert_post_empty_content', 'cdcf_allow_empty_draft', 10, 2);
 
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);
 add_action('init', 'cdcf_notifications_maybe_upgrade');
