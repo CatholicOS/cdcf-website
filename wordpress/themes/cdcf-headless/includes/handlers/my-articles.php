@@ -248,18 +248,33 @@ function cdcf_allow_empty_draft(bool $refuse, array $data): bool {
 }
 
 /**
- * Move a draft that was never public to the trash. wp-admin does not take the
- * article lock, so the row is locked while its status is checked and changed:
- * an article published there first stays, and one published after it, too.
+ * Move the caller's draft to the trash, if it is still theirs, never public and
+ * as they saw it. wp-admin does not take the article lock, so everything is
+ * checked while the row is locked: a change made there first is seen, and one
+ * made meanwhile waits.
  *
  * @return true|WP_Error
  */
-function cdcf_trash_draft(int $post_id) {
+function cdcf_trash_my_draft(int $post_id, string $version) {
     global $wpdb;
-    $wpdb->query('START TRANSACTION');
+    if ($wpdb->query('START TRANSACTION') === false) {
+        return new WP_Error('article_not_deleted', 'The article could not be deleted.', ['status' => 500]);
+    }
     try {
-        if ($wpdb->get_var($wpdb->prepare("SELECT post_status FROM {$wpdb->posts} WHERE ID = %d FOR UPDATE", $post_id)) !== 'draft') {
-            return new WP_Error('article_not_deletable', 'The article is no longer a draft.', ['status' => 409]);
+        // First of all: what is read after it is what was there once it was locked.
+        if ((int) $wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID = %d FOR UPDATE", $post_id)) !== $post_id) {
+            return new WP_Error('article_busy', 'The article could not be locked.', ['status' => 409]);
+        }
+        clean_post_cache($post_id);
+        $post = cdcf_get_my_article($post_id);
+        if (is_wp_error($post)) {
+            return $post;
+        }
+        if (!hash_equals(cdcf_article_version($post), $version)) {
+            return new WP_Error('article_changed', 'The article was changed elsewhere since you opened it.', ['status' => 409]);
+        }
+        if (!cdcf_article_is_deletable($post)) {
+            return new WP_Error('article_not_deletable', 'Only a draft that was never published can be deleted here.', ['status' => 409]);
         }
         // The trash gives it a date, which would leave this unknown once restored.
         update_post_meta($post_id, CDCF_ARTICLE_WAS_PUBLIC_META, '0');
@@ -283,13 +298,7 @@ function cdcf_rest_my_articles_delete(WP_REST_Request $request) {
         if (is_wp_error($post)) {
             return $post;
         }
-        if (!hash_equals(cdcf_article_version($post), (string) $request['version'])) {
-            return new WP_Error('article_changed', 'The article was changed elsewhere since you opened it.', ['status' => 409]);
-        }
-        if (!cdcf_article_is_deletable($post)) {
-            return new WP_Error('article_not_deletable', 'Only a draft that was never published can be deleted here.', ['status' => 409]);
-        }
-        $trashed = cdcf_trash_draft($post->ID);
+        $trashed = cdcf_trash_my_draft($post->ID, (string) $request['version']);
         return is_wp_error($trashed) ? $trashed : rest_ensure_response(['deleted' => true]);
     }) ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
 }
