@@ -57,6 +57,16 @@ final class ReviewInboxHandlerTest extends TestCase
         $this->assertSame([7], $this->caughtUp);
     }
 
+    public function test_an_inbox_that_cannot_be_read_is_an_error(): void
+    {
+        Functions\when('cdcf_review_inbox')->justReturn(null);
+
+        $out = cdcf_rest_review_inbox($this->request(['page' => 1]));
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame(500, $out->get_error_data()['status']);
+    }
+
     public function test_count(): void
     {
         $this->assertSame(['unread' => 3], cdcf_rest_review_inbox_count($this->request([])));

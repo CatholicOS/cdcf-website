@@ -489,6 +489,25 @@ describe('NotificationBell', () => {
     expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
   })
 
+  it('reads an open list again when the inbox reports a change', async () => {
+    fetchMock.mockResolvedValueOnce(json({ unread: 1 }))
+    const c = await mount()
+    const page = { page: 1, has_more: false }
+    fetchMock.mockResolvedValueOnce(
+      json({ ...page, items: [item()], unread: 1 })
+    )
+    await act(async () => click(bell(c)))
+    await flush()
+    expect(c.textContent).toContain('Liturgy Helper')
+    fetchMock.mockResolvedValueOnce(json({ ...page, items: [], unread: 0 }))
+    await act(async () => {
+      window.dispatchEvent(new Event(INBOX_CHANGED_EVENT))
+    })
+    await flush()
+    expect(c.textContent).not.toContain('Liturgy Helper')
+    expect(bell(c).getAttribute('aria-label')).toBe('Notifications')
+  })
+
   it('refreshes the count when the inbox reports a change', async () => {
     fetchMock.mockResolvedValueOnce(json({ unread: 3 }))
     const c = await mount()

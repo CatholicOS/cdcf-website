@@ -195,9 +195,10 @@ function cdcf_notification_get(int $user_id, int $notice_id): ?array {
 }
 
 /**
- * @return array{items: list<array{id:int,kind:string,post_id:int,data:array,created_at:string,read:bool}>, unread:int, has_more:bool}
+ * @return array{items: list<array{id:int,kind:string,post_id:int,data:array,created_at:string,read:bool}>, unread:int, has_more:bool}|null
+ *   Null when the database cannot answer.
  */
-function cdcf_notifications_list(int $user_id, int $page, bool $unread_only): array {
+function cdcf_notifications_list(int $user_id, int $page, bool $unread_only): ?array {
     global $wpdb;
     $table = cdcf_notifications_table();
     $limit = CDCF_NOTIFICATIONS_PAGE_SIZE;
@@ -214,7 +215,10 @@ function cdcf_notifications_list(int $user_id, int $page, bool $unread_only): ar
         ),
         ARRAY_A
     );
-    $rows = is_array($rows) ? $rows : [];
+    // Never an empty list instead: it would pass for one with nothing in it.
+    if (!is_array($rows) || $wpdb->last_error !== '') {
+        return null;
+    }
     $items = [];
     foreach (array_slice($rows, 0, $limit) as $row) {
         $data    = json_decode((string) ($row['data'] ?? ''), true);

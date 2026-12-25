@@ -104,6 +104,34 @@ export function NotificationBell({
     ])
   }, [review, notices])
 
+  /** Read both lists; an answer to an earlier request is ignored. */
+  const load = useCallback(async () => {
+    const mine = ++request.current
+    const counting = ++countRequest.current
+    setFailed(false)
+    const [fromReview, fromNotices] = await Promise.all([
+      review ? reviewFetch<InboxPage>('/api/review/inbox') : null,
+      notices ? reviewFetch<NotificationPage>('/api/notifications') : null,
+    ])
+    if (mine !== request.current) return
+    const counts = counting === countRequest.current
+    // Each list that loads is shown; the panel fails only when none does.
+    const entries: NoticeEntry[] = []
+    let loaded = false
+    if (fromReview?.ok && isPage(fromReview.data)) {
+      loaded = true
+      entries.push(...fromReview.data.items.map(reviewEntry))
+      if (counts) setReviewUnread(fromReview.data.unread)
+    }
+    if (fromNotices?.ok && isNoticePage(fromNotices.data)) {
+      loaded = true
+      entries.push(...fromNotices.data.items.map(noticeEntry))
+      if (counts) setNoticeUnread(fromNotices.data.unread)
+    }
+    if (loaded) setItems(sortEntries(entries).slice(0, BELL_ITEMS))
+    else setFailed(true)
+  }, [review, notices])
+
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null
     const stop = () => {
@@ -140,13 +168,15 @@ export function NotificationBell({
 
   useEffect(() => {
     const onChanged = () => void refreshCount()
-    window.addEventListener(INBOX_CHANGED_EVENT, onChanged)
+    // The list too when it is open: it may hold a notification just removed.
+    const onInbox = () => void (isOpen.current ? load() : refreshCount())
+    window.addEventListener(INBOX_CHANGED_EVENT, onInbox)
     if (notices) window.addEventListener(NOTICE_EVENT, onChanged)
     return () => {
-      window.removeEventListener(INBOX_CHANGED_EVENT, onChanged)
+      window.removeEventListener(INBOX_CHANGED_EVENT, onInbox)
       window.removeEventListener(NOTICE_EVENT, onChanged)
     }
-  }, [refreshCount, notices])
+  }, [refreshCount, load, notices])
 
   /** Close the panel; a list request still in flight is then ignored. */
   const close = useCallback((returnFocus = false) => {
@@ -182,34 +212,6 @@ export function NotificationBell({
       el?.removeEventListener('focusout', onFocusOut)
     }
   }, [open, close])
-
-  /** Read both lists; an answer to an earlier request is ignored. */
-  const load = async () => {
-    const mine = ++request.current
-    const counting = ++countRequest.current
-    setFailed(false)
-    const [fromReview, fromNotices] = await Promise.all([
-      review ? reviewFetch<InboxPage>('/api/review/inbox') : null,
-      notices ? reviewFetch<NotificationPage>('/api/notifications') : null,
-    ])
-    if (mine !== request.current) return
-    const counts = counting === countRequest.current
-    // Each list that loads is shown; the panel fails only when none does.
-    const entries: NoticeEntry[] = []
-    let loaded = false
-    if (fromReview?.ok && isPage(fromReview.data)) {
-      loaded = true
-      entries.push(...fromReview.data.items.map(reviewEntry))
-      if (counts) setReviewUnread(fromReview.data.unread)
-    }
-    if (fromNotices?.ok && isNoticePage(fromNotices.data)) {
-      loaded = true
-      entries.push(...fromNotices.data.items.map(noticeEntry))
-      if (counts) setNoticeUnread(fromNotices.data.unread)
-    }
-    if (loaded) setItems(sortEntries(entries).slice(0, BELL_ITEMS))
-    else setFailed(true)
-  }
 
   const toggle = async () => {
     if (open) return close()

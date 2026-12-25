@@ -9,8 +9,8 @@ defined('ABSPATH') || exit;
 
 const CDCF_REVIEW_INBOX_PAGE_SIZE = 20;
 
-/** @return array{items: list<array>, has_more: bool} Newest first. */
-function cdcf_review_inbox(int $user_id, bool $unread_only, int $page): array {
+/** @return array{items: list<array>, has_more: bool}|null Newest first; null when the database cannot answer. */
+function cdcf_review_inbox(int $user_id, bool $unread_only, int $page): ?array {
     global $wpdb;
     $notifications = cdcf_review_table('notifications');
     $events        = cdcf_review_table('events');
@@ -28,7 +28,10 @@ function cdcf_review_inbox(int $user_id, bool $unread_only, int $page): array {
         ),
         ARRAY_A
     );
-    $rows    = is_array($rows) ? $rows : [];
+    // Never an empty list instead: it would pass for an inbox with nothing in it.
+    if (!is_array($rows) || $wpdb->last_error !== '') {
+        return null;
+    }
     $page    = array_slice($rows, 0, $limit);
     $replies = [];
     foreach ($page as $row) {

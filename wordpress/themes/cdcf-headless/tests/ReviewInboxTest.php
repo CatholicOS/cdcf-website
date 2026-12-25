@@ -61,6 +61,14 @@ final class ReviewInboxTest extends TestCase
         $this->assertStringNotContainsString('read_at IS NULL', $sql);
     }
 
+    public function test_a_page_that_cannot_be_read_is_null_and_not_empty(): void
+    {
+        $this->wpdb->results[] = [];
+        $this->wpdb->last_error = "Unknown column 'n.hidden_at' in 'where clause'";
+
+        $this->assertNull(cdcf_review_inbox(7, false, 1));
+    }
+
     public function test_unread_filter_and_last_page(): void
     {
         $this->wpdb->results[] = [$this->row()];

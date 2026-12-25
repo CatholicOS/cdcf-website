@@ -156,6 +156,18 @@ final class NotificationsTest extends TestCase
         $this->assertFalse($out['has_more']);
     }
 
+    public function test_a_list_that_cannot_be_read_is_an_error_and_not_empty(): void
+    {
+        $this->wpdb->results[] = [];
+        $this->wpdb->last_error = "Unknown column 'hidden_at' in 'where clause'";
+        Functions\when('get_current_user_id')->justReturn(3);
+
+        $out = cdcf_rest_notifications_list(new WP_REST_Request());
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame(500, $out->get_error_data()['status']);
+    }
+
     public function test_list_reports_more_than_one_page(): void
     {
         $this->wpdb->results[] = array_map(fn(int $i) => $this->row(100 - $i), range(0, 20));

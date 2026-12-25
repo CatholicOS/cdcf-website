@@ -71,6 +71,24 @@ describe('RemovableRow', () => {
     expect(document.activeElement).toBe(second)
   })
 
+  it('moves the focus to the title when the last row goes', async () => {
+    answer(200)
+    const r = renderDom(
+      <main>
+        <h1>{'Notifications'}</h1>
+        <ul>
+          <RemovableRow source="notice" id={34}>
+            {'Only'}
+          </RemovableRow>
+        </ul>
+      </main>
+    )
+    unmount = r.unmount
+    const [only] = r.container.querySelectorAll<HTMLElement>('[data-remove]')
+    await press(only)
+    expect(document.activeElement).toBe(r.container.querySelector('h1'))
+  })
+
   it('removes a general notice', async () => {
     answer(200)
     await press(mount()[1])

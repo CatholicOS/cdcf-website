@@ -920,6 +920,9 @@ function cdcf_rest_review_inbox(WP_REST_Request $request) {
     cdcf_review_catch_up_notifications($uid);
     $page = max(1, (int) $request['page']);
     $out  = cdcf_review_inbox($uid, (bool) $request['unread'], $page);
+    if ($out === null) {
+        return new WP_Error('list_failed', 'The notifications could not be read.', ['status' => 500]);
+    }
     return rest_ensure_response([
         'items'    => $out['items'],
         'page'     => $page,

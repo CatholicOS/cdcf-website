@@ -21,6 +21,9 @@ function cdcf_rest_notifications_permission(): bool {
 function cdcf_rest_notifications_list(WP_REST_Request $request) {
     $page = max(1, (int) $request['page']);
     $out  = cdcf_notifications_list(get_current_user_id(), $page, (bool) $request['unread']);
+    if ($out === null) {
+        return new WP_Error('list_failed', 'The notifications could not be read.', ['status' => 500]);
+    }
     return rest_ensure_response([
         'items'    => $out['items'],
         'page'     => $page,

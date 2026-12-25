@@ -44,11 +44,16 @@ export function RemovableRow({
       setStatus('failed')
       return
     }
-    // This row is about to go: a keyboard user continues on the next one.
-    const row = button.current?.closest('li')
-    const neighbour = row?.nextElementSibling ?? row?.previousElementSibling
-    if (document.activeElement === button.current) {
-      neighbour?.querySelector<HTMLElement>('[data-remove]')?.focus()
+    // This row is about to go: a keyboard user continues on the next one, or
+    // at the page's title when it was the last.
+    if (button.current && document.activeElement === button.current) {
+      const row = button.current.closest('li')
+      const neighbour = row?.nextElementSibling ?? row?.previousElementSibling
+      const target =
+        neighbour?.querySelector<HTMLElement>('[data-remove]') ??
+        row?.closest('main')?.querySelector<HTMLElement>('h1')
+      if (target?.tagName === 'H1') target.tabIndex = -1
+      target?.focus()
     }
     // The header bell keeps its own count; tell it to fetch a fresh one.
     window.dispatchEvent(new Event(INBOX_CHANGED_EVENT))
