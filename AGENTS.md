@@ -473,6 +473,8 @@ setup: [docs/translation-activity.md](docs/translation-activity.md).
   draft), refuses a source that is itself a translation, and answers `403`,
   changing nothing, to a caller who may not edit the source and the existing
   translation or, for a published or scheduled source, publish that post type.
+  Deployed text counts as an automatic translation, and any earlier review is
+  cleared, unless `reviewed` is sent: a person wrote or checked it.
   Every signed-in user has the
   bell and the phone switch. The queued notice job (`CDCF_Notice_Job`) is never
   retried, so a broadcast cannot write its notices twice; after one failed

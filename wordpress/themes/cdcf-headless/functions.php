@@ -3066,6 +3066,7 @@ add_action('rest_api_init', function () {
             'target_lang' => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
             'title'       => ['required' => false, 'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
             'content'     => ['required' => true,  'type' => 'string'],
+            'reviewed'    => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
         ],
     ]);
 

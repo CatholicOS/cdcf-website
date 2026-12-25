@@ -19,6 +19,8 @@ final class DeployTranslationHandlerTest extends TestCase
 {
     /** @var array<int, string> post id => stored translated_from */
     private array $origin = [];
+    /** @var array<int, bool> post id => stored translation_reviewed */
+    private array $reviewed = [];
     /** @var list<array{0:string, 1:int|null}> capability checks */
     private array $capChecks = [];
     /** @var array<string, int> The source's Polylang group, as stored. */
@@ -29,6 +31,9 @@ final class DeployTranslationHandlerTest extends TestCase
     {
         if (in_array($key, ['field_translated_from', 'field_page_translated_from'], true)) {
             $this->origin[(int) $id] = (string) $value;
+        }
+        if (in_array($key, ['field_translation_reviewed', 'field_page_translation_reviewed'], true)) {
+            $this->reviewed[(int) $id] = (bool) $value;
         }
     }
     protected function setUp(): void
@@ -61,11 +66,12 @@ final class DeployTranslationHandlerTest extends TestCase
         Functions\when('pll_get_post_translations')->alias(fn () => $this->group);
         Functions\when('wp_update_post')->justReturn(1);
         $this->origin = [];
+        $this->reviewed = [];
         Functions\when('update_field')->alias(function ($key, $value, $id): bool {
             $this->storeField($key, $value, $id);
             return true;
         });
-        Functions\when('get_field')->alias(fn($name, $id) => $name === 'translated_from' ? ($this->origin[(int) $id] ?? '') : null);
+        Functions\when('get_field')->alias(fn($name, $id) => $name === 'translated_from' ? ($this->origin[(int) $id] ?? '') : ($this->reviewed[(int) $id] ?? null));
         $this->capChecks = [];
         Functions\when('current_user_can')->alias(function (string $cap, $id = null): bool {
             $this->capChecks[] = [$cap, $id];
@@ -651,7 +657,7 @@ final class DeployTranslationHandlerTest extends TestCase
         ], $calls);
     }
 
-    public function test_an_existing_translation_keeps_an_intact_origin_and_its_review(): void
+    public function test_an_existing_translation_keeps_an_intact_origin(): void
     {
         $this->stubCommonFunctions();
         $this->origin[500] = 'en';
@@ -661,6 +667,72 @@ final class DeployTranslationHandlerTest extends TestCase
         $this->allowAllFunctionsToExist();
 
         $this->assertSame(500, cdcf_rest_deploy_translation($this->makeRequest())['post_id']);
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public static function reviewedOrNot(): array
+    {
+        return ['nobody checked the new text' => [false], 'a person did' => [true]];
+    }
+
+    /** @dataProvider reviewedOrNot */
+    public function test_new_text_is_not_covered_by_the_review_of_the_old(bool $reviewed): void
+    {
+        $this->stubCommonFunctions();
+        $this->origin[500] = 'en';
+        $this->reviewed[500] = true;
+        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        $this->group = ['en' => 100, 'it' => 500];
+        $during = null;
+        Functions\when('wp_update_post')->alias(function () use (&$during): int {
+            $during = $this->reviewed[500];
+            return 500;
+        });
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest(['reviewed' => $reviewed]));
+
+        $this->assertSame([], $response['errors']);
+        $this->assertFalse($during);
+        $this->assertSame($reviewed, $this->reviewed[500]);
+    }
+
+    public function test_text_is_not_replaced_while_the_old_review_cannot_be_cleared(): void
+    {
+        $this->stubCommonFunctions();
+        $this->origin[500] = 'en';
+        $this->reviewed[500] = true;
+        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        $this->group = ['en' => 100, 'it' => 500];
+        Functions\when('update_field')->justReturn(false);
+        Functions\expect('wp_update_post')->never();
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame('review_failed', cdcf_rest_deploy_translation($this->makeRequest())->get_error_code());
+    }
+
+    /** A first deploy that stopped before adopting them is made good. */
+    public function test_updating_a_page_adopts_child_translations_without_a_parent(): void
+    {
+        $this->stubCommonFunctions();
+        $this->origin[500] = 'en';
+        Functions\when('get_post_type')->justReturn('page');
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'page']));
+        $this->group = ['en' => 100, 'it' => 500];
+        Functions\when('is_post_type_hierarchical')->justReturn(true);
+        Functions\when('get_posts')->justReturn([101]);
+        Functions\when('pll_get_post')->justReturn(501);
+        Functions\when('get_post_field')->justReturn(0);
+        $updates = [];
+        Functions\when('wp_update_post')->alias(function (array $args) use (&$updates): int {
+            $updates[] = $args;
+            return $args['ID'];
+        });
+        $this->allowAllFunctionsToExist();
+
+        cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertSame(['ID' => 501, 'post_parent' => 500], $updates[1]);
     }
 
     public function test_an_existing_translation_whose_origin_cannot_be_repaired_is_not_updated(): void

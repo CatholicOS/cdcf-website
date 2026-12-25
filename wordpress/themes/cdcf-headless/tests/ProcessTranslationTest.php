@@ -89,8 +89,15 @@ final class ProcessTranslationTest extends TestCase
         Functions\when('pll_get_post_language')->justReturn('');
         Functions\when('get_post_meta')->justReturn('');
         Functions\when('get_field_objects')->justReturn([]);
-        Functions\when('get_field')->justReturn('');
-        Functions\when('update_field')->justReturn(true);
+        // Stores the fields that say where a translation came from.
+        $stored = [];
+        Functions\when('update_field')->alias(static function (string $key, $value, int $id) use (&$stored): bool {
+            $stored[$id][str_replace(['field_page_', 'field_'], '', $key)] = $value;
+            return true;
+        });
+        Functions\when('get_field')->alias(static function (string $name, $id = 0) use (&$stored) {
+            return $stored[(int) $id][$name] ?? '';
+        });
         Functions\when('update_post_meta')->justReturn(true);
         Functions\when('wp_update_post')->justReturn(123);
         Functions\when('get_post_thumbnail_id')->justReturn(0);
@@ -722,6 +729,30 @@ final class ProcessTranslationTest extends TestCase
             [['field_page_translated_from', 'it', 99]],
             $this->originWrites(['post_type' => 'page'], ['post_title' => 'Translated title', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X'])
         );
+    }
+
+    /** Without the mark, readers would take the text for the author's own. */
+    public function test_a_translation_whose_origin_is_not_stored_fails_unpublished(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost(['post_type' => 'page']));
+        Functions\when('get_post_type')->justReturn('page');
+        Functions\when('pll_get_post_language')->justReturn('it');
+        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'T', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X']);
+        Functions\when('update_field')->justReturn(false);
+        Functions\when('get_field')->justReturn('');
+        $statuses = [];
+        Functions\when('wp_update_post')->alias(function (array $args) use (&$statuses): int {
+            $statuses[] = $args['post_status'] ?? null;
+            return 99;
+        });
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_process_translation(99, 100, 'en');
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('origin_failed', $result->get_error_code());
+        $this->assertNotContains('publish', $statuses);
     }
 
     /** The field belongs to articles and pages only. */

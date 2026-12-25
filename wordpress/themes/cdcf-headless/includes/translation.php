@@ -445,6 +445,14 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     // replaced nothing, so the record stays as it is.
     if (!empty($update) && cdcf_records_translation_origin($source->post_type)) {
         cdcf_record_translation_origin((int) $post_id, $source_lang);
+        // Read back: without its mark, or with the review of the text now
+        // replaced, readers would not be told that this is a translation.
+        if ((string) get_field('translated_from', $post_id) !== $source_lang || get_field('translation_reviewed', $post_id)) {
+            return cdcf_unsaved_translation((int) $post_id, $target_lang, new WP_Error(
+                'origin_failed',
+                'The translation\'s original language could not be recorded.'
+            ));
+        }
     }
 
     // Copy featured image, using the translated media ID for this language.

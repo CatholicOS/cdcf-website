@@ -40,6 +40,19 @@ function cdcf_record_translation_origin(int $post_id, string $source_lang): void
 }
 
 /**
+ * Tick or untick a translation's "reviewed" box, writing only on a change.
+ *
+ * @return bool Whether the stored box is now as asked.
+ */
+function cdcf_set_translation_review(int $post_id, bool $reviewed): bool {
+    if ((bool) get_field('translation_reviewed', $post_id) !== $reviewed) {
+        $key = get_post_type($post_id) === 'page' ? CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY : CDCF_TRANSLATION_REVIEWED_FIELD_KEY;
+        update_field($key, $reviewed ? 1 : 0, $post_id);
+    }
+    return (bool) get_field('translation_reviewed', $post_id) === $reviewed;
+}
+
+/**
  * Make sure a translation carries its original's language, writing it (and so
  * clearing any review) only when the stored mark is missing or different.
  * Reads the mark back, since ACF's update_field() returns false both on a
