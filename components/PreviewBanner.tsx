@@ -1,16 +1,23 @@
-import { draftMode } from 'next/headers'
-import { getTranslations } from 'next-intl/server'
+'use client'
+
+import { useTranslations } from 'next-intl'
+import { PREVIEW_ROUTE_BASE } from '@/lib/preview-routes'
+import type { PreviewTarget } from '@/lib/wordpress/preview'
+import { usePathname } from '@/src/i18n/navigation'
 
 /**
- * Shown site-wide while a preview (draft mode) session is active. Renders
- * nothing otherwise. The exit link hits the API route directly (not a
- * localized page), so a plain anchor is correct here.
+ * Shown on the page a preview session is for: the route of its type, with its
+ * id or its slug (as `activePreviewId`). Every other page shows what is
+ * published, so it says nothing there. The exit link hits the API route
+ * directly (not a localized page), so a plain anchor is correct here.
  */
-export default async function PreviewBanner() {
-  const { isEnabled } = await draftMode()
-  if (!isEnabled) return null
-
-  const t = await getTranslations('preview')
+export default function PreviewBanner({ target }: { target: PreviewTarget }) {
+  const t = useTranslations('preview')
+  const path = decodeURIComponent(usePathname())
+  const previewed = [String(target.id), target.slug]
+    .filter(Boolean)
+    .map((segment) => `${PREVIEW_ROUTE_BASE[target.type]}/${segment}`)
+  if (!previewed.includes(path)) return null
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-cdcf-gold px-4 py-2 text-center text-sm font-medium text-cdcf-navy">

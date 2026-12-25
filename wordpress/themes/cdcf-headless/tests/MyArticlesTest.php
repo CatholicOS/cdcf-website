@@ -53,9 +53,12 @@ final class MyArticlesTest extends TestCase
         Functions\when('wp_get_attachment_image_url')->alias(static fn(int $id) => "https://cms.example.org/$id.jpg");
         Functions\when('wp_json_encode')->alias('json_encode');
         Functions\when('wp_strip_all_tags')->alias('strip_tags');
+        Functions\when('sanitize_text_field')->alias('strip_tags');
+        Functions\when('sanitize_textarea_field')->alias('strip_tags');
         Functions\when('wp_slash')->returnArg(1);
         Functions\when('clean_post_cache')->justReturn(null);
         Functions\when('get_post_modified_time')->justReturn('2026-12-25T00:00:00+00:00');
+        Functions\when('get_edit_post_link')->justReturn('https://cms.example.org/edit');
         Functions\when('get_permalink')->justReturn('https://www.example.org/blog/x');
         Functions\when('cdcf_new_article_language')->justReturn('it');
         Functions\when('rest_ensure_response')->returnArg(1);
@@ -143,16 +146,29 @@ final class MyArticlesTest extends TestCase
         $this->assertSame(['article_forbidden', 403], $this->refusal($get()));
     }
 
-    public function test_an_article_changed_in_wordpress_is_not_editable_here(): void
+    public function test_a_copy_of_a_substack_post_is_not_editable_here(): void
+    {
+        $post = $this->article();
+        $this->meta['5:substack_url'] = 'https://example.substack.com/p/x';
+        $this->assertSame([true, false], [cdcf_present_my_article($post)['substack'], cdcf_present_my_article($post)['editable']]);
+        $this->assertSame(['edit_on_substack', 409], $this->refusal(cdcf_rest_my_articles_get($this->request(['id' => 5]))));
+        $this->assertSame(['edit_on_substack', 409], $this->refusal($this->save(['lossless' => true])));
+    }
+
+    public function test_an_article_from_wordpress_is_saved_only_when_nothing_is_lost(): void
     {
         $post = $this->article();
         $post->post_content = '<!-- wp:gallery -->';
 
-        $this->assertFalse(cdcf_present_my_article($post)['editable']);
+        $read = cdcf_rest_my_articles_get($this->request(['id' => 5]));
+        $this->assertSame([true, false], [$read['editable'], $read['web_edited']]);
         $this->assertSame(['edit_in_wordpress', 409], $this->refusal($this->save()));
         $this->article([], false);
         $this->meta = [];
         $this->assertSame(['edit_in_wordpress', 409], $this->refusal($this->save()));
+
+        $this->assertTrue($this->save(['lossless' => true])['web_edited']);
+        $this->assertSame('New', $this->save()['title'], 'as any other from then on');
     }
 
     public function test_a_save_stores_the_draft_and_stays_editable(): void
@@ -167,6 +183,15 @@ final class MyArticlesTest extends TestCase
         $this->assertNotSame($before, $saved['version']);
         $this->assertSame([], $this->translated);
         $this->assertSame(['get:cdcf_my_article_5', 'release:cdcf_my_article_5'], $this->wpdb->locks);
+    }
+
+    public function test_a_title_and_excerpt_not_changed_keep_their_formatting(): void
+    {
+        $this->article(['post_title' => 'On <em>Laudato si</em>', 'post_excerpt' => 'Faith &amp; <a href="/x">code</a>']);
+        $this->save(['title' => 'On Laudato si', 'excerpt' => 'Faith & code']);
+        $this->assertSame(['On <em>Laudato si</em>', 'Faith &amp; <a href="/x">code</a>'], [$this->posts[5]->post_title, $this->posts[5]->post_excerpt]);
+        $this->save(['title' => 'On Laudato', 'excerpt' => '']);
+        $this->assertSame(['On Laudato', ''], [$this->posts[5]->post_title, $this->posts[5]->post_excerpt]);
     }
 
     public function test_a_draft_can_be_emptied_and_nothing_else(): void
@@ -357,8 +382,7 @@ final class MyArticlesTest extends TestCase
         Functions\expect('wp_trash_post')->never();
         $changes = [
             'article_not_found'     => fn() => $this->posts[5]->post_author = 8,
-            'edit_in_wordpress'     => fn() => $this->posts[5]->post_content = '<p>more</p>',
-            'article_changed'       => fn() => $this->posts[5]->post_title = 'Other',
+            'article_changed'       => fn() => $this->posts[5]->post_content = '<p>more</p>',
             // Published and withdrawn: a draft again, as it was.
             'article_not_deletable' => fn() => $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '1',
         ];

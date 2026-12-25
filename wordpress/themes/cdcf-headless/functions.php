@@ -766,6 +766,7 @@ add_action('rest_api_init', function () {
                 'action'     => ['type' => 'string', 'default' => 'save', 'enum' => CDCF_MY_ARTICLE_ACTIONS, 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
                 'publish_at' => ['type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
                 'translate'  => ['type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean', 'validate_callback' => 'rest_validate_request_arg'],
+                'lossless'   => ['type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean', 'validate_callback' => 'rest_validate_request_arg'],
             ],
         ],
         [

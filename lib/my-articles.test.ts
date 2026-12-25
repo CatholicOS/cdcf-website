@@ -14,6 +14,7 @@ describe('parseArticleSave', () => {
     expect(parseArticleSave({ ...body, status: 'publish' })).toEqual({
       ...body,
       action: 'save',
+      lossless: false,
       publish_at: '',
       translate: false,
     })
