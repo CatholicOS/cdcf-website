@@ -1,0 +1,75 @@
+import { useState } from 'react'
+import type { ArticleForm } from '@/components/articles/useArticleForm'
+import type { UnsavedChanges } from '@/components/articles/useUnsavedChanges'
+import {
+  articleErrorKey,
+  type ArticleErrorKey,
+  type ArticleSave,
+  type ArticleSaved,
+  type MyArticleFull,
+} from '@/lib/my-articles'
+import { jsonInit, reviewFetch } from '@/lib/review-client'
+
+export type ArticleChange = Pick<
+  ArticleSave,
+  'action' | 'publish_at' | 'translate'
+>
+export type SaveState =
+  | { kind: 'idle' | 'saving' }
+  | { kind: 'saved'; queued: string[]; translationFailed: boolean }
+  | { kind: 'error'; key: ArticleErrorKey }
+
+/** Save the form, and optionally publish, schedule or withdraw the article. */
+export function useArticleSave(
+  article: MyArticleFull,
+  form: ArticleForm,
+  unsaved: UnsavedChanges,
+  onSaved: (article: MyArticleFull) => void
+) {
+  const [status, setStatus] = useState<SaveState>({ kind: 'idle' })
+  const saving = status.kind === 'saving'
+
+  /** Answers whether it was saved. */
+  const save = async (change: ArticleChange): Promise<boolean> => {
+    if (!form.editor || saving) return false
+    const text = form.read()
+    const saved = unsaved.startSave()
+    setStatus({ kind: 'saving' })
+    const body: ArticleSave = {
+      version: article.version,
+      title: text.title.trim(),
+      content: text.content,
+      excerpt: text.excerpt.trim(),
+      cover_id: text.cover?.id ?? 0,
+      ...change,
+    }
+    const result = await reviewFetch<ArticleSaved>(
+      `/api/my-articles/${article.id}`,
+      jsonInit('PATCH', body)
+    )
+    if (!result.ok) {
+      setStatus({
+        kind: 'error',
+        key: articleErrorKey(result.status, result.code),
+      })
+      return false
+    }
+    onSaved(result.data)
+    saved()
+    setStatus({
+      kind: 'saved',
+      queued: result.data.queued,
+      translationFailed: result.data.translation_failed,
+    })
+    return true
+  }
+
+  return {
+    status,
+    saving,
+    save,
+    /** The author writes on: the last outcome no longer applies. */
+    clear: () =>
+      setStatus((prev) => (prev.kind === 'saving' ? prev : { kind: 'idle' })),
+  }
+}

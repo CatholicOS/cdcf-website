@@ -171,6 +171,7 @@ final class ScheduledPublishTest extends TestCase
         Functions\when('cdcf_enqueue_all_translations')->justReturn(['source_lang' => 'en', 'queued' => ['it'], 'errors' => ['x']]);
         $this->assertFalse(cdcf_queue_requested_translations(5));
         $this->assertSame('de,fr', $this->meta);
+        $this->assertSame(['get:cdcf_my_article_5', 'release:cdcf_my_article_5'], $this->wpdb->locks);
 
         $down = ['fr'];
         $tried = [];
@@ -189,12 +190,11 @@ final class ScheduledPublishTest extends TestCase
     {
         Functions\when('error_log')->justReturn(true);
         Functions\when('cdcf_translate_all_caller_denied')->justReturn(new WP_Error('rest_forbidden', 'x'));
-        // On time, by the queue's worker or WP-Cron: decided when scheduled.
-        Functions\when('get_current_user_id')->justReturn(0);
-        cdcf_translate_on_publish('future', 'draft', $this->post);
+        Functions\when('add_action')->justReturn(true);
+        // On time, by the queue's worker, whose account is not asked.
+        cdcf_translate_on_publish('publish', 'future', $this->post);
         $this->assertSame('1', $this->meta);
 
-        Functions\when('get_current_user_id')->justReturn(7);
         cdcf_translate_on_publish('future', 'pending', $this->post);
         $this->assertSame('', $this->meta);
     }

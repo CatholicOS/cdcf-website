@@ -269,6 +269,14 @@ final class MyArticlesTest extends TestCase
         $this->assertSame(['article_published', 409], $this->refusal($this->save(['action' => 'schedule'])));
     }
 
+    public function test_a_save_in_the_last_minute_does_not_publish_early(): void
+    {
+        $this->article(['post_status' => 'future', 'post_date_gmt' => gmdate('Y-m-d H:i:s', time() + 30)]);
+        $this->assertSame(['invalid_date', 400], $this->refusal($this->save()));
+        $this->assertSame('future', $this->posts[5]->post_status);
+        $this->assertSame('draft', $this->save(['action' => 'draft'])['status']);
+    }
+
     public function test_a_schedule_needs_a_coming_time_and_the_right_to_publish(): void
     {
         $this->article();

@@ -184,28 +184,33 @@ function cdcf_rest_my_articles_get(WP_REST_Request $request) {
  * same time cannot both pass the version check.
  */
 function cdcf_rest_my_articles_update(WP_REST_Request $request) {
-    $saved = cdcf_with_article_lock((int) $request['id'], 2, static fn () => cdcf_save_my_article($request))
-        ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
-    if (is_wp_error($saved)) {
-        return $saved;
-    }
+    return cdcf_with_article_lock((int) $request['id'], 2, static function () use ($request) {
+        $saved = cdcf_save_my_article($request);
+        return is_wp_error($saved) ? $saved : rest_ensure_response(
+            cdcf_present_my_article_full($saved) + cdcf_translate_saved_article($saved, (bool) $request['translate'])
+        );
+    }) ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
+}
 
-    $queued = [];
-    $failed = false;
-    // One not yet public is translated when it goes public.
-    if ($request['translate'] && $saved->post_status === 'publish') {
-        $result = cdcf_translate_all_caller_denied($saved->ID) ?? cdcf_enqueue_all_translations($saved->ID);
-        $failed = is_wp_error($result) || $result['errors'] !== [];
-        $queued = is_wp_error($result) ? [] : $result['queued'];
-        if (!$failed) {
-            // What an earlier publication could not queue is now queued too.
-            delete_post_meta($saved->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
-        }
+/**
+ * Queue the translations asked for with a save. One not yet public is
+ * translated when it goes public.
+ *
+ * @return array{queued: list<string>, translation_failed: bool}
+ */
+function cdcf_translate_saved_article(WP_Post $saved, bool $translate): array {
+    if (!$translate || $saved->post_status !== 'publish') {
+        return ['queued' => [], 'translation_failed' => false];
     }
-    return rest_ensure_response(cdcf_present_my_article_full($saved) + [
-        'queued'             => $queued,
-        'translation_failed' => $failed,
-    ]);
+    $result = cdcf_translate_all_caller_denied($saved->ID) ?? cdcf_enqueue_all_translations($saved->ID);
+    if (is_wp_error($result)) {
+        return ['queued' => [], 'translation_failed' => true];
+    }
+    if ($result['errors'] === []) {
+        // What an earlier publication could not queue is now queued too.
+        delete_post_meta($saved->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
+    }
+    return ['queued' => $result['queued'], 'translation_failed' => $result['errors'] !== []];
 }
 
 /** The post dates for a publication time; WordPress ignores a draft's without `edit_date`. */
@@ -231,6 +236,10 @@ function cdcf_article_next_status(WP_Post $post, string $action, string $publish
         return [current_user_can('publish_post', $post->ID) ? 'publish' : 'pending', cdcf_article_dates(time())];
     }
     if ($action !== 'schedule') {
+        // WordPress would publish it at once, before its time.
+        if ($status === 'future' && $post->post_date_gmt <= gmdate('Y-m-d H:i:s', time() + MINUTE_IN_SECONDS)) {
+            return new WP_Error('invalid_date', 'The article is about to be published: choose another time, or publish it now.', ['status' => 400]);
+        }
         return [$status, []];
     }
     if ($status === 'publish') {

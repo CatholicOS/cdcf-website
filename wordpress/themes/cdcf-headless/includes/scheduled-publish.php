@@ -88,14 +88,16 @@ function cdcf_schedule_publish_job(string $new, string $old, WP_Post $post): voi
  *
  * Whoever schedules or publishes it answers for the request, which may be a
  * contributor's: without the right to translate it, the request is dropped.
- * The queue's worker, publishing on time, carries out what was allowed then.
+ * One already scheduled was allowed then, whoever publishes it: on time that
+ * is the queue's worker, with an account of its own.
  */
 function cdcf_translate_on_publish(string $new, string $old, WP_Post $post): void {
     if (!in_array($new, ['future', 'publish'], true) || $old === 'publish'
         || (string) get_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, true) !== '1') {
         return;
     }
-    if (get_current_user_id() > 0 && cdcf_translate_all_caller_denied($post->ID) !== null) {
+    $allowed = $old === 'future' && $new === 'publish';
+    if (!$allowed && get_current_user_id() > 0 && cdcf_translate_all_caller_denied($post->ID) !== null) {
         delete_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META);
         error_log("[cdcf-publish] article {$post->ID} was not translated: its publisher may not translate it");
         return;
@@ -119,10 +121,17 @@ function cdcf_translate_on_publish(string $new, string $old, WP_Post $post): voi
  * Queue the translations a published article still asks for. The request is
  * dropped once every language is accepted; until then it holds '1' for all of
  * them, or the ones still missing ("de,fr"), so none is translated twice.
+ * Under the editor's lock, so that two attempts, or an attempt and a save,
+ * never work on the same request.
  *
  * @return bool Whether nothing is left to queue.
  */
 function cdcf_queue_requested_translations(int $post_id): bool {
+    return cdcf_with_article_lock($post_id, 10, static fn (): bool => cdcf_queue_missing_translations($post_id)) ?? false;
+}
+
+/** The work of cdcf_queue_requested_translations(), under its lock. */
+function cdcf_queue_missing_translations(int $post_id): bool {
     $wanted = (string) get_post_meta($post_id, CDCF_TRANSLATE_ON_PUBLISH_META, true);
     if ($wanted === '' || get_post_status($post_id) !== 'publish') {
         return true;
