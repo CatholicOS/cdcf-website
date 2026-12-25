@@ -90,11 +90,12 @@ function cdcf_article_was_never_public(WP_Post $post): bool {
 }
 
 /**
- * Whether its author may delete it here: a draft that was never public. Not
- * with the trash turned off, when WordPress would delete it for good.
+ * Whether its author may delete it here: a draft that was never public. Only
+ * where the trash keeps it for the 30 days that the website promises; turned
+ * off, WordPress would delete it for good.
  */
 function cdcf_article_is_deletable(WP_Post $post): bool {
-    return EMPTY_TRASH_DAYS > 0
+    return EMPTY_TRASH_DAYS >= 30
         && $post->post_status === 'draft'
         && cdcf_article_was_never_public($post)
         && current_user_can('delete_post', $post->ID);
@@ -214,7 +215,8 @@ function cdcf_rest_my_articles_create(WP_REST_Request $request) {
     }
     pll_set_post_language($id, $lang);
     update_post_meta($id, CDCF_WEB_EDITOR_META, cdcf_article_hash(''));
-    update_post_meta($id, CDCF_ARTICLE_WAS_PUBLIC_META, '0');
+    // Never over the '1' of one that wp-admin published meanwhile.
+    add_post_meta($id, CDCF_ARTICLE_WAS_PUBLIC_META, '0', true);
     return new WP_REST_Response(['id' => $id], 201);
 }
 
@@ -279,7 +281,12 @@ function cdcf_trash_my_draft(int $post_id, string $version) {
         // The trash gives it a date, which would leave this unknown once restored.
         update_post_meta($post_id, CDCF_ARTICLE_WAS_PUBLIC_META, '0');
         if (wp_trash_post($post_id)) {
-            return true;
+            if ($wpdb->query('COMMIT') !== false) {
+                return true;
+            }
+            $wpdb->query('ROLLBACK');
+            clean_post_cache($post_id);
+            return new WP_Error('article_not_deleted', 'The article could not be deleted.', ['status' => 500]);
         }
         // Stored before the update that failed. A time left behind would later
         // have WordPress empty the draft from the trash too early.
