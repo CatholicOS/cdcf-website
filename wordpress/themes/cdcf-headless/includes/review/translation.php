@@ -19,6 +19,9 @@ const CDCF_REVIEW_TRANSLATION_JOB  = 'cdcf_review_translation';
 /** Followed by the language: `{source, title, content}`. */
 const CDCF_REVIEW_TRANSLATION_META = '_cdcf_review_translation_';
 
+/** A longer description is left in its own language, so that one submission cannot keep the queue busy. */
+const CDCF_REVIEW_TRANSLATION_MAX  = 20000;
+
 /** Identifies the text a translation was made from. */
 function cdcf_review_translation_source(object $post): string {
     return hash('sha256', $post->post_title . "\0" . $post->post_content);
@@ -34,7 +37,7 @@ function cdcf_review_queue_translations(int $project_id): void {
     }
     try {
         $post = get_post($project_id);
-        if (!$post) {
+        if (!$post || mb_strlen($post->post_content) > CDCF_REVIEW_TRANSLATION_MAX) {
             return;
         }
         $source      = cdcf_review_translation_source($post);
@@ -86,15 +89,14 @@ function cdcf_review_translate_submission(int $project_id, string $lang, string 
     $held = [];
     $name = cdcf_review_submitter_name($project_id);
     $out  = [];
-    foreach (cdcf_review_translation_batches($post) as $batch) {
-        $strings = [];
-        foreach ($batch as $key => $text) {
-            $strings[$key] = cdcf_review_hold_personal($text, $name, $held);
-            if ($strings[$key] === null) {
-                error_log("[cdcf-review] submission {$project_id} not translated: its text could not be checked");
-                return true;
-            }
-        }
+    // Before the text is cut into parts, which could cut a number in two.
+    $title   = cdcf_review_hold_personal($post->post_title, $name, $held);
+    $content = cdcf_review_hold_personal($post->post_content, $name, $held);
+    if ($title === null || $content === null) {
+        error_log("[cdcf-review] submission {$project_id} not translated: its text could not be checked");
+        return true;
+    }
+    foreach (cdcf_review_translation_batches($title, $content) as $strings) {
         $answer = cdcf_openai_translate(
             $strings,
             CDCF_LOCALE_NAMES[$source_lang] ?? $source_lang,
@@ -141,10 +143,10 @@ function cdcf_review_translate_submission(int $project_id, string $lang, string 
  *
  * @return list<array<string, string>>
  */
-function cdcf_review_translation_batches(object $post): array {
+function cdcf_review_translation_batches(string $title, string $content): array {
     $parts = [];
     $part  = null;
-    foreach (explode("\n", str_replace("\r\n", "\n", $post->post_content)) as $line) {
+    foreach (explode("\n", str_replace("\r\n", "\n", $content)) as $line) {
         if ($part !== null && mb_strlen($part) + mb_strlen($line) >= CDCF_TRANSLATION_CHUNK_CHARS) {
             $parts[] = $part;
             $part    = null;
@@ -153,7 +155,7 @@ function cdcf_review_translation_batches(object $post): array {
     }
     $parts[] = (string) $part;
 
-    $batches = [['title' => $post->post_title]];
+    $batches = [['title' => $title]];
     foreach ($parts as $i => $text) {
         $batches[$i]["content_{$i}"] = $text;
     }
@@ -186,7 +188,7 @@ function cdcf_review_hold_personal(string $text, string $name, array &$held): ?s
     $patterns = [
         '\{\{P\d+\}\}', // A lookalike in the text itself.
         '[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}.\-]+\.\p{L}{2,}',
-        '(?<![\p{L}\p{N}])\+?\(?\p{Nd}(?:[\h\p{Cf}\p{Pd}.()\/]{0,3}\p{Nd}){6,}(?![\p{L}\p{N}])',
+        '(?<![\p{L}\p{N}])\+?\(?\p{Nd}(?:[\h\v\p{Cf}\p{Pd}.()\/]{0,3}\p{Nd}){6,}(?![\p{L}\p{N}])',
     ];
     if ($names) {
         $patterns[] = '(?<![\p{L}\p{N}])(?:' . implode('|', $names) . ')(?![\p{L}\p{N}])';

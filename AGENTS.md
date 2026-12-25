@@ -359,7 +359,8 @@ translation that loses one is not stored. Results are private post meta, shown
 in the workspace with the original one click away; an edited submission shows
 only the original, and is not translated again. Nothing more is sent once the
 project is decided or withdrawn, and nothing at all unless the form that sent it
-showed the notice (`translation_notice`). The forms and the privacy policy (foundation-docs) describe this:
+showed the notice (`translation_notice`) and the description has at most 20,000
+characters. The forms and the privacy policy (foundation-docs) describe this:
 change them together.
 
 Submitters follow their review at `/[lang]/submission-status/[id]` with no

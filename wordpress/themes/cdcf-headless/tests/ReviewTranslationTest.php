@@ -94,6 +94,16 @@ final class ReviewTranslationTest extends TestCase
         $this->assertSame($text, cdcf_review_restore_personal($sent, $sent, $held));
     }
 
+    public function test_a_number_over_two_lines_is_held_even_where_the_text_is_cut(): void
+    {
+        $line = str_repeat('a', CDCF_TRANSLATION_CHUNK_CHARS - 10);
+        $this->post->post_content = "$line +39 06\n1234 567";
+        $this->assertTrue($this->translate());
+        $this->assertStringNotContainsString('+39', implode('', $this->sent));
+        $this->assertStringNotContainsString('1234', implode('', $this->sent));
+        $this->assertStringEndsWith("+39 06\n1234 567", cdcf_review_translations($this->post)['en']['content']);
+    }
+
     public function test_a_decision_or_an_edit_during_the_work_stops_it(): void
     {
         $line = str_repeat('a', 3000);
@@ -226,6 +236,10 @@ final class ReviewTranslationTest extends TestCase
         $manager->answer = false;
         cdcf_review_queue_translations(40);
         $this->assertCount(6, $manager->jobs, 'an outage costs one attempt');
+
+        $this->post->post_content = str_repeat('a', CDCF_REVIEW_TRANSLATION_MAX + 1);
+        cdcf_review_queue_translations(40);
+        $this->assertCount(6, $manager->jobs, 'too long');
     }
 
     public function test_the_job_translates_and_asks_again_after_a_failure(): void
