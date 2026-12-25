@@ -689,7 +689,7 @@ final class ProcessTranslationTest extends TestCase
      *
      * @return array<int, array{string, mixed, int}> Writes to the origin field.
      */
-    private function originWrites(array $source, array|WP_Error $openai): array
+    private function originWrites(array $source, array|WP_Error $openai, bool $succeeds = true): array
     {
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->fakePost($source));
@@ -698,8 +698,13 @@ final class ProcessTranslationTest extends TestCase
         Functions\when('get_post_type')->justReturn($source['post_type'] ?? 'post');
 
         $writes = [];
+        $stored = [];
+        Functions\when('get_field')->alias(function (string $name) use (&$stored) {
+            return $stored[$name] ?? '';
+        });
         Functions\when('update_field')->alias(
-            function (string $field, $value, int $post_id) use (&$writes): bool {
+            function (string $field, $value, int $post_id) use (&$writes, &$stored): bool {
+                $stored[str_replace(['field_page_', 'field_'], '', $field)] = $value;
                 if (str_ends_with($field, 'translated_from')) {
                     $writes[] = [$field, $value, $post_id];
                 }
@@ -708,7 +713,7 @@ final class ProcessTranslationTest extends TestCase
         );
         $this->allowAllFunctionsToExist();
 
-        cdcf_process_translation(99, 100, 'en');
+        $this->assertSame($succeeds, cdcf_process_translation(99, 100, 'en') === true);
 
         return $writes;
     }
@@ -741,18 +746,54 @@ final class ProcessTranslationTest extends TestCase
         Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'T', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X']);
         Functions\when('update_field')->justReturn(false);
         Functions\when('get_field')->justReturn('');
-        $statuses = [];
-        Functions\when('wp_update_post')->alias(function (array $args) use (&$statuses): int {
-            $statuses[] = $args['post_status'] ?? null;
-            return 99;
-        });
+        Functions\when('get_post_status')->justReturn('publish');
+        // The text readers see is not replaced either.
+        Functions\expect('wp_update_post')->never();
         $this->allowAllFunctionsToExist();
 
         $result = cdcf_process_translation(99, 100, 'en');
 
         $this->assertInstanceOf(WP_Error::class, $result);
         $this->assertSame('origin_failed', $result->get_error_code());
-        $this->assertNotContains('publish', $statuses);
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public static function savedOrNot(): array
+    {
+        return ['the new text is saved' => [true], 'saving fails' => [false]];
+    }
+
+    /** New text is never public under the review of the old one. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('savedOrNot')]
+    public function test_the_review_is_cleared_before_the_text_and_restored_when_saving_fails(bool $saves): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost(['post_type' => 'page']));
+        Functions\when('get_post_type')->justReturn('page');
+        Functions\when('get_post_status')->justReturn('publish');
+        Functions\when('pll_get_post_language')->justReturn('it');
+        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'T', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X']);
+        // A reviewed source: its own marks are not the translation's.
+        Functions\when('get_field_objects')->justReturn([
+            ['name' => 'translation_reviewed', 'type' => 'true_false', 'value' => true],
+        ]);
+        update_field('field_page_translated_from', 'de', 99);
+        update_field('field_page_translation_reviewed', 1, 99);
+        $during = null;
+        Functions\when('wp_update_post')->alias(function () use (&$during, $saves) {
+            $during = [get_field('translated_from', 99), (bool) get_field('translation_reviewed', 99)];
+            return $saves ? 99 : new WP_Error('db', 'Down');
+        });
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_process_translation(99, 100, 'en');
+
+        $this->assertSame($saves, $result === true);
+        $this->assertSame(['it', false], $during);
+        $this->assertSame(
+            $saves ? ['it', false] : ['de', true],
+            [get_field('translated_from', 99), (bool) get_field('translation_reviewed', 99)]
+        );
     }
 
     /** The field belongs to articles and pages only. */
@@ -769,14 +810,14 @@ final class ProcessTranslationTest extends TestCase
     {
         $this->assertSame(
             [],
-            $this->originWrites([], new WP_Error('openai_error', 'Down'))
+            $this->originWrites([], new WP_Error('openai_error', 'Down'), false)
         );
     }
 
     /** An answer with no text in it leaves the article's text, and so its mark. */
     public function test_does_not_record_an_origin_when_no_text_was_translated(): void
     {
-        $this->assertSame([], $this->originWrites([], []));
+        $this->assertSame([], $this->originWrites([], [], false));
     }
 
     /** A job queued from a translation is refused before anything is sent. */

@@ -74,12 +74,15 @@ function cdcf_translate_link_under_lock(int $source_id, string $target_lang, int
  * @param object $source      The already-loaded source post (WP_Post-shaped).
  * @param int    $new_post_id The just-created translation of $source.
  * @param string $target_lang Polylang language slug of the new translation.
+ * @param bool   $check_rights Leave alone, with an error, a child translation
+ *                            the current user may not edit. Off for callers
+ *                            that may run without a user.
  * @return array{reparented:array<int,int>,errors:array<int,string>} IDs of the
  *         child translations that were re-parented, plus a message per child
  *         whose re-parenting failed (surfaced by callers alongside the other
  *         best-effort errors, same as the attachment-plumbing failures).
  */
-function cdcf_reparent_orphaned_child_translations($source, int $new_post_id, string $target_lang): array {
+function cdcf_reparent_orphaned_child_translations($source, int $new_post_id, string $target_lang, bool $check_rights = false): array {
     if (!function_exists('pll_get_post') || !is_post_type_hierarchical($source->post_type)) {
         return ['reparented' => [], 'errors' => []];
     }
@@ -101,6 +104,10 @@ function cdcf_reparent_orphaned_child_translations($source, int $new_post_id, st
         }
         if ((int) get_post_field('post_parent', $child_translation) !== 0) {
             continue; // already parented — possibly deliberately; leave it alone
+        }
+        if ($check_rights && !current_user_can('edit_post', $child_translation)) {
+            $errors[] = "No permission to re-parent orphaned child translation {$child_translation} under {$new_post_id}.";
+            continue;
         }
         $updated = wp_update_post(['ID' => $child_translation, 'post_parent' => $new_post_id]);
         if (!is_wp_error($updated) && $updated) {

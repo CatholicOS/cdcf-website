@@ -24,6 +24,9 @@ const CDCF_TRANSLATION_REVIEWED_FIELD_KEY = 'field_translation_reviewed';
 const CDCF_PAGE_TRANSLATED_FROM_FIELD_KEY      = 'field_page_translated_from';
 const CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY = 'field_page_translation_reviewed';
 
+/** Both fields by name: they belong to one translation, never copied to another. */
+const CDCF_TRANSLATION_ORIGIN_FIELDS = ['translated_from', 'translation_reviewed'];
+
 /** Whether translations of this type of post keep their original's language. */
 function cdcf_records_translation_origin(string $post_type): bool {
     return in_array($post_type, ['post', 'page'], true) && function_exists('update_field');
@@ -37,6 +40,39 @@ function cdcf_record_translation_origin(int $post_id, string $source_lang): void
     $page = get_post_type($post_id) === 'page';
     update_field($page ? CDCF_PAGE_TRANSLATED_FROM_FIELD_KEY : CDCF_TRANSLATED_FROM_FIELD_KEY, $source_lang, $post_id);
     update_field($page ? CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY : CDCF_TRANSLATION_REVIEWED_FIELD_KEY, 0, $post_id);
+}
+
+/**
+ * What a translation's two fields hold, to put back when its text could not
+ * be replaced after all.
+ *
+ * @return array{from: string, reviewed: bool}
+ */
+function cdcf_translation_origin_state(int $post_id): array {
+    return [
+        'from'     => (string) get_field('translated_from', $post_id),
+        'reviewed' => (bool) get_field('translation_reviewed', $post_id),
+    ];
+}
+
+/** Put back what cdcf_translation_origin_state() read, writing only changes. */
+function cdcf_restore_translation_origin(int $post_id, array $state): void {
+    if ((string) get_field('translated_from', $post_id) !== $state['from']) {
+        cdcf_record_translation_origin($post_id, $state['from']);
+    }
+    cdcf_set_translation_review($post_id, $state['reviewed']);
+}
+
+/**
+ * Mark a translation, before its text is replaced, as an automatic one that
+ * nobody has reviewed. Done first so that new text is never public under an
+ * old review or without its mark.
+ *
+ * @return bool Whether both fields are stored as they should be.
+ */
+function cdcf_prepare_translation_origin(int $post_id, string $source_lang): bool {
+    return cdcf_ensure_translation_origin($post_id, $source_lang)
+        && cdcf_set_translation_review($post_id, false);
 }
 
 /**

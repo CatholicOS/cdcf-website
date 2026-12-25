@@ -711,6 +711,21 @@ final class DeployTranslationHandlerTest extends TestCase
         $this->assertSame('review_failed', cdcf_rest_deploy_translation($this->makeRequest())->get_error_code());
     }
 
+    /** The old text is still there, and so is the review of it. */
+    public function test_the_review_is_restored_when_the_text_is_not_replaced(): void
+    {
+        $this->stubCommonFunctions();
+        $this->origin[500] = 'en';
+        $this->reviewed[500] = true;
+        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        $this->group = ['en' => 100, 'it' => 500];
+        Functions\when('wp_update_post')->justReturn(0);
+        $this->allowAllFunctionsToExist();
+
+        $this->assertSame('update_failed', cdcf_rest_deploy_translation($this->makeRequest())->get_error_code());
+        $this->assertTrue($this->reviewed[500]);
+    }
+
     /** A first deploy that stopped before adopting them is made good. */
     public function test_updating_a_page_adopts_child_translations_without_a_parent(): void
     {
@@ -733,6 +748,14 @@ final class DeployTranslationHandlerTest extends TestCase
         cdcf_rest_deploy_translation($this->makeRequest());
 
         $this->assertSame(['ID' => 501, 'post_parent' => 500], $updates[1]);
+
+        // A child the caller may not edit stays where it is.
+        $updates = [];
+        Functions\when('current_user_can')->alias(static fn (string $cap, $id = null): bool => $id !== 501);
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertCount(1, $updates);
+        $this->assertStringContainsString('No permission', $response['errors'][0]);
     }
 
     public function test_an_existing_translation_whose_origin_cannot_be_repaired_is_not_updated(): void

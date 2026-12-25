@@ -403,11 +403,32 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     if (isset($result['post_excerpt'])) $update['post_excerpt'] = sanitize_textarea_field($result['post_excerpt']);
 
     if (!empty($update)) {
+        // Marked before the text is saved, which on a published translation
+        // is what readers see at once. An answer with no text in it replaces
+        // nothing, so the marks stay as they are.
+        $origin_before = null;
+        if (cdcf_records_translation_origin($source->post_type)) {
+            $origin_before = cdcf_translation_origin_state((int) $post_id);
+            if (!cdcf_prepare_translation_origin((int) $post_id, $source_lang)) {
+                // The job is noted as failed first: "reviewed" cannot be
+                // ticked again while a translation is under way.
+                $failed = cdcf_unsaved_translation((int) $post_id, $target_lang, new WP_Error(
+                    'origin_failed',
+                    'The translation\'s original language could not be recorded.'
+                ));
+                cdcf_restore_translation_origin((int) $post_id, $origin_before);
+                return $failed;
+            }
+        }
         $update['ID'] = $post_id;
         // WordPress removes one level of slashes, which would damage code.
         $saved = wp_update_post(wp_slash($update), true);
         if (is_wp_error($saved)) {
-            return cdcf_unsaved_translation((int) $post_id, $target_lang, $saved);
+            $failed = cdcf_unsaved_translation((int) $post_id, $target_lang, $saved);
+            if ($origin_before !== null) {
+                cdcf_restore_translation_origin((int) $post_id, $origin_before);
+            }
+            return $failed;
         }
     }
 
@@ -433,25 +454,12 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         if ($field_objects) {
             foreach ($field_objects as $field) {
                 if (cdcf_is_translatable_acf_field($field)) continue;
+                if (in_array($field['name'], CDCF_TRANSLATION_ORIGIN_FIELDS, true)) continue;
                 $existing = get_field($field['name'], $post_id);
                 if (empty($existing) && !empty($field['value'])) {
                     update_field($field['name'], $field['value'], $post_id);
                 }
             }
-        }
-    }
-
-    // Record where the text came from. An answer with no text in it
-    // replaced nothing, so the record stays as it is.
-    if (!empty($update) && cdcf_records_translation_origin($source->post_type)) {
-        cdcf_record_translation_origin((int) $post_id, $source_lang);
-        // Read back: without its mark, or with the review of the text now
-        // replaced, readers would not be told that this is a translation.
-        if ((string) get_field('translated_from', $post_id) !== $source_lang || get_field('translation_reviewed', $post_id)) {
-            return cdcf_unsaved_translation((int) $post_id, $target_lang, new WP_Error(
-                'origin_failed',
-                'The translation\'s original language could not be recorded.'
-            ));
         }
     }
 
