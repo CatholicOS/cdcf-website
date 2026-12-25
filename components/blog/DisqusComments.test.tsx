@@ -9,7 +9,7 @@ const mount = async (shortname: string) => {
   vi.resetModules()
   vi.stubEnv('NEXT_PUBLIC_DISQUS_SHORTNAME', shortname)
   const { default: DisqusComments } = await import('./DisqusComments')
-  view = renderDom(<DisqusComments {...post} />)
+  view = renderDom(<DisqusComments slug={post.slug} title={post.title} />)
   return view.container
 }
 
