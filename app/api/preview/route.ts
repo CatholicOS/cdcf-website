@@ -2,7 +2,11 @@ import { cookies, draftMode } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { NextRequest } from 'next/server'
 import { secretMatches } from '@/lib/secret'
-import { PREVIEW_COOKIE, serializePreviewCookie } from '@/lib/wordpress/preview'
+import {
+  PREVIEW_COOKIE,
+  PREVIEW_MAX_AGE,
+  serializePreviewCookie,
+} from '@/lib/wordpress/preview'
 import { locales } from '@/src/i18n/routing'
 
 // Post types with a by-id preview route on the frontend, mapped to the
@@ -68,7 +72,7 @@ export async function GET(request: NextRequest) {
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
       path: '/',
-      maxAge: 60 * 60, // 1h; bounds an orphaned preview target if exit isn't hit
+      maxAge: PREVIEW_MAX_AGE, // 1h; bounds an orphaned preview target if exit isn't hit
     }
   )
 

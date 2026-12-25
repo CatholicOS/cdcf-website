@@ -9,6 +9,7 @@ import { cookies, draftMode } from 'next/headers'
 import {
   activePreviewId,
   getPreviewTarget,
+  PREVIEW_MAX_AGE,
   previewMatchesSlug,
   serializePreviewCookie,
   type PreviewTarget,
@@ -25,12 +26,15 @@ function setup(isEnabled: boolean, cookieValue?: string) {
 }
 
 beforeEach(() => {
+  vi.stubEnv('AUTH_SECRET', 'test-secret')
   draftModeMock.mockReset()
   cookiesMock.mockReset()
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
 })
 
 describe('previewMatchesSlug', () => {
@@ -46,13 +50,6 @@ describe('previewMatchesSlug', () => {
 
   it('returns false for an unrelated slug', () => {
     expect(previewMatchesSlug(target, 'other')).toBe(false)
-  })
-})
-
-describe('serializePreviewCookie', () => {
-  it('round-trips through JSON', () => {
-    const target: PreviewTarget = { id: 1, type: 'page', slug: 'about' }
-    expect(JSON.parse(serializePreviewCookie(target))).toEqual(target)
   })
 })
 
@@ -76,41 +73,53 @@ describe('getPreviewTarget', () => {
     })
   })
 
-  it('coerces a numeric-string id', async () => {
-    setup(true, JSON.stringify({ id: '42', type: 'post', slug: '' }))
-    expect(await getPreviewTarget()).toEqual({ id: 42, type: 'post', slug: '' })
+  it('refuses a cookie changed to another post, or not signed', async () => {
+    const target = { id: 42, type: 'post', slug: '' }
+    const [payload, signature] = serializePreviewCookie(target).split('.')
+    const other = Buffer.from(
+      Buffer.from(payload, 'base64url').toString().replace('42', '43')
+    ).toString('base64url')
+    for (const forged of [
+      `${other}.${signature}`,
+      `${other}.`,
+      other,
+      `${payload}.x`,
+      '',
+      '.',
+      JSON.stringify(target),
+    ]) {
+      setup(true, forged)
+      expect(await getPreviewTarget()).toBeNull()
+    }
   })
 
-  it('defaults a missing/non-string slug to empty string', async () => {
-    setup(true, JSON.stringify({ id: 5, type: 'post' }))
-    expect(await getPreviewTarget()).toEqual({ id: 5, type: 'post', slug: '' })
-  })
-
-  it('returns null for zero/NaN id', async () => {
-    setup(true, JSON.stringify({ id: 0, type: 'post', slug: '' }))
-    expect(await getPreviewTarget()).toBeNull()
-    setup(true, JSON.stringify({ id: 'abc', type: 'post', slug: '' }))
-    expect(await getPreviewTarget()).toBeNull()
-  })
-
-  it('returns null when type is not a string', async () => {
-    setup(true, JSON.stringify({ id: 5, type: 123, slug: '' }))
-    expect(await getPreviewTarget()).toBeNull()
-  })
-
-  it('logs and returns null on malformed JSON', async () => {
+  it('refuses every cookie when there is no signing key', async () => {
+    vi.stubEnv('AUTH_SECRET', '')
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    setup(true, '{not json')
+    setup(true, serializePreviewCookie({ id: 42, type: 'post', slug: '' }))
     expect(await getPreviewTarget()).toBeNull()
     expect(spy).toHaveBeenCalled()
+  })
+
+  it('ends after an hour, even if the browser keeps the cookie', async () => {
+    vi.useFakeTimers()
+    setup(true, serializePreviewCookie({ id: 42, type: 'post', slug: '' }))
+    vi.advanceTimersByTime(PREVIEW_MAX_AGE * 1000 - 1)
+    expect(await getPreviewTarget()).not.toBeNull()
+    vi.advanceTimersByTime(1)
+    expect(await getPreviewTarget()).toBeNull()
+  })
+
+  it('returns null for an id that is not one', async () => {
+    setup(true, serializePreviewCookie({ id: 0, type: 'post', slug: '' }))
+    expect(await getPreviewTarget()).toBeNull()
   })
 })
 
 describe('activePreviewId', () => {
-  const cookie = serializePreviewCookie({
-    id: 825,
-    type: 'post',
-    slug: 'hello',
+  let cookie: string
+  beforeEach(() => {
+    cookie = serializePreviewCookie({ id: 825, type: 'post', slug: 'hello' })
   })
 
   it('returns the draft id when previewing this type at this slug or id', async () => {

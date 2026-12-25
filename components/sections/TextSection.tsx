@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import LinkedHeadings from '@/components/LinkedHeadings'
 import FishBackground from './FishBackground'
@@ -6,6 +7,8 @@ import FishEasterEgg from './FishEasterEgg'
 interface TextSectionProps {
   heading: string
   body: string
+  /** Shown above the text. */
+  note?: ReactNode
   bgColor?: string
   width?: 'narrow' | 'medium' | 'full'
   showDivider?: boolean
@@ -17,6 +20,7 @@ interface TextSectionProps {
 export default function TextSection({
   heading,
   body,
+  note,
   bgColor,
   width = 'medium',
   showDivider = true,
@@ -49,6 +53,8 @@ export default function TextSection({
         )}
 
         {showDivider && <div className="cdcf-divider" />}
+
+        {note}
 
         {body && (
           <LinkedHeadings

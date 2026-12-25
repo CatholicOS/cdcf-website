@@ -938,4 +938,21 @@ final class SubstackImportTest extends TestCase
         $this->assertSame('import_running', $result->get_error_code());
         $this->assertSame(0, $this->inserts);
     }
+
+    /** Cleaning up after a failure is not a withdrawal by an editor. */
+    public function test_an_unfinished_translation_is_deleted_without_being_remembered(): void
+    {
+        $hook = 'cdcf_remember_deleted_substack_article';
+        add_action('before_delete_post', $hook);
+        $during = null;
+        Functions\when('wp_delete_post')->alias(function (int $id, bool $force) use (&$during, $hook): bool {
+            $during = [$id, $force, has_action('before_delete_post', $hook)];
+            return true;
+        });
+
+        cdcf_discard_unfinished_translation(55);
+
+        $this->assertSame([55, true, false], $during);
+        $this->assertNotFalse(has_action('before_delete_post', $hook));
+    }
 }

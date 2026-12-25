@@ -6,7 +6,7 @@ const LINK =
   'font-medium text-cdcf-navy underline underline-offset-2 hover:text-cdcf-gold'
 
 /**
- * Tells readers that an article was translated automatically, and from which
+ * Tells readers that an article or page was translated automatically, and from which
  * language, with a link to the original when it is public: on Substack if it
  * was published there (`substackUrl`), otherwise on this site.
  */
@@ -29,11 +29,11 @@ export default function TranslationNote({
           </a>
         </>
       ) : (
-        origin.slug && (
+        origin.path && (
           <>
             {' '}
             <Link
-              href={`/blog/${origin.slug}`}
+              href={origin.path}
               locale={origin.locale}
               hrefLang={origin.locale}
               className={LINK}

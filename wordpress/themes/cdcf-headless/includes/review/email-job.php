@@ -7,6 +7,8 @@ defined('ABSPATH') || exit;
 
 class CDCF_Review_Email_Job extends \Soderlind\RedisQueue\Jobs\Abstract_Base_Job
 {
+    use CDCF_Counts_Attempts;
+
     protected int $timeout = 30;
     protected int $retry_attempts = 3;
     protected array $retry_backoff = [60, 300, 900];
@@ -14,24 +16,6 @@ class CDCF_Review_Email_Job extends \Soderlind\RedisQueue\Jobs\Abstract_Base_Job
     public function get_job_type()
     {
         return CDCF_REVIEW_EMAIL_JOB;
-    }
-
-    /**
-     * redis-queue retries a job as a new one whose own attempt count
-     * starts again at zero, so that count never reaches the limit and a
-     * job that keeps failing retries forever. Count the attempts in the
-     * payload instead, which the retried job carries over.
-     */
-    public function should_retry($exception, $attempt)
-    {
-        $attempt = max((int) $attempt, (int) ($this->payload['_cdcf_attempt'] ?? 0) + 1);
-        $this->payload['_cdcf_attempt'] = $attempt;
-        return parent::should_retry($exception, $attempt);
-    }
-
-    public function get_retry_delay($attempt)
-    {
-        return parent::get_retry_delay(max((int) $attempt, (int) ($this->payload['_cdcf_attempt'] ?? 0)));
     }
 
     public function execute()
@@ -49,7 +33,14 @@ class CDCF_Review_Email_Job extends \Soderlind\RedisQueue\Jobs\Abstract_Base_Job
             }
             return $this->success();
         }
-        if (is_array($member)) {
+        $notice    = $this->get_payload_value('notice');
+        if (is_array($notice)) {
+            // A general notice's email (includes/notices/notice-emails.php).
+            $sent = cdcf_notice_deliver_email(
+                (int) ($notice['user_id'] ?? 0),
+                (int) ($notice['notice_id'] ?? 0)
+            ) !== 'failed';
+        } elseif (is_array($member)) {
             // A member email: built now, so the stored job holds only ids.
             $sent = cdcf_review_deliver_member_email(
                 (int) ($member['user_id'] ?? 0),

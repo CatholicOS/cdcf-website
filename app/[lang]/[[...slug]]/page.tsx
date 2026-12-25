@@ -4,6 +4,7 @@ import { setRequestLocale } from 'next-intl/server'
 import {
   getPage,
   getPagePreview,
+  getPageTranslationOrigin,
   getPostBySlug,
   getProjects,
   getSponsors,
@@ -14,7 +15,9 @@ import {
 } from '@/lib/wordpress/api'
 import { canonicalAbsoluteUrl, canonicalRedirectPath } from '@/lib/canonical'
 import { activePreviewId } from '@/lib/wordpress/preview'
-import PageRenderer from '@/components/sections/PageRenderer'
+import PageRenderer, {
+  TEXT_TEMPLATES,
+} from '@/components/sections/PageRenderer'
 import { getBlogEntries } from '@/lib/blog-list'
 
 interface PageProps {
@@ -104,6 +107,7 @@ export default async function CatchAllPage({ params }: PageProps) {
     childPages,
     donatableProjects,
     events,
+    origin,
   ] = await Promise.all([
     template === 'Blog' ? getBlogEntries(lang) : Promise.resolve(null),
     template === 'Projects' ? getProjects(lang) : Promise.resolve([]),
@@ -119,6 +123,9 @@ export default async function CatchAllPage({ params }: PageProps) {
     template === 'Home' || template === 'Blog' || template === 'Events'
       ? getEvents(lang)
       : Promise.resolve([]),
+    TEXT_TEMPLATES.includes(template)
+      ? getPageTranslationOrigin(page.databaseId, { draft: usePreview })
+      : Promise.resolve(null),
   ])
 
   return (
@@ -136,6 +143,7 @@ export default async function CatchAllPage({ params }: PageProps) {
       donatableProjects={donatableProjects}
       locale={lang}
       events={events}
+      origin={origin}
     />
   )
 }

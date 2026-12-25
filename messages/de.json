@@ -328,7 +328,8 @@
     "editMyBio": "Meine Bio bearbeiten",
     "projectReview": "Projektprüfung",
     "noticesIn": "Hinweise auf",
-    "noticesFollow": "Die Sprache, in der ich surfe"
+    "noticesFollow": "Die Sprache, in der ich surfe",
+    "myArticles": "Meine Artikel"
   },
   "MyBio": {
     "title": "Meine Bio bearbeiten",
@@ -535,6 +536,7 @@
       "pagination": "Seiten",
       "pushLabel": "Benachrichtigungen auf dem Telefon",
       "pushUnsupported": "In diesem Browser nicht verfügbar. Fügen Sie auf einem iPhone die Website zuerst zum Home-Bildschirm hinzu.",
+      "pushOff": "Benachrichtigungen auf dem Telefon sind auf dieser Website derzeit nicht verfügbar.",
       "pushDenied": "In diesem Browser blockiert. Erlauben Sie Benachrichtigungen für diese Website in den Website-Einstellungen des Browsers.",
       "pushResume": "Beim Abmelden ausgeschaltet. Tippen, um sie wieder einzuschalten.",
       "event": {
@@ -731,8 +733,150 @@
     "unreadMarker": "Ungelesen",
     "empty": "Keine Benachrichtigungen.",
     "markAllRead": "Alle als gelesen markieren",
+    "remove": "Entfernen",
+    "removeFailed": "Die Benachrichtigung konnte nicht entfernt werden. Versuchen Sie es erneut.",
+    "removeHint": "Beim Entfernen verschwindet eine Benachrichtigung nur aus Ihrer Liste. Die Bewertung, die Diskussion oder der Artikel bleibt unverändert, und andere Mitglieder sehen ihre Benachrichtigungen weiterhin.",
     "pagination": "Seiten",
     "newer": "Neuere",
     "older": "Ältere"
+  },
+  "NotificationSettings": {
+    "title": "Benachrichtigungseinstellungen",
+    "settings": "Einstellungen",
+    "back": "Benachrichtigungen",
+    "intro": "Wählen Sie, welche Benachrichtigungen Sie auch auf dem Telefon und per E-Mail erhalten. Die Glocke zeigt immer alles.",
+    "kind": "Benachrichtigung",
+    "save": "Speichern",
+    "saving": "Wird gespeichert…",
+    "saved": "Gespeichert.",
+    "partly": "Einige dieser Benachrichtigungen betreffen Sie nicht mehr, daher wurden Ihre Einstellungen dafür nicht gespeichert.",
+    "failed": "Die Einstellungen konnten nicht gespeichert werden. Ihre Auswahl ist noch da: Versuchen Sie es erneut.",
+    "expired": "Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an, um Ihre Einstellungen zu ändern.",
+    "deviceTitle": "Benachrichtigungen auf diesem Gerät",
+    "deviceIntro": "Der Schalter gilt nur für dieses Gerät. Die Auswahl oben gilt für Ihr Konto, auf jedem Gerät, auf dem der Schalter eingeschaltet ist.",
+    "channels": {
+      "push": "Telefon",
+      "email": "E-Mail"
+    },
+    "kinds": {
+      "decisions": {
+        "label": "Vorschläge und Entscheidungen",
+        "hint": "Neue Vorschläge und Empfehlungen, erfasste Entscheidungen, von einem Administrator veröffentlichte Projekte"
+      },
+      "answers": {
+        "label": "Antworten der Einreichenden",
+        "hint": "Die einreichende Person beantwortet eine Frage"
+      },
+      "replies_to_me": {
+        "label": "Antworten auf meine Bewertungen",
+        "hint": "Jemand antwortet auf eine von Ihnen verfasste Bewertung"
+      },
+      "discussion": {
+        "label": "Diskussion und andere Antworten",
+        "hint": "Beiträge in der Diskussion eines Projekts, Antworten auf Bewertungen anderer Mitglieder"
+      },
+      "reviews": {
+        "label": "Bewertungen und Stimmen",
+        "hint": "Neue und bearbeitete Bewertungen, geänderte Stimmen"
+      },
+      "attachments": {
+        "label": "Anhänge und Fragen",
+        "hint": "Hinzugefügte Dateien, Fragen an die einreichende Person"
+      },
+      "articles": {
+        "label": "Neue Artikel",
+        "hint": "Ein neuer Artikel in Ihrer Sprache"
+      },
+      "translations": {
+        "label": "Meine Übersetzungen",
+        "hint": "Eine Übersetzung Ihrer Inhalte ist fertig oder fehlgeschlagen"
+      }
+    }
+  },
+  "MyArticles": {
+    "title": "Meine Artikel",
+    "intro": "Schreiben Sie Artikel für den Blog. Einen Entwurf sehen nur Sie und die Redaktion der Website.",
+    "new": "Neuer Artikel",
+    "language": "Sprache",
+    "createFailed": "Der Artikel konnte nicht angelegt werden. Bitte versuchen Sie es erneut.",
+    "empty": "Sie haben noch keine Artikel geschrieben.",
+    "untitled": "Ohne Titel",
+    "view": "Ansehen",
+    "edit": "Artikel bearbeiten",
+    "inWordPress": "Wird in WordPress bearbeitet",
+    "notWriter": "Mit Ihrem Konto können keine Artikel geschrieben werden.",
+    "expired": "Ihre Sitzung ist abgelaufen.",
+    "pagination": "Artikelseiten",
+    "newer": "Neuere",
+    "older": "Ältere",
+    "status": {
+      "draft": "Entwurf",
+      "pending": "Wartet auf Prüfung",
+      "future": "Geplant",
+      "publish": "Veröffentlicht"
+    }
+  },
+  "ArticleEditor": {
+    "title": "Titel",
+    "cover": "Titelbild",
+    "coverAdd": "Titelbild hinzufügen",
+    "coverReplace": "Ersetzen",
+    "coverRemove": "Entfernen",
+    "excerpt": "Zusammenfassung",
+    "excerptHint": "Ein oder zwei Sätze, die in der Artikelliste und beim Teilen des Artikels erscheinen.",
+    "text": "Text",
+    "toolbar": "Textformatierung",
+    "image": "Bild einfügen",
+    "imageFile": "Bilddatei (PNG, JPEG, WebP oder GIF, bis 5 MB)",
+    "imageAlt": "Beschreibung",
+    "imageAltHint": "Beschreiben Sie, was das Bild zeigt, für Leser, die es nicht sehen können.",
+    "upload": "Hochladen",
+    "uploading": "Wird hochgeladen…",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "saveDraft": "Entwurf speichern",
+    "draftSaved": "Entwurf gespeichert.",
+    "leaveUnsaved": "Ihre letzten Änderungen konnten in diesem Browser nicht aufbewahrt werden. Ohne Speichern verlassen?",
+    "kept": "Nicht gespeicherte Änderungen bleiben in diesem Browser erhalten.",
+    "restored": "Ihre nicht gespeicherten Änderungen vom <when></when> wurden wiederhergestellt.",
+    "conflict": "Dieser Browser enthält nicht gespeicherte Änderungen vom <when></when>, aber der Artikel wurde seitdem gespeichert, vielleicht auf einem anderen Gerät.",
+    "useUnsaved": "Nicht gespeicherte Änderungen verwenden",
+    "discard": "Nicht gespeicherte Änderungen verwerfen",
+    "saving": "Wird gespeichert…",
+    "update": "Änderungen speichern",
+    "saved": "Gespeichert.",
+    "queued": "Übersetzungen eingereiht: {langs}.",
+    "translationFailed": "Der Artikel wurde gespeichert, aber nicht alle Übersetzungen konnten gestartet werden.",
+    "preview": "Vorschau",
+    "view": "Ansehen",
+    "backToDraft": "Zurück zum Entwurf",
+    "publish": "Veröffentlichen…",
+    "submit": "Zur Prüfung einreichen…",
+    "changeTime": "Zeitpunkt ändern…",
+    "publishTitle": "Diesen Artikel veröffentlichen",
+    "submitTitle": "Diesen Artikel zur Prüfung einreichen",
+    "publishNow": "Jetzt veröffentlichen",
+    "publishLater": "Für später planen",
+    "publishAt": "Datum und Uhrzeit",
+    "timeZone": "Ihre Zeitzone: {zone}",
+    "publishNotice": "Bei der Veröffentlichung werden Leser benachrichtigt, die der Website in dieser Sprache folgen.",
+    "submitNotice": "Die Redaktion liest ihn und veröffentlicht ihn.",
+    "translate": "Bei der Veröffentlichung in die anderen Sprachen übersetzen",
+    "publishConfirm": "Jetzt veröffentlichen",
+    "scheduleConfirm": "Planen",
+    "submitConfirm": "Einreichen",
+    "retranslate": "Diese Fassung in die anderen Sprachen übersetzen",
+    "retranslateHint": "Ersetzt die vorhandenen Übersetzungen, außer den als geprüft markierten.",
+    "errors": {
+      "expired": "Ihre Sitzung ist abgelaufen.",
+      "changed": "Dieser Artikel wurde inzwischen an anderer Stelle geändert. Kopieren Sie Ihren Text und laden Sie die Seite neu.",
+      "inWordPress": "Dieser Artikel wurde in WordPress geändert. Bitte bearbeiten Sie ihn dort weiter.",
+      "incomplete": "Geben Sie dem Artikel zuerst einen Titel und einen Text.",
+      "date": "Wählen Sie einen Zeitpunkt, der mindestens einige Minuten entfernt ist und innerhalb eines Jahres liegt.",
+      "tooLarge": "Das Bild ist größer als 5 MB.",
+      "imageType": "Wählen Sie ein PNG-, JPEG-, WebP- oder GIF-Bild.",
+      "tooLong": "Der Artikel ist zu lang zum Speichern.",
+      "generic": "Etwas ist schiefgelaufen, und wir können nicht bestätigen, dass Ihre Änderungen gespeichert wurden. Bitte versuchen Sie es erneut."
+    }
   }
 }

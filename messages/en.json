@@ -328,7 +328,8 @@
     "editMyBio": "Edit my bio",
     "projectReview": "Project review",
     "noticesIn": "Notices in",
-    "noticesFollow": "The language I browse in"
+    "noticesFollow": "The language I browse in",
+    "myArticles": "My articles"
   },
   "MyBio": {
     "title": "Edit my bio",
@@ -535,6 +536,7 @@
       "pagination": "Pages",
       "pushLabel": "Phone notifications",
       "pushUnsupported": "Not available in this browser. On an iPhone, add the site to the Home Screen first.",
+      "pushOff": "Phone notifications are not available on this site at the moment.",
       "pushDenied": "Blocked in this browser. Allow notifications for this site in the browser's site settings.",
       "pushResume": "Turned off when you signed out. Tap to turn them on again.",
       "event": {
@@ -731,8 +733,150 @@
     "unreadMarker": "Unread",
     "empty": "No notifications.",
     "markAllRead": "Mark all read",
+    "remove": "Remove",
+    "removeFailed": "The notification could not be removed. Try again.",
+    "removeHint": "Removing a notification only clears it from your list. The review, discussion or article is not affected, and other members still see theirs.",
     "pagination": "Pages",
     "newer": "Newer",
     "older": "Older"
+  },
+  "NotificationSettings": {
+    "title": "Notification settings",
+    "settings": "Settings",
+    "back": "Notifications",
+    "intro": "Choose which notifications also reach your phone and your email. The bell always shows everything.",
+    "kind": "Notification",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "partly": "Some of these notifications no longer apply to you, so your choices for them were not saved.",
+    "failed": "The settings could not be saved. Your choices are still here: try again.",
+    "expired": "Your session has expired. Sign in again to change your settings.",
+    "deviceTitle": "Phone notifications on this device",
+    "deviceIntro": "The switch is for this device only. The choices above apply to your account, on every device where the switch is on.",
+    "channels": {
+      "push": "Phone",
+      "email": "Email"
+    },
+    "kinds": {
+      "decisions": {
+        "label": "Submissions and decisions",
+        "hint": "New submissions and referrals, recorded decisions, projects published by an administrator"
+      },
+      "answers": {
+        "label": "Submitter's answers",
+        "hint": "The submitter answers a question"
+      },
+      "replies_to_me": {
+        "label": "Replies to my reviews",
+        "hint": "Someone replies to a review you wrote"
+      },
+      "discussion": {
+        "label": "Discussion and other replies",
+        "hint": "Posts in a project's discussion, replies to other members' reviews"
+      },
+      "reviews": {
+        "label": "Reviews and votes",
+        "hint": "New and edited reviews, changed votes"
+      },
+      "attachments": {
+        "label": "Attachments and questions",
+        "hint": "Files added, questions sent to the submitter"
+      },
+      "articles": {
+        "label": "New articles",
+        "hint": "A new article in your language"
+      },
+      "translations": {
+        "label": "My translations",
+        "hint": "A translation of your content is finished or has failed"
+      }
+    }
+  },
+  "MyArticles": {
+    "title": "My articles",
+    "intro": "Write articles for the blog. A draft is visible only to you and the site's editors.",
+    "new": "New article",
+    "language": "Language",
+    "createFailed": "The article could not be created. Please try again.",
+    "empty": "You have not written any articles yet.",
+    "untitled": "Untitled",
+    "view": "View",
+    "edit": "Edit article",
+    "inWordPress": "Edited in WordPress",
+    "notWriter": "Your account cannot write articles.",
+    "expired": "Your session has expired.",
+    "pagination": "Pages of articles",
+    "newer": "Newer",
+    "older": "Older",
+    "status": {
+      "draft": "Draft",
+      "pending": "Waiting for review",
+      "future": "Scheduled",
+      "publish": "Published"
+    }
+  },
+  "ArticleEditor": {
+    "title": "Title",
+    "cover": "Cover image",
+    "coverAdd": "Add a cover image",
+    "coverReplace": "Replace",
+    "coverRemove": "Remove",
+    "excerpt": "Summary",
+    "excerptHint": "One or two sentences, shown in the list of articles and when the article is shared.",
+    "text": "Text",
+    "toolbar": "Text formatting",
+    "image": "Insert image",
+    "imageFile": "Image file (PNG, JPEG, WebP or GIF, up to 5 MB)",
+    "imageAlt": "Description",
+    "imageAltHint": "Say what the image shows, for readers who cannot see it.",
+    "upload": "Upload",
+    "uploading": "Uploading…",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saveDraft": "Save draft",
+    "draftSaved": "Draft saved.",
+    "leaveUnsaved": "Your latest changes could not be kept in this browser. Leave without saving them?",
+    "kept": "Unsaved changes are kept in this browser.",
+    "restored": "Your unsaved changes from <when></when> were restored.",
+    "conflict": "This browser has unsaved changes from <when></when>, but the article has been saved since then, perhaps on another device.",
+    "useUnsaved": "Use the unsaved changes",
+    "discard": "Discard the unsaved changes",
+    "saving": "Saving…",
+    "update": "Save changes",
+    "saved": "Saved.",
+    "queued": "Translations have been queued: {langs}.",
+    "translationFailed": "The article was saved, but not all of its translations could be started.",
+    "preview": "Preview",
+    "view": "View",
+    "backToDraft": "Back to draft",
+    "publish": "Publish…",
+    "submit": "Submit for review…",
+    "changeTime": "Change time…",
+    "publishTitle": "Publish this article",
+    "submitTitle": "Submit this article for review",
+    "publishNow": "Publish now",
+    "publishLater": "Schedule for later",
+    "publishAt": "Date and time",
+    "timeZone": "Your time zone: {zone}",
+    "publishNotice": "When it is published, readers who follow the site in this language are notified.",
+    "submitNotice": "An editor will read it and publish it.",
+    "translate": "Translate it into the other languages when it is published",
+    "publishConfirm": "Publish now",
+    "scheduleConfirm": "Schedule",
+    "submitConfirm": "Submit",
+    "retranslate": "Translate this version into the other languages",
+    "retranslateHint": "This replaces the existing translations, except those marked as reviewed.",
+    "errors": {
+      "expired": "Your session has expired.",
+      "changed": "This article was changed elsewhere in the meantime. Copy your text, then reload the page.",
+      "inWordPress": "This article was changed in WordPress. Please continue editing it there.",
+      "incomplete": "Give the article a title and some text first.",
+      "date": "Choose a time at least a few minutes from now, within a year.",
+      "tooLarge": "The image is larger than 5 MB.",
+      "imageType": "Choose a PNG, JPEG, WebP or GIF image.",
+      "tooLong": "The article is too long to save.",
+      "generic": "Something went wrong, and we could not confirm that your changes were saved. Please try again."
+    }
   }
 }

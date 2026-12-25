@@ -328,7 +328,8 @@
     "editMyBio": "Modifier ma bio",
     "projectReview": "Évaluation des projets",
     "noticesIn": "Avis en",
-    "noticesFollow": "La langue dans laquelle je navigue"
+    "noticesFollow": "La langue dans laquelle je navigue",
+    "myArticles": "Mes articles"
   },
   "MyBio": {
     "title": "Modifier ma bio",
@@ -535,6 +536,7 @@
       "pagination": "Pages",
       "pushLabel": "Notifications sur le téléphone",
       "pushUnsupported": "Non disponible dans ce navigateur. Sur iPhone, ajoutez d'abord le site à l'écran d'accueil.",
+      "pushOff": "Les notifications sur téléphone ne sont pas disponibles sur ce site pour le moment.",
       "pushDenied": "Bloquées dans ce navigateur. Autorisez les notifications pour ce site dans les paramètres du site du navigateur.",
       "pushResume": "Désactivées lors de votre déconnexion. Touchez pour les réactiver.",
       "event": {
@@ -731,8 +733,150 @@
     "unreadMarker": "Non lue",
     "empty": "Aucune notification.",
     "markAllRead": "Tout marquer comme lu",
+    "remove": "Retirer",
+    "removeFailed": "La notification n'a pas pu être retirée. Réessayez.",
+    "removeHint": "Retirer une notification l'enlève seulement de votre liste. L'évaluation, la discussion ou l'article ne changent pas, et les autres membres voient toujours les leurs.",
     "pagination": "Pages",
     "newer": "Plus récentes",
     "older": "Plus anciennes"
+  },
+  "NotificationSettings": {
+    "title": "Paramètres de notification",
+    "settings": "Paramètres",
+    "back": "Notifications",
+    "intro": "Choisissez les notifications que vous recevez aussi sur votre téléphone et par e-mail. La cloche affiche toujours tout.",
+    "kind": "Notification",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré.",
+    "partly": "Certaines de ces notifications ne vous concernent plus : vos choix à leur sujet n'ont pas été enregistrés.",
+    "failed": "Les paramètres n'ont pas pu être enregistrés. Vos choix sont toujours là : réessayez.",
+    "expired": "Votre session a expiré. Reconnectez-vous pour modifier vos paramètres.",
+    "deviceTitle": "Notifications sur téléphone sur cet appareil",
+    "deviceIntro": "L'interrupteur ne concerne que cet appareil. Les choix ci-dessus s'appliquent à votre compte, sur chaque appareil où l'interrupteur est activé.",
+    "channels": {
+      "push": "Téléphone",
+      "email": "E-mail"
+    },
+    "kinds": {
+      "decisions": {
+        "label": "Propositions et décisions",
+        "hint": "Nouvelles propositions et recommandations, décisions enregistrées, projets publiés par un administrateur"
+      },
+      "answers": {
+        "label": "Réponses des proposants",
+        "hint": "Le proposant répond à une question"
+      },
+      "replies_to_me": {
+        "label": "Réponses à mes évaluations",
+        "hint": "Quelqu'un répond à une évaluation que vous avez écrite"
+      },
+      "discussion": {
+        "label": "Discussion et autres réponses",
+        "hint": "Messages dans la discussion d'un projet, réponses aux évaluations d'autres membres"
+      },
+      "reviews": {
+        "label": "Évaluations et votes",
+        "hint": "Évaluations nouvelles et modifiées, votes modifiés"
+      },
+      "attachments": {
+        "label": "Pièces jointes et questions",
+        "hint": "Fichiers ajoutés, questions envoyées au proposant"
+      },
+      "articles": {
+        "label": "Nouveaux articles",
+        "hint": "Un nouvel article dans votre langue"
+      },
+      "translations": {
+        "label": "Mes traductions",
+        "hint": "Une traduction de votre contenu est terminée ou a échoué"
+      }
+    }
+  },
+  "MyArticles": {
+    "title": "Mes articles",
+    "intro": "Écrivez des articles pour le blog. Un brouillon n'est visible que par vous et par les éditeurs du site.",
+    "new": "Nouvel article",
+    "language": "Langue",
+    "createFailed": "L'article n'a pas pu être créé. Veuillez réessayer.",
+    "empty": "Vous n'avez pas encore écrit d'article.",
+    "untitled": "Sans titre",
+    "view": "Voir",
+    "edit": "Modifier l'article",
+    "inWordPress": "À modifier dans WordPress",
+    "notWriter": "Votre compte ne permet pas d'écrire des articles.",
+    "expired": "Votre session a expiré.",
+    "pagination": "Pages d'articles",
+    "newer": "Plus récents",
+    "older": "Plus anciens",
+    "status": {
+      "draft": "Brouillon",
+      "pending": "En attente de relecture",
+      "future": "Programmé",
+      "publish": "Publié"
+    }
+  },
+  "ArticleEditor": {
+    "title": "Titre",
+    "cover": "Image de couverture",
+    "coverAdd": "Ajouter une image de couverture",
+    "coverReplace": "Remplacer",
+    "coverRemove": "Retirer",
+    "excerpt": "Résumé",
+    "excerptHint": "Une ou deux phrases, affichées dans la liste des articles et lors du partage de l'article.",
+    "text": "Texte",
+    "toolbar": "Mise en forme du texte",
+    "image": "Insérer une image",
+    "imageFile": "Fichier image (PNG, JPEG, WebP ou GIF, 5 Mo au maximum)",
+    "imageAlt": "Description",
+    "imageAltHint": "Dites ce que montre l'image, pour les lecteurs qui ne peuvent pas la voir.",
+    "upload": "Téléverser",
+    "uploading": "Téléversement…",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "saveDraft": "Enregistrer le brouillon",
+    "draftSaved": "Brouillon enregistré.",
+    "leaveUnsaved": "Vos dernières modifications n'ont pas pu être conservées dans ce navigateur. Quitter sans les enregistrer ?",
+    "kept": "Les modifications non enregistrées sont conservées dans ce navigateur.",
+    "restored": "Vos modifications non enregistrées du <when></when> ont été rétablies.",
+    "conflict": "Ce navigateur conserve des modifications non enregistrées du <when></when>, mais l'article a été enregistré depuis, peut-être sur un autre appareil.",
+    "useUnsaved": "Utiliser les modifications non enregistrées",
+    "discard": "Abandonner les modifications non enregistrées",
+    "saving": "Enregistrement…",
+    "update": "Enregistrer les modifications",
+    "saved": "Enregistré.",
+    "queued": "Traductions mises en file d'attente : {langs}.",
+    "translationFailed": "L'article a été enregistré, mais certaines traductions n'ont pas pu être lancées.",
+    "preview": "Aperçu",
+    "view": "Voir",
+    "backToDraft": "Remettre en brouillon",
+    "publish": "Publier…",
+    "submit": "Soumettre à relecture…",
+    "changeTime": "Changer l'heure…",
+    "publishTitle": "Publier cet article",
+    "submitTitle": "Soumettre cet article à relecture",
+    "publishNow": "Publier maintenant",
+    "publishLater": "Programmer pour plus tard",
+    "publishAt": "Date et heure",
+    "timeZone": "Votre fuseau horaire : {zone}",
+    "publishNotice": "À sa publication, les lecteurs qui suivent le site dans cette langue reçoivent une notification.",
+    "submitNotice": "Un éditeur le lira et le publiera.",
+    "translate": "Le traduire dans les autres langues lors de sa publication",
+    "publishConfirm": "Publier maintenant",
+    "scheduleConfirm": "Programmer",
+    "submitConfirm": "Soumettre",
+    "retranslate": "Traduire cette version dans les autres langues",
+    "retranslateHint": "Remplace les traductions existantes, sauf celles marquées comme relues.",
+    "errors": {
+      "expired": "Votre session a expiré.",
+      "changed": "Cet article a été modifié ailleurs entre-temps. Copiez votre texte, puis rechargez la page.",
+      "inWordPress": "Cet article a été modifié dans WordPress. Veuillez continuer à le modifier là-bas.",
+      "incomplete": "Donnez d'abord un titre et un texte à l'article.",
+      "date": "Choisissez une heure située au moins dans quelques minutes et dans un délai d'un an.",
+      "tooLarge": "L'image dépasse 5 Mo.",
+      "imageType": "Choisissez une image PNG, JPEG, WebP ou GIF.",
+      "tooLong": "L'article est trop long pour être enregistré.",
+      "generic": "Une erreur s'est produite et nous ne pouvons pas confirmer que vos modifications ont été enregistrées. Veuillez réessayer."
+    }
   }
 }

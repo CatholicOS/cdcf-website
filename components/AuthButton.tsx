@@ -56,10 +56,15 @@ async function departingSignedInAt(
 export default function AuthButton() {
   const { data: session, status } = useSession()
   const t = useTranslations('Auth')
+  const ts = useTranslations('NotificationSettings')
   const locale = useLocale()
+  const userKey = session?.user?.email ?? session?.user?.name ?? undefined
+  // Null when nobody is signed in.
+  const account = status === 'authenticated' ? (userKey ?? '') : null
   const [isOpen, setIsOpen] = useState(false)
   const [hasBioLink, setHasBioLink] = useState(false)
   const [hasReviewAccess, setHasReviewAccess] = useState(false)
+  const [isWriter, setIsWriter] = useState(false)
   const signingOut = useRef(false)
   const closeTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -109,16 +114,16 @@ export default function AuthButton() {
   // session is authenticated. The route is cheap (it short-circuits to
   // 200 for anon and for authenticated-but-not-linked users), so a
   // single fire-and-forget request keeps the dropdown decision off the
-  // hot path. We don't reset hasBioLink when the session disappears —
-  // the dropdown is gated on `session.user` below, so any stale `true`
-  // is invisible until the user signs in again, at which point the
-  // effect re-fires.
+  // hot path. Another tab can change the account while `status` stays
+  // 'authenticated', so the answer is dropped and asked again whenever
+  // the user changes; the same goes for the two checks below.
   useEffect(() => {
-    if (status !== 'authenticated') return
+    if (account === null) return
     const controller = new AbortController()
     fetch('/api/my-bio/check', { signal: controller.signal, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
+        if (controller.signal.aborted) return
         if (body && typeof body === 'object' && 'linked' in body) {
           setHasBioLink(Boolean(body.linked))
         }
@@ -126,16 +131,20 @@ export default function AuthButton() {
       .catch(() => {
         /* aborted or network error — leave hasBioLink as-is */
       })
-    return () => controller.abort()
-  }, [status])
+    return () => {
+      controller.abort()
+      setHasBioLink(false)
+    }
+  }, [account])
 
   // Same fire-and-forget pattern for council/Board review access.
   useEffect(() => {
-    if (status !== 'authenticated') return
+    if (account === null) return
     const controller = new AbortController()
     fetch('/api/review/me', { signal: controller.signal, cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((body) => {
+        if (controller.signal.aborted) return
         if (body && typeof body === 'object' && 'member' in body) {
           setHasReviewAccess(Boolean(body.member))
         }
@@ -143,11 +152,35 @@ export default function AuthButton() {
       .catch(() => {
         /* aborted or network error — leave hasReviewAccess as-is */
       })
-    return () => controller.abort()
-  }, [status])
+    return () => {
+      controller.abort()
+      setHasReviewAccess(false)
+    }
+  }, [account])
+
+  // And for those who may write articles.
+  useEffect(() => {
+    if (account === null) return
+    const controller = new AbortController()
+    fetch('/api/my-articles/check', {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (controller.signal.aborted) return
+        setIsWriter(body?.writer === true)
+      })
+      .catch(() => {
+        /* aborted or network error — leave isWriter as-is */
+      })
+    return () => {
+      controller.abort()
+      setIsWriter(false)
+    }
+  }, [account])
 
   // Tell WordPress the language this reader browses in, for notices.
-  const userKey = session?.user?.email ?? session?.user?.name ?? undefined
   useEffect(() => {
     if (status !== 'authenticated') return
     void recordBrowsingLanguage(locale, userKey)
@@ -239,6 +272,16 @@ export default function AuthButton() {
                 {t('editMyBio')}
               </Link>
             )}
+            {isWriter && (
+              <Link
+                href="/my-articles"
+                role="menuitem"
+                onClick={() => setIsOpen(false)}
+                className="block px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+              >
+                {t('myArticles')}
+              </Link>
+            )}
             {hasReviewAccess && (
               <Link
                 href="/review"
@@ -249,6 +292,14 @@ export default function AuthButton() {
                 {t('projectReview')}
               </Link>
             )}
+            <Link
+              href="/notifications/settings"
+              role="menuitem"
+              onClick={() => setIsOpen(false)}
+              className="block px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+            >
+              {ts('title')}
+            </Link>
             <ReaderLanguageChoice />
             {/*
               Form POST (not next-auth/react's signOut() or next/link or a

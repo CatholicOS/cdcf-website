@@ -307,6 +307,8 @@ services:
       - WP_GRAPHQL_URL=http://wordpress/graphql
       - WP_REST_URL=http://wordpress/wp-json
       - WP_PREVIEW_SECRET=${WP_PREVIEW_SECRET}
+      # Signs the preview cookie; without it no draft can be previewed.
+      - AUTH_SECRET=${AUTH_SECRET:-}
       - CDCF_CLIENT_IP_SECRET=${CDCF_CLIENT_IP_SECRET:-}
       - CDCF_DONATION_MAIL_SECRET=${CDCF_DONATION_MAIL_SECRET:-}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}

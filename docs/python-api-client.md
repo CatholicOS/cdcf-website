@@ -188,7 +188,9 @@ python scripts/cdcf_api.py submit-project \
 # Translate a post to another language via OpenAI
 python scripts/cdcf_api.py translate-post --source-id 255 --target-lang it
 
-# Deploy translated content to an existing post
+# Deploy translated content to an existing post. On articles and text pages,
+# readers are told that it was translated automatically; add --reviewed when
+# a person wrote or checked the text
 python scripts/cdcf_api.py deploy-translation \
   --source-id 255 \
   --target-lang it \

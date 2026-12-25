@@ -727,8 +727,57 @@ add_filter('determine_current_user', 'cdcf_zitadel_bearer_authenticate', 20);
 // /cdcf/v1/author-team-member endpoint; the bearer authenticator above
 // resolves the WP user from the Zitadel access token.
 require_once __DIR__ . '/includes/handlers/my-team-member.php';
+require_once __DIR__ . '/includes/handlers/my-articles.php';
 
 add_action('rest_api_init', function () {
+    $article_id = ['required' => true, 'type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'];
+    register_rest_route('cdcf/v1', '/my-articles', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_my_articles_list',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => ['page' => ['type' => 'integer', 'default' => 1, 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg']],
+        ],
+        [
+            'methods'             => 'POST',
+            'callback'            => 'cdcf_rest_my_articles_create',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => ['lang' => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg']],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/my-articles/(?P<id>\d+)', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_my_articles_get',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => ['id' => $article_id],
+        ],
+        [
+            'methods'             => 'PATCH',
+            'callback'            => 'cdcf_rest_my_articles_update',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => [
+                'id'         => $article_id,
+                'version'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+                'title'      => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+                'content'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'wp_kses_post', 'validate_callback' => 'rest_validate_request_arg'],
+                'excerpt'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_textarea_field', 'validate_callback' => 'rest_validate_request_arg'],
+                'cover_id'   => ['required' => true, 'type' => 'integer', 'minimum' => 0, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+                'action'     => ['type' => 'string', 'default' => 'save', 'enum' => CDCF_MY_ARTICLE_ACTIONS, 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
+                'publish_at' => ['type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+                'translate'  => ['type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean', 'validate_callback' => 'rest_validate_request_arg'],
+            ],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/my-articles/(?P<id>\d+)/images', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_my_articles_image',
+        'permission_callback' => 'cdcf_my_articles_permission',
+        'args'                => [
+            'id'  => $article_id,
+            'alt' => ['type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+        ],
+    ]);
     register_rest_route('cdcf/v1', '/my-team-member', [
         'methods'             => 'GET',
         'callback'            => 'cdcf_rest_get_my_team_member',
@@ -822,7 +871,9 @@ add_action('redis_queue_job_retried', 'cdcf_activity_on_job_retried', 10, 4);
 add_action('redis_queue_job_permanently_failed', 'cdcf_activity_on_job_permanently_failed', 10, 2);
 require_once __DIR__ . '/includes/handlers/notifications.php';
 require_once __DIR__ . '/includes/notices/reader-language.php';
+require_once __DIR__ . '/includes/notices/preferences.php';
 require_once __DIR__ . '/includes/notices/new-article.php';
+require_once __DIR__ . '/includes/scheduled-publish.php';
 // Composer runtime dependencies (minishlink/web-push), when installed.
 // A broken vendor/ must never take the CMS down: push just stays off.
 if (is_readable(__DIR__ . '/vendor/autoload.php')) {
@@ -836,21 +887,28 @@ require_once __DIR__ . '/includes/push/subscriptions.php';
 require_once __DIR__ . '/includes/push/strings.php';
 require_once __DIR__ . '/includes/push/send.php';
 add_action('cdcf_notification_written', 'cdcf_push_send_notices', 10, 4);
+require_once __DIR__ . '/includes/notices/notice-emails.php';
+add_action('cdcf_notification_written', 'cdcf_notice_send_emails', 20, 4);
 require_once __DIR__ . '/includes/handlers/push.php';
 require_once __DIR__ . '/includes/admin/review-access.php';
 // The queued email job needs the redis-queue plugin's base class, which
 // is loaded (plugins load before the theme) only when that plugin is
 // active; without it, review emails are sent inline.
 if (class_exists('Soderlind\\RedisQueue\\Jobs\\Abstract_Base_Job')) {
+    require_once __DIR__ . '/includes/job-attempts.php';
     require_once __DIR__ . '/includes/review/email-job.php';
     add_filter('redis_queue_create_job', 'cdcf_review_create_email_job', 10, 3);
     require_once __DIR__ . '/includes/review/translation-job.php';
     add_filter('redis_queue_create_job', 'cdcf_review_create_translation_job', 10, 3);
     require_once __DIR__ . '/includes/notices/notice-job.php';
     add_filter('redis_queue_create_job', 'cdcf_notice_create_job', 10, 3);
+    require_once __DIR__ . '/includes/scheduled-publish-job.php';
+    add_filter('redis_queue_create_job', 'cdcf_publish_create_job', 10, 3);
 }
 add_action('init', 'cdcf_new_article_maybe_upgrade');
 add_action('transition_post_status', 'cdcf_new_article_on_publish', 20, 3);
+add_action('transition_post_status', 'cdcf_schedule_publish_job', 20, 3);
+add_action('transition_post_status', 'cdcf_translate_on_publish', 30, 3);
 
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);
 add_action('init', 'cdcf_notifications_maybe_upgrade');
@@ -878,6 +936,7 @@ add_action('rest_api_init', function () {
         '/review/inbox'                           => ['GET', 'cdcf_rest_review_inbox', 'cdcf_rest_review_permission_view'],
         '/review/inbox/count'                     => ['GET', 'cdcf_rest_review_inbox_count', 'cdcf_rest_review_permission_view'],
         '/review/inbox/read'                      => ['POST', 'cdcf_rest_review_inbox_read', 'cdcf_rest_review_permission_view'],
+        '/review/inbox/remove'                    => ['POST', 'cdcf_rest_review_inbox_remove', 'cdcf_rest_review_permission_view'],
         '/review/projects'                       => ['GET', 'cdcf_rest_review_list_projects', 'cdcf_rest_review_permission_view'],
         '/review/projects/(?P<id>\d+)'           => ['GET', 'cdcf_rest_review_get_project', 'cdcf_rest_review_permission_view'],
         '/review/projects/(?P<id>\d+)/my-review' => ['PUT', 'cdcf_rest_review_put_my_review', 'cdcf_rest_review_permission_vote'],
@@ -923,6 +982,14 @@ add_action('rest_api_init', function () {
             'all' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
         ],
     ]);
+    register_rest_route('cdcf/v1', '/notifications/remove', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_notifications_remove',
+        'permission_callback' => $signed_in,
+        'args'                => [
+            'ids' => ['required' => true, 'type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 200, 'sanitize_callback' => 'cdcf_review_sanitize_id_list', 'validate_callback' => 'rest_validate_request_arg'],
+        ],
+    ]);
     register_rest_route('cdcf/v1', '/me/reader-language', [
         [
             'methods'             => 'GET',
@@ -937,6 +1004,21 @@ add_action('rest_api_init', function () {
                 'lang'   => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_key'],
                 'chosen' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
                 'follow' => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
+            ],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/me/notification-settings', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_notification_settings_get',
+            'permission_callback' => $signed_in,
+        ],
+        [
+            'methods'             => 'PUT',
+            'callback'            => 'cdcf_rest_notification_settings_put',
+            'permission_callback' => $signed_in,
+            'args'                => [
+                'settings' => ['required' => true, 'type' => 'object', 'sanitize_callback' => 'cdcf_sanitize_notification_settings', 'validate_callback' => 'rest_validate_request_arg'],
             ],
         ],
     ]);
@@ -2264,6 +2346,47 @@ add_action('acf/init', function () {
         'menu_order' => 0,
     ]);
 
+    // ── Automatic translation of pages: the same two fields as articles have ──
+
+    acf_add_local_field_group([
+        'key'   => 'group_page_translation',
+        'title' => 'Automatic Translation',
+        'fields' => [
+            [
+                'key'           => CDCF_PAGE_TRANSLATED_FROM_FIELD_KEY,
+                'label'         => 'Automatically translated from',
+                'name'          => 'translated_from',
+                'type'          => 'select',
+                'choices'       => CDCF_LOCALE_NAMES,
+                'allow_null'    => 1,
+                'default_value' => '',
+                'instructions'  => 'Filled in by the AI translation. Readers of a text page see a note with a link to the original.',
+                'show_in_graphql' => true,
+                'show_in_rest' => true,
+            ],
+            [
+                'key'           => CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY,
+                'label'         => 'Reviewed by a person',
+                'name'          => 'translation_reviewed',
+                'type'          => 'true_false',
+                'instructions'  => 'Tick once a person has reviewed this translation: readers no longer see the note. Translating again unticks it.',
+                'default_value' => 0,
+                'conditional_logic' => [
+                    [['field' => CDCF_PAGE_TRANSLATED_FROM_FIELD_KEY, 'operator' => '!=empty']],
+                ],
+                'show_in_graphql' => true,
+                'show_in_rest' => true,
+            ],
+        ],
+        'location' => [
+            [['param' => 'post_type', 'operator' => '==', 'value' => 'page']],
+        ],
+        'show_in_graphql' => true,
+        'graphql_field_name' => 'pageTranslation',
+        'graphql_types' => ['Page'],
+        'menu_order' => 20,
+    ]);
+
     // ── Contact Page Specific Fields ──
 
     acf_add_local_field_group([
@@ -2917,10 +3040,14 @@ add_action('wp_ajax_cdcf_ai_translate', 'cdcf_ajax_ai_translate');
 require_once __DIR__ . '/includes/translation-status.php';
 require_once __DIR__ . '/includes/translation-origin.php';
 // "Reviewed by a person" cannot be ticked while a translation is in progress.
-add_filter('acf/prepare_field/key=field_translation_reviewed', 'cdcf_lock_review_while_translating');
-add_filter('acf/validate_value/key=field_translation_reviewed', 'cdcf_validate_review_while_translating', 10, 2);
+foreach ([CDCF_TRANSLATION_REVIEWED_FIELD_KEY, CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY] as $cdcf_key) {
+    add_filter("acf/prepare_field/key={$cdcf_key}", 'cdcf_lock_review_while_translating');
+    add_filter("acf/validate_value/key={$cdcf_key}", 'cdcf_validate_review_while_translating', 10, 2);
+}
+unset($cdcf_key);
 add_filter('update_post_metadata', 'cdcf_refuse_review_while_translating', 10, 4);
 add_filter('rest_pre_insert_post', 'cdcf_rest_refuse_review_while_translating', 10, 2);
+add_filter('rest_pre_insert_page', 'cdcf_rest_refuse_review_while_translating', 10, 2);
 require_once __DIR__ . '/includes/translation.php';
 // Through a wrapper, because WP-Cron runs a job once: its failure is final.
 add_action('cdcf_async_translate', 'cdcf_async_translate_once', 10, 3);
@@ -2997,6 +3124,7 @@ add_action('rest_api_init', function () {
             'target_lang' => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
             'title'       => ['required' => false, 'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
             'content'     => ['required' => true,  'type' => 'string'],
+            'reviewed'    => ['required' => false, 'type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean'],
         ],
     ]);
 

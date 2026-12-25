@@ -57,6 +57,16 @@ final class ReviewInboxHandlerTest extends TestCase
         $this->assertSame([7], $this->caughtUp);
     }
 
+    public function test_an_inbox_that_cannot_be_read_is_an_error(): void
+    {
+        Functions\when('cdcf_review_inbox')->justReturn(null);
+
+        $out = cdcf_rest_review_inbox($this->request(['page' => 1]));
+
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame(500, $out->get_error_data()['status']);
+    }
+
     public function test_count(): void
     {
         $this->assertSame(['unread' => 3], cdcf_rest_review_inbox_count($this->request([])));
@@ -97,5 +107,27 @@ final class ReviewInboxHandlerTest extends TestCase
         $this->assertSame('cdcf_review_sanitize_id_list', $args['/review/inbox/read']['event_ids']['sanitize_callback']);
         $this->assertSame(200, $args['/review/inbox/read']['event_ids']['maxItems']);
         $this->assertSame('rest_sanitize_boolean', $args['/review/inbox/read']['all']['sanitize_callback']);
+    }
+
+    public function test_remove_hides_the_caller_s_and_answers_the_unread_total(): void
+    {
+        $hidden = [];
+        Functions\when('cdcf_review_hide_notifications')->alias(function (int $uid, array $ids) use (&$hidden): int {
+            $hidden[] = [$uid, $ids];
+            return 2;
+        });
+
+        $this->assertSame(['unread' => 3], cdcf_rest_review_inbox_remove($this->request(['event_ids' => [4, 5]])));
+        $this->assertSame([[7, [4, 5]]], $hidden);
+    }
+
+    public function test_remove_refuses_no_ids_or_too_many_and_reports_a_failure(): void
+    {
+        foreach ([[], range(1, 201)] as $ids) {
+            $this->assertSame(400, cdcf_rest_review_inbox_remove($this->request(['event_ids' => $ids]))->get_error_data()['status']);
+        }
+        Functions\when('cdcf_review_hide_notifications')->justReturn(false);
+        $this->assertSame(500, cdcf_rest_review_inbox_remove($this->request(['event_ids' => [4]]))->get_error_data()['status']);
+        $this->assertSame('cdcf_review_sanitize_id_list', cdcf_review_route_args()['/review/inbox/remove']['event_ids']['sanitize_callback']);
     }
 }

@@ -328,7 +328,8 @@
     "editMyBio": "Editar a minha bio",
     "projectReview": "Revisão de projetos",
     "noticesIn": "Avisos em",
-    "noticesFollow": "O idioma em que navego"
+    "noticesFollow": "O idioma em que navego",
+    "myArticles": "Os meus artigos"
   },
   "MyBio": {
     "title": "Editar a minha bio",
@@ -535,6 +536,7 @@
       "pagination": "Páginas",
       "pushLabel": "Notificações no telemóvel",
       "pushUnsupported": "Não disponível neste navegador. Num iPhone, adicione primeiro o site ao ecrã principal.",
+      "pushOff": "De momento, as notificações no telemóvel não estão disponíveis neste site.",
       "pushDenied": "Bloqueadas neste navegador. Permita as notificações para este site nas definições do site do navegador.",
       "pushResume": "Foram desativadas quando terminou a sessão. Toque para as voltar a ativar.",
       "event": {
@@ -731,8 +733,150 @@
     "unreadMarker": "Não lida",
     "empty": "Nenhuma notificação.",
     "markAllRead": "Marcar todas como lidas",
+    "remove": "Remover",
+    "removeFailed": "Não foi possível remover a notificação. Tente novamente.",
+    "removeHint": "Remover uma notificação apenas a retira da sua lista. A revisão, a discussão ou o artigo não são afetados, e os outros membros continuam a ver as suas.",
     "pagination": "Páginas",
     "newer": "Mais recentes",
     "older": "Mais antigas"
+  },
+  "NotificationSettings": {
+    "title": "Definições de notificações",
+    "settings": "Definições",
+    "back": "Notificações",
+    "intro": "Escolha as notificações que também recebe no telemóvel e por email. O sino mostra sempre tudo.",
+    "kind": "Notificação",
+    "save": "Guardar",
+    "saving": "A guardar…",
+    "saved": "Guardado.",
+    "partly": "Algumas destas notificações já não se aplicam a si, pelo que as suas escolhas para elas não foram guardadas.",
+    "failed": "Não foi possível guardar as definições. As suas escolhas continuam aqui: tente novamente.",
+    "expired": "A sua sessão expirou. Inicie sessão novamente para alterar as definições.",
+    "deviceTitle": "Notificações no telemóvel neste dispositivo",
+    "deviceIntro": "O interruptor é apenas para este dispositivo. As escolhas acima aplicam-se à sua conta, em todos os dispositivos onde o interruptor está ligado.",
+    "channels": {
+      "push": "Telemóvel",
+      "email": "Email"
+    },
+    "kinds": {
+      "decisions": {
+        "label": "Propostas e decisões",
+        "hint": "Novas propostas e indicações, decisões registadas, projetos publicados por um administrador"
+      },
+      "answers": {
+        "label": "Respostas dos proponentes",
+        "hint": "O proponente responde a uma pergunta"
+      },
+      "replies_to_me": {
+        "label": "Respostas às minhas revisões",
+        "hint": "Alguém responde a uma revisão que escreveu"
+      },
+      "discussion": {
+        "label": "Discussão e outras respostas",
+        "hint": "Mensagens na discussão de um projeto, respostas às revisões de outros membros"
+      },
+      "reviews": {
+        "label": "Revisões e votos",
+        "hint": "Revisões novas e editadas, votos alterados"
+      },
+      "attachments": {
+        "label": "Anexos e perguntas",
+        "hint": "Ficheiros adicionados, perguntas enviadas ao proponente"
+      },
+      "articles": {
+        "label": "Novos artigos",
+        "hint": "Um novo artigo no seu idioma"
+      },
+      "translations": {
+        "label": "As minhas traduções",
+        "hint": "Uma tradução do seu conteúdo terminou ou falhou"
+      }
+    }
+  },
+  "MyArticles": {
+    "title": "Os meus artigos",
+    "intro": "Escreva artigos para o blog. Um rascunho só é visível para si e para os editores do site.",
+    "new": "Novo artigo",
+    "language": "Idioma",
+    "createFailed": "Não foi possível criar o artigo. Tente novamente.",
+    "empty": "Ainda não escreveu nenhum artigo.",
+    "untitled": "Sem título",
+    "view": "Ver",
+    "edit": "Editar artigo",
+    "inWordPress": "Edita-se no WordPress",
+    "notWriter": "A sua conta não permite escrever artigos.",
+    "expired": "A sua sessão expirou.",
+    "pagination": "Páginas de artigos",
+    "newer": "Mais recentes",
+    "older": "Mais antigos",
+    "status": {
+      "draft": "Rascunho",
+      "pending": "A aguardar revisão",
+      "future": "Agendado",
+      "publish": "Publicado"
+    }
+  },
+  "ArticleEditor": {
+    "title": "Título",
+    "cover": "Imagem de capa",
+    "coverAdd": "Adicionar uma imagem de capa",
+    "coverReplace": "Substituir",
+    "coverRemove": "Remover",
+    "excerpt": "Resumo",
+    "excerptHint": "Uma ou duas frases, mostradas na lista de artigos e quando o artigo é partilhado.",
+    "text": "Texto",
+    "toolbar": "Formatação do texto",
+    "image": "Inserir imagem",
+    "imageFile": "Ficheiro de imagem (PNG, JPEG, WebP ou GIF, até 5 MB)",
+    "imageAlt": "Descrição",
+    "imageAltHint": "Diga o que a imagem mostra, para os leitores que não podem vê-la.",
+    "upload": "Enviar imagem",
+    "uploading": "A enviar…",
+    "cancel": "Cancelar",
+    "save": "Guardar",
+    "saveDraft": "Guardar rascunho",
+    "draftSaved": "Rascunho guardado.",
+    "leaveUnsaved": "Não foi possível manter as últimas alterações neste navegador. Sair sem as guardar?",
+    "kept": "As alterações por guardar são mantidas neste navegador.",
+    "restored": "As suas alterações por guardar de <when></when> foram recuperadas.",
+    "conflict": "Este navegador tem alterações por guardar de <when></when>, mas o artigo foi guardado desde então, talvez noutro dispositivo.",
+    "useUnsaved": "Usar as alterações por guardar",
+    "discard": "Descartar as alterações por guardar",
+    "saving": "A guardar…",
+    "update": "Guardar alterações",
+    "saved": "Guardado.",
+    "queued": "Traduções colocadas em fila: {langs}.",
+    "translationFailed": "O artigo foi guardado, mas não foi possível iniciar todas as traduções.",
+    "preview": "Pré-visualizar",
+    "view": "Ver",
+    "backToDraft": "Voltar a rascunho",
+    "publish": "Publicar…",
+    "submit": "Enviar para revisão…",
+    "changeTime": "Alterar a hora…",
+    "publishTitle": "Publicar este artigo",
+    "submitTitle": "Enviar este artigo para revisão",
+    "publishNow": "Publicar agora",
+    "publishLater": "Agendar para depois",
+    "publishAt": "Data e hora",
+    "timeZone": "O seu fuso horário: {zone}",
+    "publishNotice": "Quando for publicado, os leitores que seguem o site neste idioma recebem uma notificação.",
+    "submitNotice": "Um editor irá lê-lo e publicá-lo.",
+    "translate": "Traduzi-lo para os outros idiomas quando for publicado",
+    "publishConfirm": "Publicar agora",
+    "scheduleConfirm": "Agendar",
+    "submitConfirm": "Enviar",
+    "retranslate": "Traduzir esta versão para os outros idiomas",
+    "retranslateHint": "Substitui as traduções existentes, exceto as marcadas como revistas.",
+    "errors": {
+      "expired": "A sua sessão expirou.",
+      "changed": "Entretanto, este artigo foi alterado noutro lugar. Copie o seu texto e recarregue a página.",
+      "inWordPress": "Este artigo foi alterado no WordPress. Continue a editá-lo lá.",
+      "incomplete": "Primeiro dê ao artigo um título e um texto.",
+      "date": "Escolha uma hora que seja pelo menos daqui a alguns minutos e no prazo de um ano.",
+      "tooLarge": "A imagem tem mais de 5 MB.",
+      "imageType": "Escolha uma imagem PNG, JPEG, WebP ou GIF.",
+      "tooLong": "O artigo é demasiado longo para ser guardado.",
+      "generic": "Algo correu mal e não podemos confirmar que as alterações foram guardadas. Tente novamente."
+    }
   }
 }

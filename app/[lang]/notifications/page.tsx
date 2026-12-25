@@ -17,6 +17,7 @@ import { InboxItemSummary } from '@/components/review/InboxItemSummary'
 import { ReviewNotice } from '@/components/review/ReviewNotice'
 import { SignInAgain } from '@/components/review/SignInAgain'
 import { NoticeItem } from '@/components/notifications/NoticeItem'
+import { RemovableRow } from '@/components/notifications/RemovableRow'
 import { MarkAllNoticesRead } from '@/components/notifications/MarkAllNoticesRead'
 
 const PAGE_SIZE = 20
@@ -42,6 +43,7 @@ export default async function NotificationsPage({
   }
   const t = await getTranslations('Notices')
   const tr = await getTranslations('Review')
+  const ts = await getTranslations('NotificationSettings')
   const query = await searchParams
   const page = Math.min(
     MAX_PAGE,
@@ -70,7 +72,13 @@ export default async function NotificationsPage({
           <h1 className="cdcf-heading text-3xl">{t('title')}</h1>
           <p className="text-gray-600">{t('intro')}</p>
         </header>
-        <div className="flex justify-end border-b border-gray-200 pb-2">
+        <div className="flex justify-between gap-3 border-b border-gray-200 pb-2">
+          <Link
+            href="/notifications/settings"
+            className="text-sm text-cdcf-navy hover:underline"
+          >
+            {ts('title')}
+          </Link>
           <MarkAllNoticesRead disabled={unread === 0} review={member} />
         </div>
         {entries.length === 0 ? (
@@ -79,15 +87,23 @@ export default async function NotificationsPage({
           <ul className="divide-y divide-gray-100 rounded-md border border-gray-200">
             {entries.map((entry) =>
               entry.source === 'notice' ? (
-                <li key={`n${entry.notice.id}`}>
+                <RemovableRow
+                  key={`n${entry.notice.id}`}
+                  source="notice"
+                  id={entry.notice.id}
+                >
                   <NoticeItem
                     notice={entry.notice}
                     now={now}
                     className="gap-3 px-4 py-3 text-sm hover:bg-gray-50"
                   />
-                </li>
+                </RemovableRow>
               ) : (
-                <li key={`r${entry.item.event_id}`}>
+                <RemovableRow
+                  key={`r${entry.item.event_id}`}
+                  source="review"
+                  id={entry.item.event_id}
+                >
                   <Link
                     href={inboxHref(entry.item)}
                     className="flex items-start gap-3 px-4 py-3 text-sm hover:bg-gray-50"
@@ -105,10 +121,13 @@ export default async function NotificationsPage({
                     </span>
                     <InboxItemSummary item={entry.item} now={now} />
                   </Link>
-                </li>
+                </RemovableRow>
               )
             )}
           </ul>
+        )}
+        {entries.length > 0 && (
+          <p className="text-xs text-gray-500">{t('removeHint')}</p>
         )}
         {(page > 1 || hasMore) && (
           <nav

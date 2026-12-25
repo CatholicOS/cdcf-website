@@ -442,24 +442,37 @@ export const GET_POST_BY_ID = `
   }
 `
 
-// Where an automatically translated article comes from. Asked for separately
-// from the article: a WordPress without the field (the website goes live
+// Where an automatically translated article or page comes from. Asked for
+// separately from its text: a WordPress without the field (the website goes live
 // first in a deploy) rejects the whole query.
-const TRANSLATION_ORIGIN_FIELDS = `
+const TRANSLATIONS_OF_ORIGIN = `
   language { code }
-  postSettings { translatedFrom translationReviewed }
   translations {
     slug
+    uri
     language { code }
   }
 `
 
+const TRANSLATION_ORIGIN_FIELDS = `
+  ${TRANSLATIONS_OF_ORIGIN}
+  origin: postSettings { translatedFrom translationReviewed }
+`
 export const GET_TRANSLATION_ORIGIN = `
   query GetTranslationOrigin($slug: ID!, $language: LanguageCodeEnum!) {
     post(id: $slug, idType: SLUG) {
       translation(language: $language) {
         ${TRANSLATION_ORIGIN_FIELDS}
       }
+    }
+  }
+`
+
+export const GET_PAGE_TRANSLATION_ORIGIN = `
+  query GetPageTranslationOrigin($id: ID!) {
+    page(id: $id, idType: DATABASE_ID) {
+      ${TRANSLATIONS_OF_ORIGIN}
+      origin: pageTranslation { translatedFrom translationReviewed }
     }
   }
 `

@@ -47,6 +47,9 @@ final class ReviewMemberEmailsTest extends TestCase
         Functions\when('cdcf_review_enqueue_email')->justReturn(false);
         Functions\when('cdcf_review_is_referral')->justReturn(false);
         $this->pushed = [];
+        $this->prefs = [];
+        Functions\when('get_user_meta')->alias(fn(int $uid, string $key) => $key === CDCF_NOTIFICATION_PREFS_META ? ($this->prefs[$uid] ?? '') : '');
+        Functions\when('cdcf_review_reply_parent_author')->justReturn(7);
         Functions\when('cdcf_push_send_review')->alias(function (int $uid, int $eid): string {
             $this->pushed[] = [$uid, $eid];
             if ($this->pushThrows) {
@@ -57,6 +60,47 @@ final class ReviewMemberEmailsTest extends TestCase
     }
 
     private array $pushed = [];
+    /** @var array<int, array> stored notification choices by user */
+    private array $prefs = [];
+
+    public function test_each_channel_follows_its_own_choice(): void
+    {
+        $this->prefs = [7 => ['decisions' => ['push' => false]], 9 => ['decisions' => ['email' => false]]];
+
+        cdcf_review_email_members_on_event(3, 40, 'decision_recorded', 8, null, ['decision' => 'cdcf']);
+
+        $this->assertSame(['tech@example.org'], array_column($this->mails, 'to'));
+        $this->assertSame([[9, 3]], $this->pushed);
+    }
+
+    public function test_a_reply_to_someone_else_s_review_follows_the_discussion_choice(): void
+    {
+        $this->event = ['id' => 3, 'project_id' => 40, 'type' => 'reply_posted', 'actor_user_id' => 8, 'entry_id' => 5, 'data' => [], 'created_at' => 'x'];
+        $this->prefs = [7 => ['replies_to_me' => ['email' => false, 'push' => false]], 9 => ['discussion' => ['email' => true]]];
+
+        cdcf_review_email_members_on_event(3, 40, 'reply_posted', 8, 5, []);
+
+        $this->assertSame([[9, 3]], $this->pushed);
+        $this->assertSame(['eccl@example.org'], array_column($this->mails, 'to'));
+        $this->assertSame('New reply to a review: Liturgy Helper', $this->mails[0]['subject']);
+        $this->assertStringContainsString('Fr. A replied to a review of "Liturgy Helper"', $this->mails[0]['body']);
+    }
+
+    public function test_an_email_turned_off_while_queued_is_not_sent(): void
+    {
+        $this->prefs = [7 => ['decisions' => ['email' => false]]];
+
+        $this->assertSame('skipped', cdcf_review_deliver_member_email(7, 3));
+        $this->assertSame([], $this->mails);
+    }
+
+    public function test_the_email_ends_with_the_settings_link(): void
+    {
+        cdcf_review_deliver_member_email(7, 3);
+
+        $this->assertStringEndsWith($this->base() . '/it/notifications/settings', $this->mails[0]['body']);
+    }
+
     private bool $pushThrows = false;
 
     private function base(): string
@@ -72,24 +116,24 @@ final class ReviewMemberEmailsTest extends TestCase
 
     public function test_key_events_email_every_member_but_the_actor(): void
     {
-        $this->assertSame([7, 9], cdcf_review_member_email_recipients('decision_recorded', 8, null));
-        $this->assertSame([7, 8, 9], cdcf_review_member_email_recipients('submission_received', null, null));
-        $this->assertSame([], cdcf_review_member_email_recipients('review_posted', 7, 5));
+        $this->assertSame([7, 9], cdcf_review_member_recipients('decision_recorded', 8, null, 'email'));
+        $this->assertSame([7, 8, 9], cdcf_review_member_recipients('submission_received', null, null, 'email'));
+        $this->assertSame([], cdcf_review_member_recipients('review_posted', 7, 5, 'email'));
     }
 
     public function test_a_reply_emails_the_review_author_unless_they_wrote_it(): void
     {
         Functions\when('cdcf_review_reply_parent_author')->justReturn(7);
 
-        $this->assertSame([7], cdcf_review_member_email_recipients('reply_posted', 8, 5));
-        $this->assertSame([], cdcf_review_member_email_recipients('reply_posted', 7, 5));
+        $this->assertSame([7], cdcf_review_member_recipients('reply_posted', 8, 5, 'email'));
+        $this->assertSame([], cdcf_review_member_recipients('reply_posted', 7, 5, 'email'));
     }
 
     public function test_a_reply_to_a_former_members_review_emails_nobody(): void
     {
         Functions\when('cdcf_review_reply_parent_author')->justReturn(55);
 
-        $this->assertSame([], cdcf_review_member_email_recipients('reply_posted', 8, 5));
+        $this->assertSame([], cdcf_review_member_recipients('reply_posted', 8, 5, 'email'));
     }
 
     public function test_listener_sends_each_recipient_in_their_language(): void
@@ -110,7 +154,7 @@ final class ReviewMemberEmailsTest extends TestCase
         $this->event['type'] = 'submission_received';
         $this->event['actor_user_id'] = null;
 
-        $this->assertSame([7, 8, 9], cdcf_review_member_email_recipients('submission_received', null, null));
+        $this->assertSame([7, 8, 9], cdcf_review_member_recipients('submission_received', null, null, 'email'));
         $this->assertSame('sent', cdcf_review_deliver_member_email(8, 3));
         $this->assertSame('New community project referral to review: Liturgy Helper', $this->mails[0]['subject']);
         $this->assertStringContainsString('has been referred for council review', $this->mails[0]['body']);
@@ -173,7 +217,7 @@ final class ReviewMemberEmailsTest extends TestCase
         $this->users[9]['email'] = 'not-an-address';
         $this->assertSame('skipped', cdcf_review_deliver_member_email(9, 3), 'no valid address');
         $this->event['type'] = 'review_posted';
-        $this->assertSame('skipped', cdcf_review_deliver_member_email(7, 3), 'type not emailed');
+        $this->assertSame('skipped', cdcf_review_deliver_member_email(7, 3), 'type not emailed by default');
         $this->assertSame([], $this->mails);
     }
 
