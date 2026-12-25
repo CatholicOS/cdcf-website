@@ -115,20 +115,26 @@ export function NotificationBell({
     ])
     if (mine !== request.current) return
     const counts = counting === countRequest.current
-    // Each list that loads is shown; the panel fails only when none does.
+    // Each list that loads is shown; the panel fails only when none does. One
+    // that does not keeps the rows it had.
     const entries: NoticeEntry[] = []
     let loaded = false
+    const missing: NoticeEntry['source'][] = []
     if (fromReview?.ok && isPage(fromReview.data)) {
       loaded = true
       entries.push(...fromReview.data.items.map(reviewEntry))
       if (counts) setReviewUnread(fromReview.data.unread)
-    }
+    } else if (fromReview) missing.push('review')
     if (fromNotices?.ok && isNoticePage(fromNotices.data)) {
       loaded = true
       entries.push(...fromNotices.data.items.map(noticeEntry))
       if (counts) setNoticeUnread(fromNotices.data.unread)
-    }
-    if (loaded) setItems(sortEntries(entries).slice(0, BELL_ITEMS))
+    } else if (fromNotices) missing.push('notice')
+    if (loaded)
+      setItems((shown) => {
+        const kept = (shown ?? []).filter((e) => missing.includes(e.source))
+        return sortEntries([...entries, ...kept]).slice(0, BELL_ITEMS)
+      })
     else setFailed(true)
   }, [review, notices])
 
@@ -169,7 +175,11 @@ export function NotificationBell({
   useEffect(() => {
     const onChanged = () => void refreshCount()
     // The list too when it is open: it may hold a notification just removed.
-    const onInbox = () => void (isOpen.current ? load() : refreshCount())
+    // The count is asked for by itself, last: closing the bell drops the list.
+    const onInbox = () => {
+      if (isOpen.current) void load()
+      void refreshCount()
+    }
     window.addEventListener(INBOX_CHANGED_EVENT, onInbox)
     if (notices) window.addEventListener(NOTICE_EVENT, onChanged)
     return () => {

@@ -89,6 +89,16 @@ describe('RemovableRow', () => {
     expect(document.activeElement).toBe(r.container.querySelector('h1'))
   })
 
+  it('does not move the focus to a row that is already removed', async () => {
+    answer(200)
+    const [first, second] = mount()
+    await press(first)
+    expect(document.activeElement).toBe(second)
+    // The page has not been read again: both rows are still there.
+    await press(second)
+    expect(document.activeElement).not.toBe(first)
+  })
+
   it('removes a general notice', async () => {
     answer(200)
     await press(mount()[1])

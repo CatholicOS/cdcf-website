@@ -44,13 +44,19 @@ export function RemovableRow({
       setStatus('failed')
       return
     }
-    // This row is about to go: a keyboard user continues on the next one, or
-    // at the page's title when it was the last.
+    // This row is about to go: a keyboard user continues on the next one, else
+    // the one before, or at the page's title when none is left.
     if (button.current && document.activeElement === button.current) {
       const row = button.current.closest('li')
-      const neighbour = row?.nextElementSibling ?? row?.previousElementSibling
+      const rows = [...(row?.parentElement?.children ?? [])]
+      const at = row ? rows.indexOf(row) : 0
+      // Not a row already removed, which stays until the page is read again.
       const target =
-        neighbour?.querySelector<HTMLElement>('[data-remove]') ??
+        [...rows.slice(at + 1), ...rows.slice(0, at).reverse()]
+          .map((r) =>
+            r.querySelector<HTMLElement>('[data-remove][aria-disabled="false"]')
+          )
+          .find((el) => el !== null) ??
         row?.closest('main')?.querySelector<HTMLElement>('h1')
       if (target?.tagName === 'H1') target.tabIndex = -1
       target?.focus()
