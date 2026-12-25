@@ -523,6 +523,9 @@ setup: [docs/translation-activity.md](docs/translation-activity.md).
   failed removal fails the save). Another account's device moves only with its
   keys (else `409`), and inline pushes stop after 5 seconds.
   Review notices keep their own tables.
+- Deleting an account deletes its devices and its notices, those of the review
+  included (`includes/account-deletion.php`). A new table with rows that belong
+  to one user goes into `cdcf_account_tables()`.
 
 ### Zitadel bearer authentication
 
