@@ -61,6 +61,14 @@ final class ReviewInboxTest extends TestCase
         $this->assertStringNotContainsString('read_at IS NULL', $sql);
     }
 
+    public function test_a_page_that_cannot_be_read_is_null_and_not_empty(): void
+    {
+        $this->wpdb->results[] = [];
+        $this->wpdb->last_error = "Unknown column 'n.hidden_at' in 'where clause'";
+
+        $this->assertNull(cdcf_review_inbox(7, false, 1));
+    }
+
     public function test_unread_filter_and_last_page(): void
     {
         $this->wpdb->results[] = [$this->row()];
@@ -158,6 +166,29 @@ final class ReviewInboxTest extends TestCase
     {
         cdcf_review_mark_read(7, [0, -1]);
 
+        $this->assertSame([], $this->wpdb->queries);
+    }
+
+    public function test_removed_notifications_are_left_out_of_the_page(): void
+    {
+        cdcf_review_inbox(7, false, 1);
+
+        $this->assertStringContainsString('n.user_id = 7 AND n.hidden_at IS NULL', $this->wpdb->queries[0]);
+    }
+
+    public function test_removing_hides_and_reads_only_the_caller_s_rows(): void
+    {
+        $this->assertSame(1, cdcf_review_hide_notifications(7, [12, 0, -3, 13]));
+
+        $sql = $this->wpdb->queries[0];
+        $this->assertStringStartsWith('UPDATE wp_cdcf_review_notifications SET hidden_at = ', $sql);
+        $this->assertStringContainsString('read_at = COALESCE(read_at, ', $sql);
+        $this->assertStringContainsString('WHERE user_id = 7 AND hidden_at IS NULL AND event_id IN (12,13)', $sql);
+    }
+
+    public function test_removing_nothing_runs_no_query(): void
+    {
+        $this->assertSame(0, cdcf_review_hide_notifications(7, [0]));
         $this->assertSame([], $this->wpdb->queries);
     }
 }

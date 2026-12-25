@@ -10,6 +10,7 @@ import { Link } from '@/src/i18n/navigation'
 import { InboxItemSummary } from '@/components/review/InboxItemSummary'
 import { InboxMarkAllRead } from '@/components/review/InboxMarkAllRead'
 import { ReviewNotice } from '@/components/review/ReviewNotice'
+import { RemovableRow } from '@/components/notifications/RemovableRow'
 import { SignInAgain } from '@/components/review/SignInAgain'
 
 export default async function ReviewInboxPage({
@@ -23,6 +24,7 @@ export default async function ReviewInboxPage({
     redirect('/api/auth/signin')
   }
   const t = await getTranslations('Review')
+  const tn = await getTranslations('Notices')
   const query = await searchParams
   const unread = query.unread === '1'
   const page = Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1)
@@ -89,7 +91,11 @@ export default async function ReviewInboxPage({
         ) : (
           <ul className="divide-y divide-gray-100 rounded-md border border-gray-200">
             {inbox.items.map((item) => (
-              <li key={item.event_id}>
+              <RemovableRow
+                key={item.event_id}
+                source="review"
+                id={item.event_id}
+              >
                 <Link
                   href={inboxHref(item)}
                   className="flex items-start gap-3 px-4 py-3 text-sm hover:bg-gray-50"
@@ -107,9 +113,12 @@ export default async function ReviewInboxPage({
                   </span>
                   <InboxItemSummary item={item} now={now} />
                 </Link>
-              </li>
+              </RemovableRow>
             ))}
           </ul>
+        )}
+        {inbox.items.length > 0 && (
+          <p className="text-xs text-gray-500">{tn('removeHint')}</p>
         )}
         {(page > 1 || inbox.has_more) && (
           <nav

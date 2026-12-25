@@ -729,6 +729,9 @@
     "unreadMarker": "Non letta",
     "empty": "Nessuna notifica.",
     "markAllRead": "Segna tutte come lette",
+    "remove": "Rimuovi",
+    "removeFailed": "Non è stato possibile rimuovere la notifica. Riprova.",
+    "removeHint": "Rimuovere una notifica la toglie solo dal tuo elenco. La revisione, la discussione o l'articolo non cambiano, e gli altri membri continuano a vedere le proprie notifiche.",
     "pagination": "Pagine",
     "newer": "Più recenti",
     "older": "Meno recenti"

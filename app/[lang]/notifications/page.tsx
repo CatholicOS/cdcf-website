@@ -17,6 +17,7 @@ import { InboxItemSummary } from '@/components/review/InboxItemSummary'
 import { ReviewNotice } from '@/components/review/ReviewNotice'
 import { SignInAgain } from '@/components/review/SignInAgain'
 import { NoticeItem } from '@/components/notifications/NoticeItem'
+import { RemovableRow } from '@/components/notifications/RemovableRow'
 import { MarkAllNoticesRead } from '@/components/notifications/MarkAllNoticesRead'
 
 const PAGE_SIZE = 20
@@ -86,15 +87,23 @@ export default async function NotificationsPage({
           <ul className="divide-y divide-gray-100 rounded-md border border-gray-200">
             {entries.map((entry) =>
               entry.source === 'notice' ? (
-                <li key={`n${entry.notice.id}`}>
+                <RemovableRow
+                  key={`n${entry.notice.id}`}
+                  source="notice"
+                  id={entry.notice.id}
+                >
                   <NoticeItem
                     notice={entry.notice}
                     now={now}
                     className="gap-3 px-4 py-3 text-sm hover:bg-gray-50"
                   />
-                </li>
+                </RemovableRow>
               ) : (
-                <li key={`r${entry.item.event_id}`}>
+                <RemovableRow
+                  key={`r${entry.item.event_id}`}
+                  source="review"
+                  id={entry.item.event_id}
+                >
                   <Link
                     href={inboxHref(entry.item)}
                     className="flex items-start gap-3 px-4 py-3 text-sm hover:bg-gray-50"
@@ -112,10 +121,13 @@ export default async function NotificationsPage({
                     </span>
                     <InboxItemSummary item={entry.item} now={now} />
                   </Link>
-                </li>
+                </RemovableRow>
               )
             )}
           </ul>
+        )}
+        {entries.length > 0 && (
+          <p className="text-xs text-gray-500">{t('removeHint')}</p>
         )}
         {(page > 1 || hasMore) && (
           <nav

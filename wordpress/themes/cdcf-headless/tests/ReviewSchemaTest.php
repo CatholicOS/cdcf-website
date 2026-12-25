@@ -94,6 +94,7 @@ final class ReviewSchemaTest extends TestCase
         foreach (['entries', 'attachments', 'events', 'notifications'] as $t) {
             $this->wpdb->results[] = "wp_cdcf_review_{$t}";
         }
+        $this->wpdb->results[] = 'hidden_at';
 
         cdcf_review_maybe_upgrade();
 
@@ -118,6 +119,19 @@ final class ReviewSchemaTest extends TestCase
         $this->assertStringContainsString('SHOW TABLES LIKE', end($this->wpdb->queries));
     }
 
+    public function test_maybe_upgrade_keeps_old_version_when_the_column_is_missing(): void
+    {
+        Functions\when('get_option')->justReturn('4');
+        Functions\when('dbDelta')->justReturn([]);
+        Functions\expect('get_posts')->never();
+        Functions\expect('update_option')->never();
+        $this->wpdb->results = ['wp_cdcf_review_entries', 'wp_cdcf_review_attachments', 'wp_cdcf_review_events', 'wp_cdcf_review_notifications', null];
+
+        cdcf_review_maybe_upgrade();
+
+        $this->assertStringContainsString("SHOW COLUMNS FROM wp_cdcf_review_notifications LIKE", end($this->wpdb->queries));
+    }
+
     public function test_backfill_targets_pending_public_submissions_without_a_stage(): void
     {
         $args = null;
@@ -140,9 +154,9 @@ final class ReviewSchemaTest extends TestCase
         );
     }
 
-    public function test_db_version_is_bumped_for_referrals(): void
+    public function test_db_version_is_bumped_for_removed_notifications(): void
     {
-        $this->assertSame('4', CDCF_REVIEW_DB_VERSION);
+        $this->assertSame('5', CDCF_REVIEW_DB_VERSION);
     }
 
     public function test_maybe_upgrade_from_version_1_backfills_published_decisions(): void
@@ -161,6 +175,7 @@ final class ReviewSchemaTest extends TestCase
         foreach (['entries', 'attachments', 'events', 'notifications'] as $t) {
             $this->wpdb->results[] = "wp_cdcf_review_{$t}";
         }
+        $this->wpdb->results[] = 'hidden_at';
 
         cdcf_review_maybe_upgrade();
 
@@ -420,6 +435,7 @@ final class ReviewSchemaTest extends TestCase
         foreach (['entries', 'attachments', 'events', 'notifications'] as $t) {
             $this->wpdb->results[] = "wp_cdcf_review_{$t}";
         }
+        $this->wpdb->results[] = 'hidden_at';
 
         cdcf_review_maybe_upgrade();
 
@@ -440,6 +456,7 @@ final class ReviewSchemaTest extends TestCase
             foreach (['entries', 'attachments', 'events', 'notifications'] as $t) {
                 $this->wpdb->results[] = "wp_cdcf_review_{$t}";
             }
+            $this->wpdb->results[] = 'hidden_at';
 
             cdcf_review_maybe_upgrade();
         }
