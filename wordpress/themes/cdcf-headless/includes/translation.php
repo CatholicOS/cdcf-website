@@ -441,9 +441,9 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
         }
     }
 
-    // Record where the article came from. An answer with no text in it
+    // Record where the text came from. An answer with no text in it
     // replaced nothing, so the record stays as it is.
-    if ($source->post_type === 'post' && !empty($update) && function_exists('update_field')) {
+    if (!empty($update) && cdcf_records_translation_origin($source->post_type)) {
         cdcf_record_translation_origin((int) $post_id, $source_lang);
     }
 

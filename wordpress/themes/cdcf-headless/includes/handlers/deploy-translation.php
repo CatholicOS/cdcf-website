@@ -56,7 +56,7 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         return $refusal;
     }
 
-    $records_origin = $source->post_type === 'post' && function_exists('update_field');
+    $records_origin = cdcf_records_translation_origin($source->post_type);
     $source_lang    = (string) pll_get_post_language($source_id);
 
     // The source's own language would resolve to the source itself, whose

@@ -200,7 +200,7 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
 
             // An empty draft must not pass for the original while the job waits,
             // or if it fails.
-            if ($source->post_type === 'post' && function_exists('update_field')) {
+            if (cdcf_records_translation_origin($source->post_type)) {
                 cdcf_record_translation_origin((int) $post_id, (string) pll_get_post_language($source_id));
             }
 

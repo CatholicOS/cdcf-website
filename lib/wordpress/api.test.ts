@@ -26,6 +26,7 @@ import {
   getPartners,
   getTranslationOrigin,
   getTranslationOriginPreview,
+  getPageTranslationOrigin,
 } from './api'
 import type { Nicename } from './types'
 import {
@@ -943,23 +944,23 @@ describe('getTranslationOrigin', () => {
     translations = [{ slug: 'originale', language: { code: 'IT' } }]
   ) => ({
     language: { code: 'EN' },
-    postSettings: { translatedFrom },
+    origin: { translatedFrom },
     translations,
   })
 
-  it('gives the language and slug of the original', async () => {
+  it('gives the language and address of the original', async () => {
     wpQueryMock.mockResolvedValueOnce({
       post: { translation: article(['it']) },
     })
 
     await expect(getTranslationOrigin('p', 'en')).resolves.toEqual({
       locale: 'it',
-      slug: 'originale',
+      path: '/blog/originale',
     })
     expect(wpQueryMock.mock.calls[0][1]).toEqual({ slug: 'p', language: 'EN' })
   })
 
-  it('gives no slug when the original is not public', async () => {
+  it('gives no address when the original is not public', async () => {
     wpQueryMock.mockResolvedValueOnce({
       post: {
         translation: article(
@@ -971,7 +972,7 @@ describe('getTranslationOrigin', () => {
 
     await expect(getTranslationOrigin('p', 'en')).resolves.toEqual({
       locale: 'it',
-      slug: null,
+      path: null,
     })
   })
 
@@ -995,7 +996,10 @@ describe('getTranslationOrigin', () => {
       post: {
         translation: {
           ...reviewed,
-          postSettings: { translatedFrom: ['it'], translationReviewed: true },
+          origin: {
+            translatedFrom: ['it'],
+            translationReviewed: true,
+          },
         },
       },
     })
@@ -1011,7 +1015,7 @@ describe('getTranslationOrigin', () => {
 
     await expect(getTranslationOrigin('p', 'fr')).resolves.toEqual({
       locale: 'it',
-      slug: 'originale',
+      path: '/blog/originale',
     })
     expect(wpQueryMock.mock.calls.map((call) => call[1])).toEqual([
       { slug: 'p', language: 'FR' },
@@ -1049,12 +1053,56 @@ describe('getTranslationOrigin', () => {
 
     await expect(getTranslationOriginPreview(42)).resolves.toEqual({
       locale: 'it',
-      slug: 'originale',
+      path: '/blog/originale',
     })
     expect(wpQueryMock).toHaveBeenCalledWith(
       expect.any(String),
       { id: '42' },
       { draft: true }
     )
+  })
+})
+
+describe('getPageTranslationOrigin', () => {
+  const page = (
+    translationReviewed: boolean | null,
+    uri = '/about/bylaws/'
+  ) => ({
+    page: {
+      language: { code: 'IT' },
+      origin: { translatedFrom: ['en'], translationReviewed },
+      translations: [{ slug: 'bylaws', uri, language: { code: 'EN' } }],
+    },
+  })
+
+  it('gives the full address of the original page', async () => {
+    wpQueryMock.mockResolvedValueOnce(page(null))
+    await expect(getPageTranslationOrigin(7)).resolves.toEqual({
+      locale: 'en',
+      path: '/about/bylaws',
+    })
+    expect(wpQueryMock.mock.calls[0].slice(1)).toEqual([
+      { id: '7' },
+      { draft: false },
+    ])
+  })
+
+  it('leaves the language prefix to the link', async () => {
+    const answer = page(null, '/es/acerca/estatutos/')
+    answer.page.origin.translatedFrom = ['es']
+    answer.page.translations[0].language.code = 'ES'
+    wpQueryMock.mockResolvedValueOnce(answer)
+    await expect(getPageTranslationOrigin(7)).resolves.toEqual({
+      locale: 'es',
+      path: '/acerca/estatutos',
+    })
+  })
+
+  it('gives null for a reviewed page, and when WordPress cannot say', async () => {
+    wpQueryMock.mockResolvedValueOnce(page(true))
+    await expect(getPageTranslationOrigin(7)).resolves.toBeNull()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    wpQueryMock.mockRejectedValueOnce(new Error('unknown field'))
+    await expect(getPageTranslationOrigin(7)).resolves.toBeNull()
   })
 })

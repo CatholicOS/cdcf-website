@@ -24,6 +24,13 @@ import type { EventView } from '@/lib/events/model'
 import { mergeFeed } from '@/lib/blog-list'
 import { SUBSTACK_URL, type SubstackPost } from '@/lib/substack'
 
+// A client hook, which these server-rendered trees do not provide for.
+vi.mock('@/components/blog/TranslationNote', () => ({
+  default: ({ origin }: { origin: { path: string } }) => (
+    <p data-note={origin.path} />
+  ),
+}))
+
 let unmount = () => {}
 afterEach(() => unmount())
 
@@ -549,5 +556,43 @@ describe('PageRenderer Blog with Substack', () => {
       (a) => a.textContent === 'newsletterButton'
     )
     expect(subscribe?.getAttribute('href')).toBe(`${SUBSTACK_URL}/subscribe`)
+  })
+})
+
+describe('PageRenderer translation note', () => {
+  const render = async (templateName: string, content: string | null) => {
+    const r = renderDom(
+      await PageRenderer({
+        page: {
+          ...aboutPage([], [], []),
+          content,
+          template: { templateName },
+        },
+        origin: { locale: 'en', path: '/original' },
+      })
+    )
+    unmount = r.unmount
+    return r.container
+  }
+
+  it.each(['Default', 'About', 'Governance TOC'])(
+    'stands above the text of a %s page',
+    async (template) => {
+      const container = await render(template, '<p id="text">Testo</p>')
+      const note = container.querySelector('[data-note="/original"]')
+      const text = container.querySelector('#text')
+      expect(note && text && note.compareDocumentPosition(text)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    }
+  )
+
+  it('is left out where there is no text, and on other pages', async () => {
+    expect(
+      (await render('About', null)).querySelector('[data-note]')
+    ).toBeNull()
+    unmount()
+    const contact = await render('Contact', '<p>Testo</p>')
+    expect(contact.querySelector('[data-note]')).toBeNull()
   })
 })

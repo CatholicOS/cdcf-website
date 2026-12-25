@@ -688,11 +688,12 @@ final class ProcessTranslationTest extends TestCase
         Functions\when('get_post')->justReturn($this->fakePost($source));
         Functions\when('pll_get_post_language')->justReturn('it');
         Functions\when('cdcf_openai_translate')->justReturn($openai);
+        Functions\when('get_post_type')->justReturn($source['post_type'] ?? 'post');
 
         $writes = [];
         Functions\when('update_field')->alias(
             function (string $field, $value, int $post_id) use (&$writes): bool {
-                if ($field === 'field_translated_from') {
+                if (str_ends_with($field, 'translated_from')) {
                     $writes[] = [$field, $value, $post_id];
                 }
                 return true;
@@ -714,7 +715,16 @@ final class ProcessTranslationTest extends TestCase
         );
     }
 
-    /** The field belongs to articles only. */
+    /** Text pages, such as the privacy policy, show the note too. */
+    public function test_records_the_original_language_on_a_translated_page(): void
+    {
+        $this->assertSame(
+            [['field_page_translated_from', 'it', 99]],
+            $this->originWrites(['post_type' => 'page'], ['post_title' => 'Translated title', 'post_content' => '<p>X</p>', 'post_excerpt' => 'X'])
+        );
+    }
+
+    /** The field belongs to articles and pages only. */
     public function test_does_not_record_an_origin_for_other_post_types(): void
     {
         $this->assertSame(

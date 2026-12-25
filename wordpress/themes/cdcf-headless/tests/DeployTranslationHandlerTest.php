@@ -27,7 +27,7 @@ final class DeployTranslationHandlerTest extends TestCase
     /** Keep the stored origin in step with an update_field write. */
     private function storeField($key, $value, $id): void
     {
-        if ($key === 'field_translated_from') {
+        if (in_array($key, ['field_translated_from', 'field_page_translated_from'], true)) {
             $this->origin[(int) $id] = (string) $value;
         }
     }
@@ -46,6 +46,7 @@ final class DeployTranslationHandlerTest extends TestCase
 
     private function stubCommonFunctions(): void
     {
+        Functions\when('get_post_type')->justReturn('post');
         Functions\when('sanitize_text_field')->returnArg(1);
         Functions\when('wp_kses_post')->returnArg(1);
         Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
@@ -359,21 +360,33 @@ final class DeployTranslationHandlerTest extends TestCase
         $this->assertSame(0, $updates);
     }
 
-    public function test_only_an_article_records_its_origin(): void
+    /** @return array<string, array{0: string, 1: list<string>}> */
+    public static function originByType(): array
+    {
+        return [
+            'a page'    => ['page', ['field_page_translated_from', 'field_page_translation_reviewed']],
+            'a project' => ['project', []],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('originByType')]
+    public function test_a_page_records_its_origin_and_other_content_does_not(string $type, array $expected): void
     {
         $this->stubCommonFunctions();
-        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'page']));
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => $type]));
+        Functions\when('get_post_type')->justReturn($type);
         $this->group = ['en' => 100];
         Functions\when('wp_insert_post')->justReturn(999);
         $fields = [];
-        Functions\when('update_field')->alias(function ($key) use (&$fields): bool {
+        Functions\when('update_field')->alias(function ($key, $value, $id) use (&$fields): bool {
             $fields[] = $key;
+            $this->storeField($key, $value, $id);
             return true;
         });
         $this->allowAllFunctionsToExist();
 
         cdcf_rest_deploy_translation($this->makeRequest());
-        $this->assertSame([], $fields);
+        $this->assertSame($expected, $fields);
     }
 
     public function test_returns_500_when_publishing_the_new_translation_fails(): void
@@ -544,6 +557,7 @@ final class DeployTranslationHandlerTest extends TestCase
     public function test_the_publish_right_is_the_post_types_own(): void
     {
         $this->stubCommonFunctions();
+        Functions\when('get_post_type')->justReturn('page');
         Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'page']));
         $this->group = ['en' => 100];
         Functions\when('wp_insert_post')->justReturn(999);

@@ -27,6 +27,7 @@ import {
   GET_PARTNERS,
   GET_TRANSLATION_ORIGIN,
   GET_TRANSLATION_ORIGIN_BY_ID,
+  GET_PAGE_TRANSLATION_ORIGIN,
   GET_DONATABLE_PROJECTS,
   GET_LOCALIZED_PAGE_PATHS,
   GET_EVENTS,
@@ -61,6 +62,7 @@ import {
   resolveAuthorProfile,
   type AuthorProfile,
 } from '../author-profile'
+import { withoutLocalePrefix } from '../canonical'
 import {
   toEventSeriesView,
   toEventView,
@@ -142,18 +144,21 @@ export async function getPostBySlug(
 }
 
 function toTranslationOrigin(
-  post: WPTranslationOrigin | null | undefined
+  post: WPTranslationOrigin | null | undefined,
+  pathOf: (original: { slug: string; uri?: string | null }) => string | null
 ): TranslationOrigin | null {
-  if (post?.postSettings?.translationReviewed) return null
-  const from = post?.postSettings?.translatedFrom?.[0]
+  if (post?.origin?.translationReviewed) return null
+  const from = post?.origin?.translatedFrom?.[0]
   const locale = locales.find((l) => l === from)
   if (!locale || post?.language?.code === langCode(locale)) return null
 
   const original = post?.translations?.find(
     (t) => t.language?.code === langCode(locale)
   )
-  return { locale, slug: original?.slug ?? null }
+  return { locale, path: original ? pathOf(original) : null }
 }
+
+const articlePath = ({ slug }: { slug: string }) => `/blog/${slug}`
 
 /**
  * The original of an automatically translated article. Null for an original,
@@ -171,7 +176,7 @@ export async function getTranslationOrigin(
     }>(GET_TRANSLATION_ORIGIN, { slug, language: langCode(locale) })
     const translated = data.post?.translation
     if (!translated && locale !== 'en') return getTranslationOrigin(slug, 'en')
-    return toTranslationOrigin(translated)
+    return toTranslationOrigin(translated, articlePath)
   } catch (error) {
     console.error('Failed to fetch translation origin:', error)
     return null
@@ -188,9 +193,29 @@ export async function getTranslationOriginPreview(
       { id: String(id) },
       { draft: true }
     )
-    return toTranslationOrigin(data.post)
+    return toTranslationOrigin(data.post, articlePath)
   } catch (error) {
     console.error('Failed to fetch translation origin preview:', error)
+    return null
+  }
+}
+
+/** The same for a page, by the database id of the version being shown. */
+export async function getPageTranslationOrigin(
+  id: number,
+  { draft = false } = {}
+): Promise<TranslationOrigin | null> {
+  try {
+    const data = await wpQuery<{ page: WPTranslationOrigin | null }>(
+      GET_PAGE_TRANSLATION_ORIGIN,
+      { id: String(id) },
+      { draft }
+    )
+    return toTranslationOrigin(data.page, ({ uri }) =>
+      uri ? withoutLocalePrefix(uri) : null
+    )
+  } catch (error) {
+    console.error('Failed to fetch page translation origin:', error)
     return null
   }
 }
