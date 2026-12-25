@@ -35,6 +35,8 @@ interface Props {
   defaultValue?: string
   placeholder?: string
   className?: string
+  /** Shown under the field, and read out with it. */
+  notice?: string
 }
 
 /**
@@ -56,6 +58,7 @@ export default function DescriptionField({
   defaultValue,
   placeholder,
   className,
+  notice,
 }: Props) {
   const t = useTranslations('common')
   const [value, setValue] = useState(defaultValue ?? '')
@@ -75,6 +78,7 @@ export default function DescriptionField({
         onChange={(e) => setValue(e.target.value)}
         placeholder={placeholder}
         className={className}
+        aria-describedby={notice ? `${id}-notice` : undefined}
       />
       <div className="mt-1 flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-xs">
         <span
@@ -94,6 +98,11 @@ export default function DescriptionField({
           </span>
         )}
       </div>
+      {notice && (
+        <p id={`${id}-notice`} className="mt-1 text-xs text-gray-500">
+          {notice}
+        </p>
+      )}
     </>
   )
 }

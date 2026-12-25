@@ -22,7 +22,8 @@ class CDCF_Review_Translation_Job extends \Soderlind\RedisQueue\Jobs\Abstract_Ba
     {
         $done = cdcf_review_translate_submission(
             (int) $this->get_payload_value('project_id'),
-            (string) $this->get_payload_value('lang')
+            (string) $this->get_payload_value('lang'),
+            (string) $this->get_payload_value('source')
         );
         if (!$done) {
             // Throwing hands the job back to the queue for a retry.

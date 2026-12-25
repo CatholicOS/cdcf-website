@@ -54,8 +54,10 @@ final class SubmitProjectHandlerTest extends SubmissionHandlerTestBase
             $queued[] = $args;
         });
 
-        $out = $this->invokeHandler($this->makeRequest());
+        $this->invokeHandler($this->makeRequest());
+        $this->assertSame([], $queued, 'a form that did not say so');
 
+        $out = $this->invokeHandler($this->makeRequest(['translation_notice' => true]));
         $this->assertSame([[$out['post_id']]], $queued);
     }
 

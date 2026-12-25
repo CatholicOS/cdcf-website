@@ -87,6 +87,7 @@ export async function POST(request: NextRequest) {
         submitter_name: body.submitter_name,
         submitter_email: body.submitter_email,
         verification_code: body.verification_code || '',
+        translation_notice: body.translation_notice === true,
       }),
     })
 

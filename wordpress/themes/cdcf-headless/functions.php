@@ -1174,6 +1174,7 @@ add_action('rest_api_init', function () {
             'language'          => ['required' => false, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'default' => ''],
             'submitter_name'    => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
             'submitter_email'   => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_email'],
+            'translation_notice' => ['required' => false, 'type' => 'boolean', 'default' => false],
             'verification_code' => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
         ],
     ]);
@@ -1228,6 +1229,7 @@ add_action('rest_api_init', function () {
             'language'          => ['required' => false, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'default' => ''],
             'submitter_name'    => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
             'submitter_email'   => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_email'],
+            'translation_notice' => ['required' => false, 'type' => 'boolean', 'default' => false],
             'verification_code' => ['required' => true,  'type' => 'string', 'sanitize_callback' => 'sanitize_text_field'],
         ],
     ]);

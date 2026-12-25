@@ -41,6 +41,7 @@ final class ReviewTranslationTest extends TestCase
             $this->meta[$key] = $value;
             return true;
         });
+        Functions\when('clean_post_cache')->justReturn(null);
         Functions\when('wp_slash')->returnArg(1);
         Functions\when('sanitize_text_field')->returnArg(1);
         Functions\when('sanitize_textarea_field')->returnArg(1);
@@ -64,9 +65,14 @@ final class ReviewTranslationTest extends TestCase
         parent::tearDown();
     }
 
+    private function translate(string $lang = 'en'): bool
+    {
+        return cdcf_review_translate_submission(40, $lang, cdcf_review_translation_source($this->post));
+    }
+
     public function test_contact_details_never_leave_the_site_and_come_back(): void
     {
-        $this->assertTrue(cdcf_review_translate_submission(40, 'en'));
+        $this->assertTrue($this->translate());
 
         $sent = implode('', $this->sent);
         $this->assertStringContainsString('Messale aperto', $sent);
@@ -79,6 +85,43 @@ final class ReviewTranslationTest extends TestCase
         );
     }
 
+    public function test_short_names_and_any_spacing_of_a_number_are_held(): void
+    {
+        $held = [];
+        $text = "Li leads. LI too, li no.\n+33\u{202F}6\u{202F}12\u{202F}34\u{202F}56\u{202F}78, 06\t1234\t5678, +39\u{2011}06\u{2011}1234567";
+        $sent = (string) cdcf_review_hold_personal($text, 'Li Wang', $held);
+        $this->assertSame("{{P1}} leads. {{P2}} too, li no.\n{{P3}}, {{P4}}, {{P5}}", $sent);
+        $this->assertSame($text, cdcf_review_restore_personal($sent, $sent, $held));
+    }
+
+    public function test_a_decision_or_an_edit_during_the_work_stops_it(): void
+    {
+        $line = str_repeat('a', 3000);
+        $this->post->post_content = "$line\n$line";
+        $source = cdcf_review_translation_source($this->post);
+        $this->translator = function (array $strings): array {
+            $this->meta[CDCF_REVIEW_STAGE_META] = 'decided';
+            return $strings;
+        };
+        $this->assertTrue(cdcf_review_translate_submission(40, 'en', $source));
+        $this->assertCount(1, $this->sent);
+
+        $this->meta[CDCF_REVIEW_STAGE_META] = 'in_review';
+        $this->post->post_content = 'Edited.';
+        $this->assertTrue(cdcf_review_translate_submission(40, 'en', $source));
+        $this->assertCount(1, $this->sent);
+        $this->assertSame([], cdcf_review_translations($this->post));
+    }
+
+    public function test_a_translation_that_cannot_be_stored_is_tried_again(): void
+    {
+        $this->assertTrue($this->translate());
+        Functions\when('update_post_meta')->justReturn(false);
+        $this->assertTrue($this->translate(), 'already stored');
+        unset($this->meta[CDCF_REVIEW_TRANSLATION_META . 'en']);
+        $this->assertFalse($this->translate());
+    }
+
     /** A referral keeps its submitter in other fields. */
     public function test_a_referrers_details_stay_out_too(): void
     {
@@ -88,7 +131,7 @@ final class ReviewTranslationTest extends TestCase
             '_referral_submitter_email' => 'joerg@example.org',
         ];
         $this->post->post_content = 'Von jörg weiß, Weiß’ Projekt. Weißbuch bleibt.';
-        cdcf_review_translate_submission(40, 'en');
+        $this->translate();
 
         $sent = json_decode($this->sent[0], true)['messages'][1]['content'];
         $this->assertStringNotContainsString('joerg', $sent);
@@ -100,29 +143,29 @@ final class ReviewTranslationTest extends TestCase
     {
         foreach (['', '{{P1}}{{P1}}', '{{P9}}'] as $instead) {
             $this->translator = static fn(array $strings): array => str_replace('{{P1}}', $instead, $strings);
-            $this->assertFalse(cdcf_review_translate_submission(40, 'en'));
+            $this->assertFalse($this->translate());
         }
         $this->translator = static fn(array $strings): array => ['title' => 'T'];
-        $this->assertFalse(cdcf_review_translate_submission(40, 'en'));
+        $this->assertFalse($this->translate());
         $this->assertSame([], cdcf_review_translations($this->post));
     }
 
     public function test_nothing_is_sent_once_the_review_is_over(): void
     {
         $this->meta[CDCF_REVIEW_STAGE_META] = 'decided';
-        $this->assertTrue(cdcf_review_translate_submission(40, 'en'));
+        $this->assertTrue($this->translate());
         $this->meta[CDCF_REVIEW_STAGE_META] = 'in_review';
         $this->post->post_status = 'trash';
-        $this->assertTrue(cdcf_review_translate_submission(40, 'en'));
+        $this->assertTrue($this->translate());
         $this->post->post_status = 'pending';
-        $this->assertTrue(cdcf_review_translate_submission(40, 'it'), 'its own language');
+        $this->assertTrue($this->translate('it'), 'its own language');
         $this->assertSame([], $this->sent);
     }
 
     public function test_text_that_cannot_be_searched_is_not_sent(): void
     {
         $this->post->post_content = "broken \xB1 text";
-        $this->assertTrue(cdcf_review_translate_submission(40, 'en'));
+        $this->assertTrue($this->translate());
         $this->assertSame([], $this->sent);
     }
 
@@ -131,19 +174,19 @@ final class ReviewTranslationTest extends TestCase
         $line = str_repeat('a', 3000);
         $this->post->post_content = "$line\n$line\n\n$line";
         $this->translator = static fn(array $strings): array => $strings;
-        cdcf_review_translate_submission(40, 'en');
+        $this->translate();
         $this->assertCount(3, $this->sent);
         $this->assertSame($this->post->post_content, cdcf_review_translations($this->post)['en']['content']);
     }
 
     public function test_a_translation_of_an_older_text_is_not_shown(): void
     {
-        cdcf_review_translate_submission(40, 'en');
+        $this->translate();
         $this->post->post_content .= ' Modificato.';
         $this->assertSame([], cdcf_review_translations($this->post));
     }
 
-    public function test_one_job_per_other_language_holding_only_the_id(): void
+    public function test_one_job_per_other_language_holding_no_text(): void
     {
         $manager = new class {
             public array $jobs = [];
@@ -158,7 +201,7 @@ final class ReviewTranslationTest extends TestCase
         cdcf_review_queue_translations(40);
 
         $this->assertSame(['en', 'es', 'fr', 'pt', 'de'], array_column(array_column($manager->jobs, 1), 'lang'));
-        $this->assertSame([CDCF_REVIEW_TRANSLATION_JOB, ['project_id' => 40, 'lang' => 'en']], $manager->jobs[0]);
+        $this->assertSame([CDCF_REVIEW_TRANSLATION_JOB, ['project_id' => 40, 'lang' => 'en', 'source' => cdcf_review_translation_source($this->post)]], $manager->jobs[0]);
 
         $manager->answer = false;
         cdcf_review_queue_translations(40);
@@ -167,7 +210,9 @@ final class ReviewTranslationTest extends TestCase
 
     public function test_the_job_translates_and_asks_again_after_a_failure(): void
     {
-        $job = cdcf_review_create_translation_job(null, CDCF_REVIEW_TRANSLATION_JOB, ['project_id' => 40, 'lang' => 'en']);
+        $job = cdcf_review_create_translation_job(null, CDCF_REVIEW_TRANSLATION_JOB, [
+            'project_id' => 40, 'lang' => 'en', 'source' => cdcf_review_translation_source($this->post),
+        ]);
         $job->execute();
         $this->assertArrayHasKey('en', cdcf_review_translations($this->post));
         $this->assertSame('x', cdcf_review_create_translation_job('x', 'other', []));

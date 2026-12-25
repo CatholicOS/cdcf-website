@@ -356,8 +356,10 @@ language). Only the title and description go to OpenAI, never the submitter's
 name and email fields; email addresses, phone numbers and the submitter's name
 found in the text are replaced by placeholders and put back afterwards, and a
 translation that loses one is not stored. Results are private post meta, shown
-in the workspace with the original beside them; an edited submission shows only
-the original. The forms and the privacy policy (foundation-docs) describe this:
+in the workspace with the original one click away; an edited submission shows
+only the original, and is not translated again. Nothing more is sent once the
+project is decided or withdrawn, and nothing at all unless the form that sent it
+showed the notice (`translation_notice`). The forms and the privacy policy (foundation-docs) describe this:
 change them together.
 
 Submitters follow their review at `/[lang]/submission-status/[id]` with no

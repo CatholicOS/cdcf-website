@@ -638,7 +638,8 @@ PROMPT;
     if (!is_array($translated)) {
         return new WP_Error(
             'openai_parse',
-            'Could not parse OpenAI response as JSON. Raw: ' . mb_substr($content, 0, 200)
+            // Without the answer: it may hold unpublished text, and this is logged.
+            'Could not parse OpenAI response as JSON (' . mb_strlen($content) . ' characters).'
         );
     }
 

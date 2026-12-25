@@ -33,11 +33,16 @@ function cdcf_review_queue_translations(int $project_id): void {
         return;
     }
     try {
+        $post = get_post($project_id);
+        if (!$post) {
+            return;
+        }
+        $source      = cdcf_review_translation_source($post);
         $source_lang = cdcf_review_post_language($project_id);
         foreach (array_keys(CDCF_LOCALE_NAMES) as $lang) {
-            // The stored job holds only the id: the text is read when it runs.
+            // The stored job holds no text, only what identifies it.
             if ($lang !== $source_lang && redis_queue()->queue_manager->enqueue(
-                new CDCF_Review_Translation_Job(['project_id' => $project_id, 'lang' => $lang])
+                new CDCF_Review_Translation_Job(['project_id' => $project_id, 'lang' => $lang, 'source' => $source])
             ) === false) {
                 throw new \RuntimeException('refused');
             }
@@ -49,15 +54,28 @@ function cdcf_review_queue_translations(int $project_id): void {
 }
 
 /**
- * Translate a submission still under review and store the result.
- *
- * @return bool False when it should be tried again.
+ * The submission as it is now, or null once it may no longer be translated:
+ * withdrawn, decided, or edited since it was sent in.
  */
-function cdcf_review_translate_submission(int $project_id, string $lang): bool {
+function cdcf_review_translatable(int $project_id, string $source): ?object {
+    clean_post_cache($project_id); // The worker may hold an older copy.
     $post  = get_post($project_id);
     $stage = (string) get_post_meta($project_id, CDCF_REVIEW_STAGE_META, true);
-    if (!$post || $post->post_status !== 'pending' || !in_array($stage, ['in_review', 'awaiting_submitter'], true)) {
-        return true; // Withdrawn or decided meanwhile: nothing is sent.
+    return $post && $post->post_status === 'pending'
+        && in_array($stage, ['in_review', 'awaiting_submitter'], true)
+        && cdcf_review_translation_source($post) === $source ? $post : null;
+}
+
+/**
+ * Translate a submission still under review and store the result.
+ *
+ * @param string $source Identifies the text as it was sent in.
+ * @return bool False when it should be tried again.
+ */
+function cdcf_review_translate_submission(int $project_id, string $lang, string $source): bool {
+    $post = cdcf_review_translatable($project_id, $source);
+    if (!$post) {
+        return true;
     }
     $source_lang = cdcf_review_post_language($project_id);
     $api_key     = (string) get_option('cdcf_openai_api_key');
@@ -76,6 +94,10 @@ function cdcf_review_translate_submission(int $project_id, string $lang): bool {
                 error_log("[cdcf-review] submission {$project_id} not translated: its text could not be checked");
                 return true;
             }
+        }
+        // Decided or withdrawn meanwhile: nothing more is sent.
+        if (!cdcf_review_translatable($project_id, $source)) {
+            return true;
         }
         $answer = cdcf_openai_translate(
             $strings,
@@ -99,12 +121,17 @@ function cdcf_review_translate_submission(int $project_id, string $lang): bool {
 
     $title = $out['title'] ?? '';
     unset($out['title']);
-    update_post_meta($project_id, CDCF_REVIEW_TRANSLATION_META . $lang, wp_slash([
-        'source'  => cdcf_review_translation_source($post),
+    $value = [
+        'source'  => $source,
         'title'   => sanitize_text_field($title),
         'content' => sanitize_textarea_field(implode("\n", $out)),
-    ]));
-    return true;
+    ];
+    if (!cdcf_review_translatable($project_id, $source)) {
+        return true;
+    }
+    // False also when the same value is already there.
+    return update_post_meta($project_id, CDCF_REVIEW_TRANSLATION_META . $lang, wp_slash($value)) !== false
+        || get_post_meta($project_id, CDCF_REVIEW_TRANSLATION_META . $lang, true) === $value;
 }
 
 /**
@@ -134,7 +161,8 @@ function cdcf_review_translation_batches(object $post): array {
 
 /**
  * Replace email addresses, phone numbers and the submitter's name (whole, or
- * any part of it) with placeholders. Anything shaped like a phone number is
+ * any part of it) with placeholders. A part of two letters counts only as a
+ * name is written ("Li", not the "li" of another language). Anything shaped like a phone number is
  * replaced, dates included: it comes back unchanged.
  *
  * @param array<string, string> $held What each placeholder stands for; added to.
@@ -143,15 +171,21 @@ function cdcf_review_translation_batches(object $post): array {
 function cdcf_review_hold_personal(string $text, string $name, array &$held): ?string {
     $names = array_filter(
         preg_split('/[^\p{L}\p{M}\'’-]+/u', $name) ?: [],
-        static fn(string $part): bool => mb_strlen($part) > 2
+        static fn(string $part): bool => mb_strlen($part) > 1
     );
-    $names = array_map(static fn(string $part): string => preg_quote($part, '/'), array_merge([trim($name)], $names));
-    $names = array_filter($names, static fn(string $part): bool => $part !== '');
+    $names = array_filter(array_merge([trim($name)], $names), static fn(string $part): bool => $part !== '');
+    $names = array_map(static function (string $part): string {
+        if (mb_strlen($part) > 2) {
+            return preg_quote($part, '/');
+        }
+        $written = [mb_convert_case($part, MB_CASE_TITLE), mb_strtoupper($part)];
+        return '(?-i:' . implode('|', array_map(static fn(string $as): string => preg_quote($as, '/'), $written)) . ')';
+    }, $names);
 
     $patterns = [
         '\{\{P\d+\}\}', // A lookalike in the text itself.
         '[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}.\-]+\.\p{L}{2,}',
-        '(?<![\p{L}\p{N}])\+?\(?\d(?:[ .()\/\x{A0}\-]{0,3}\d){6,}(?![\p{L}\p{N}])',
+        '(?<![\p{L}\p{N}])\+?\(?\p{Nd}(?:[\h\p{Cf}\p{Pd}.()\/]{0,3}\p{Nd}){6,}(?![\p{L}\p{N}])',
     ];
     if ($names) {
         $patterns[] = '(?<![\p{L}\p{N}])(?:' . implode('|', $names) . ')(?![\p{L}\p{N}])';
