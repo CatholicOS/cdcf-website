@@ -2,18 +2,22 @@ import { Editor } from '@tiptap/core'
 import { articleEditorExtensions } from '@/components/articles/articleEditorExtensions'
 
 /** Block markers of WordPress that say nothing the HTML does not. */
-const PLAIN_BLOCK =
-  /^\/?wp:(paragraph|heading|list|list-item|quote|separator)\b/
+const PLAIN_BLOCKS = new Set(
+  ['paragraph', 'heading', 'list', 'list-item', 'quote', 'separator'].flatMap(
+    (block) => [`wp:${block}`, `/wp:${block}`]
+  )
+)
 
 /** A text as a string to compare, without the differences no reader sees. */
 function canonical(html: string): string {
   // Parsed apart from the page: nothing in it is loaded or run. Without the
   // <body>, a comment that comes first would end up outside it.
-  const { body } = new DOMParser().parseFromString(`<body>${html}`, 'text/html')
+  const page = ['<body>', html].join('')
+  const { body } = new DOMParser().parseFromString(page, 'text/html')
   const write = (node: Node, inPre: boolean): string => {
     if (node.nodeType === Node.COMMENT_NODE) {
       const text = (node.textContent ?? '').trim()
-      return PLAIN_BLOCK.test(text) ? '' : `<!--${text}-->`
+      return PLAIN_BLOCKS.has(text.split(/\s/, 1)[0]) ? '' : `<!--${text}-->`
     }
     if (node.nodeType === Node.TEXT_NODE) {
       const text = (node.textContent ?? '')
@@ -26,8 +30,6 @@ function canonical(html: string): string {
     const inside = [...node.childNodes]
       .map((child) => write(child, inPre || tag === 'pre'))
       .join('')
-    // The editor wraps the text of a list item in a paragraph.
-    if (tag === 'p' && node.parentElement?.tagName === 'LI') return inside
     const attributes = [...node.attributes]
       .map(({ name, value }): [string, string] => [
         name,
@@ -43,6 +45,10 @@ function canonical(html: string): string {
       .map(([name, value]) => ` ${name}="${value}"`)
       .sort()
       .join('')
+    // The editor wraps the text of a list item in a paragraph.
+    if (tag === 'p' && !attributes && node.parentElement?.tagName === 'LI') {
+      return inside
+    }
     return `<${tag}${attributes}>${inside}</${tag}>`
   }
   return [...body.childNodes]

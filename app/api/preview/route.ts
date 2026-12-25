@@ -1,6 +1,7 @@
 import { cookies, draftMode } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { NextRequest } from 'next/server'
+import { PREVIEW_ROUTE_BASE } from '@/lib/preview-routes'
 import { secretMatches } from '@/lib/secret'
 import {
   PREVIEW_COOKIE,
@@ -8,19 +9,6 @@ import {
   serializePreviewCookie,
 } from '@/lib/wordpress/preview'
 import { locales } from '@/src/i18n/routing'
-
-// Post types with a by-id preview route on the frontend, mapped to the
-// route base the numeric id segment is appended to (empty for the page
-// catch-all). Mirrors the theme's CDCF_FRONTEND_PREVIEWABLE_TYPES allowlist,
-// which only rewrites preview/View links for these types.
-const PREVIEW_ROUTE_BASE: Record<string, string> = {
-  post: '/blog',
-  page: '',
-  project: '/projects',
-  acad_collab: '/academic-collaborations',
-  event: '/events',
-  event_series: '/events/series',
-}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl

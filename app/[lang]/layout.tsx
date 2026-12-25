@@ -123,7 +123,7 @@ export default async function LangLayout({
         <SessionProvider session={session}>
           <NextIntlClientProvider messages={messages}>
             <LocalizedPathsProvider paths={localizedPaths}>
-              {preview && <PreviewBanner id={preview.id} slug={preview.slug} />}
+              {preview && <PreviewBanner target={preview} />}
               <Header />
               <main className="flex-1">{children}</main>
               <Footer />

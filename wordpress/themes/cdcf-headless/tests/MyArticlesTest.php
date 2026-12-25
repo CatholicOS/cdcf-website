@@ -53,6 +53,8 @@ final class MyArticlesTest extends TestCase
         Functions\when('wp_get_attachment_image_url')->alias(static fn(int $id) => "https://cms.example.org/$id.jpg");
         Functions\when('wp_json_encode')->alias('json_encode');
         Functions\when('wp_strip_all_tags')->alias('strip_tags');
+        Functions\when('sanitize_text_field')->alias('strip_tags');
+        Functions\when('sanitize_textarea_field')->alias('strip_tags');
         Functions\when('wp_slash')->returnArg(1);
         Functions\when('clean_post_cache')->justReturn(null);
         Functions\when('get_post_modified_time')->justReturn('2026-12-25T00:00:00+00:00');
@@ -181,6 +183,15 @@ final class MyArticlesTest extends TestCase
         $this->assertNotSame($before, $saved['version']);
         $this->assertSame([], $this->translated);
         $this->assertSame(['get:cdcf_my_article_5', 'release:cdcf_my_article_5'], $this->wpdb->locks);
+    }
+
+    public function test_a_title_and_excerpt_not_changed_keep_their_formatting(): void
+    {
+        $this->article(['post_title' => 'On <em>Laudato si</em>', 'post_excerpt' => 'Faith &amp; <a href="/x">code</a>']);
+        $this->save(['title' => 'On Laudato si', 'excerpt' => 'Faith & code']);
+        $this->assertSame(['On <em>Laudato si</em>', 'Faith &amp; <a href="/x">code</a>'], [$this->posts[5]->post_title, $this->posts[5]->post_excerpt]);
+        $this->save(['title' => 'On Laudato', 'excerpt' => '']);
+        $this->assertSame(['On Laudato', ''], [$this->posts[5]->post_title, $this->posts[5]->post_excerpt]);
     }
 
     public function test_a_draft_can_be_emptied_and_nothing_else(): void

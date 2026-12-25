@@ -111,6 +111,15 @@ function cdcf_article_plain(string $text): string {
     return html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 }
 
+/**
+ * What to store for a title or excerpt sent back by the editor, which only
+ * holds plain text: one that was not changed there keeps the formatting it has
+ * in WordPress. `$clean` is what the request's own field was cleaned with.
+ */
+function cdcf_article_kept_plain(string $sent, string $stored, callable $clean): string {
+    return trim($sent) === trim($clean(cdcf_article_plain($stored))) ? $stored : $sent;
+}
+
 function cdcf_present_my_article(WP_Post $post): array {
     return [
         'id'         => $post->ID,
@@ -442,9 +451,9 @@ function cdcf_save_my_article(WP_REST_Request $request) {
     }
     $id = wp_update_post(wp_slash([
         'ID'           => $post->ID,
-        'post_title'   => $title,
+        'post_title'   => cdcf_article_kept_plain($title, $post->post_title, 'sanitize_text_field'),
         'post_content' => $content,
-        'post_excerpt' => (string) $request['excerpt'],
+        'post_excerpt' => cdcf_article_kept_plain((string) $request['excerpt'], $post->post_excerpt, 'sanitize_textarea_field'),
         'post_status'  => $status,
     ] + $dates), true);
     remove_filter('wp_insert_post_empty_content', '__return_false', 99);
