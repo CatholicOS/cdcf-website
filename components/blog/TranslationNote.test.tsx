@@ -53,7 +53,7 @@ const text = (html: string) =>
 
 describe('TranslationNote', () => {
   it('names the original language and links to the original', () => {
-    const html = show('en', { locale: 'it', slug: 'originale' })
+    const html = show('en', { locale: 'it', path: '/blog/originale' })
     expect(text(html)).toBe(
       'Translated automatically from Italian. Read the original'
     )
@@ -64,7 +64,7 @@ describe('TranslationNote', () => {
 
   it('links to Substack when the original is there', () => {
     const url = 'https://catholicdigitalcommons.substack.com/p/one'
-    const html = show('it', { locale: 'en', slug: 'one' }, url)
+    const html = show('it', { locale: 'en', path: '/blog/one' }, url)
     const links = new DOMParser()
       .parseFromString(html, 'text/html')
       .querySelectorAll('a')
@@ -74,7 +74,7 @@ describe('TranslationNote', () => {
   })
 
   it('leaves the link out when the original is not public', () => {
-    const html = show('en', { locale: 'it', slug: null })
+    const html = show('en', { locale: 'it', path: null })
     expect(text(html)).toBe('Translated automatically from Italian.')
     expect(html).not.toContain('<a')
   })
@@ -87,12 +87,12 @@ describe('TranslationNote', () => {
     ['pt', 'it', 'Traduzido automaticamente do italiano.'],
     ['de', 'en', 'Automatisch aus dem Englischen übersetzt.'],
   ] as const)('reads naturally in %s from %s', (page, locale, expected) => {
-    expect(text(show(page, { locale, slug: null }))).toBe(expected)
+    expect(text(show(page, { locale, path: null }))).toBe(expected)
   })
 
   it.each(locales)('has a wording for every original in %s', (page) => {
     const notes = locales.map((locale) =>
-      text(show(page, { locale, slug: null }))
+      text(show(page, { locale, path: null }))
     )
     // The catch-all wording would repeat itself.
     expect(new Set(notes).size).toBe(locales.length)

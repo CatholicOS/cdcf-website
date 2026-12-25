@@ -1,14 +1,15 @@
 <?php
 /**
- * Which language an article was written in, and what that permits.
+ * Which language an article or page was written in, and what that permits.
  *
- * An AI translation keeps its original's language in `translated_from` (Post
- * Settings, "Automatically translated from"). Readers see a note linking to
+ * An AI translation keeps its original's language in `translated_from`
+ * ("Automatically translated from"). Readers see a note linking to
  * the original until an editor ticks `translation_reviewed`.
  *
  * Only the original may be translated: never a translation, not even a
  * reviewed one, and so never back over the author's own text. This holds for
- * articles. Other content, such as bios, has no recorded original.
+ * articles. Pages keep the mark for the note alone, which the website shows
+ * on text pages. Other content, such as bios, has no recorded original.
  */
 
 defined('ABSPATH') || exit;
@@ -19,18 +20,76 @@ defined('ABSPATH') || exit;
  */
 const CDCF_TRANSLATED_FROM_FIELD_KEY      = 'field_translated_from';
 const CDCF_TRANSLATION_REVIEWED_FIELD_KEY = 'field_translation_reviewed';
+/** The same fields on pages: ACF keys belong to one group each. */
+const CDCF_PAGE_TRANSLATED_FROM_FIELD_KEY      = 'field_page_translated_from';
+const CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY = 'field_page_translation_reviewed';
 
-/**
- * Record on an article just translated the language of its original. Any
- * earlier review was of the text now replaced.
- */
-function cdcf_record_translation_origin(int $post_id, string $source_lang): void {
-    update_field(CDCF_TRANSLATED_FROM_FIELD_KEY, $source_lang, $post_id);
-    update_field(CDCF_TRANSLATION_REVIEWED_FIELD_KEY, 0, $post_id);
+/** Both fields by name: they belong to one translation, never copied to another. */
+const CDCF_TRANSLATION_ORIGIN_FIELDS = ['translated_from', 'translation_reviewed'];
+
+/** Whether translations of this type of post keep their original's language. */
+function cdcf_records_translation_origin(string $post_type): bool {
+    return in_array($post_type, ['post', 'page'], true) && function_exists('update_field');
 }
 
 /**
- * Make sure an article carries its original's language, writing it (and so
+ * Record on a post just translated the language of its original. Any
+ * earlier review was of the text now replaced.
+ */
+function cdcf_record_translation_origin(int $post_id, string $source_lang): void {
+    $page = get_post_type($post_id) === 'page';
+    update_field($page ? CDCF_PAGE_TRANSLATED_FROM_FIELD_KEY : CDCF_TRANSLATED_FROM_FIELD_KEY, $source_lang, $post_id);
+    update_field($page ? CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY : CDCF_TRANSLATION_REVIEWED_FIELD_KEY, 0, $post_id);
+}
+
+/**
+ * What a translation's two fields hold, to put back when its text could not
+ * be replaced after all.
+ *
+ * @return array{from: string, reviewed: bool}
+ */
+function cdcf_translation_origin_state(int $post_id): array {
+    return [
+        'from'     => (string) get_field('translated_from', $post_id),
+        'reviewed' => (bool) get_field('translation_reviewed', $post_id),
+    ];
+}
+
+/** Put back what cdcf_translation_origin_state() read, writing only changes. */
+function cdcf_restore_translation_origin(int $post_id, array $state): void {
+    if ((string) get_field('translated_from', $post_id) !== $state['from']) {
+        cdcf_record_translation_origin($post_id, $state['from']);
+    }
+    cdcf_set_translation_review($post_id, $state['reviewed']);
+}
+
+/**
+ * Mark a translation, before its text is replaced, as an automatic one that
+ * nobody has reviewed. Done first so that new text is never public under an
+ * old review or without its mark.
+ *
+ * @return bool Whether both fields are stored as they should be.
+ */
+function cdcf_prepare_translation_origin(int $post_id, string $source_lang): bool {
+    return cdcf_ensure_translation_origin($post_id, $source_lang)
+        && cdcf_set_translation_review($post_id, false);
+}
+
+/**
+ * Tick or untick a translation's "reviewed" box, writing only on a change.
+ *
+ * @return bool Whether the stored box is now as asked.
+ */
+function cdcf_set_translation_review(int $post_id, bool $reviewed): bool {
+    if ((bool) get_field('translation_reviewed', $post_id) !== $reviewed) {
+        $key = get_post_type($post_id) === 'page' ? CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY : CDCF_TRANSLATION_REVIEWED_FIELD_KEY;
+        update_field($key, $reviewed ? 1 : 0, $post_id);
+    }
+    return (bool) get_field('translation_reviewed', $post_id) === $reviewed;
+}
+
+/**
+ * Make sure a translation carries its original's language, writing it (and so
  * clearing any review) only when the stored mark is missing or different.
  * Reads the mark back, since ACF's update_field() returns false both on a
  * failed write and on an unchanged value.
@@ -146,7 +205,7 @@ function cdcf_review_would_be_overwritten(int $post_id, mixed $value): bool {
 }
 
 /**
- * Filter for `acf/prepare_field/key=field_translation_reviewed`: the box
+ * Filter for `acf/prepare_field` on both "reviewed" fields: the box
  * cannot be ticked while a translation is in progress, which would replace
  * the text reviewed. ACF ignores `disabled` on a true/false field, so the box
  * is shown as a message instead, which submits nothing. A box already ticked
@@ -164,7 +223,7 @@ function cdcf_lock_review_while_translating(array $field): array {
 }
 
 /**
- * Filter for `acf/validate_value/key=field_translation_reviewed`: says why a
+ * Filter for `acf/validate_value` on both "reviewed" fields: says why a
  * tick is refused, to an editor whose page was opened before the job.
  *
  * @return bool|string
@@ -189,9 +248,9 @@ function cdcf_refuse_review_while_translating(mixed $check, mixed $post_id, mixe
 }
 
 /**
- * Filter for `rest_pre_insert_post`: a REST write that ticks
+ * Filter for `rest_pre_insert_post` and `rest_pre_insert_page`: a REST write that ticks
  * `translation_reviewed` (in `meta` or `acf`) while a translation of the
- * article is in progress is refused with the reason, before anything is saved.
+ * post is in progress is refused with the reason, before anything is saved.
  * cdcf_refuse_review_while_translating() stays as the guard on storage.
  *
  * @param stdClass|WP_Error $prepared_post

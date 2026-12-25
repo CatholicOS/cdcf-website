@@ -6,6 +6,8 @@
  * work, /deploy-translation accepts an already-translated title/content
  * and writes it directly to the target-language post (creating the post
  * if it doesn't exist yet, with parent propagation + Polylang linking).
+ * The text counts as an automatic translation nobody has reviewed, unless
+ * the caller passes `reviewed`: written or checked by a person.
  *
  * Extracted from functions.php so the body can be unit-tested with
  * Brain Monkey + Mockery.
@@ -56,8 +58,9 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         return $refusal;
     }
 
-    $records_origin = $source->post_type === 'post' && function_exists('update_field');
+    $records_origin = cdcf_records_translation_origin($source->post_type);
     $source_lang    = (string) pll_get_post_language($source_id);
+    $reviewed       = (bool) $request['reviewed'];
 
     // The source's own language would resolve to the source itself, whose
     // origin would then be overwritten as if it were a translation.
@@ -72,8 +75,15 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
     if ($post_id) {
         // A translation deployed earlier without its mark would pass for its
         // own original once published: repaired before the update.
+        $origin_before = $records_origin ? cdcf_translation_origin_state((int) $post_id) : null;
         if ($records_origin && !cdcf_ensure_translation_origin((int) $post_id, $source_lang)) {
+            cdcf_restore_translation_origin((int) $post_id, $origin_before);
             return cdcf_deploy_translation_origin_error();
+        }
+        // An earlier review was of the text about to be replaced.
+        if ($records_origin && !cdcf_set_translation_review((int) $post_id, false)) {
+            cdcf_restore_translation_origin((int) $post_id, $origin_before);
+            return new WP_Error('review_failed', 'The review of the earlier text could not be cleared, so nothing was changed.', ['status' => 500]);
         }
         $update_result = wp_update_post([
             'ID'           => $post_id,
@@ -82,8 +92,15 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
             'post_status'  => $source->post_status,
         ]);
         if (is_wp_error($update_result) || !$update_result) {
+            // The old text is still there, and so is what was known of it.
+            if ($origin_before !== null) {
+                cdcf_restore_translation_origin((int) $post_id, $origin_before);
+            }
             return new WP_Error('update_failed', 'Failed to update existing translation post.', ['status' => 500]);
         }
+        // Also here: an earlier deploy may have stopped before adopting them.
+        $reparent = cdcf_reparent_orphaned_child_translations($source, (int) $post_id, $target_lang, true);
+        $errors   = array_merge($errors, $reparent['errors']);
     } else {
         // Created as a draft and given the source's status only once its
         // language, links and origin are set: whatever listens for the
@@ -140,7 +157,7 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         // Children translated before this parent existed were created
         // parentless — adopt them now that the parent translation exists.
         // Failures are best-effort errors, surfaced in the response.
-        $reparent = cdcf_reparent_orphaned_child_translations($source, (int) $post_id, $target_lang);
+        $reparent = cdcf_reparent_orphaned_child_translations($source, (int) $post_id, $target_lang, true);
         $errors   = array_merge($errors, $reparent['errors']);
 
         if ($source->post_status !== 'draft') {
@@ -149,6 +166,10 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
                 return new WP_Error('status_failed', 'The translation was created as a draft but could not be given the source\'s status.', ['status' => 500]);
             }
         }
+    }
+
+    if ($records_origin && $reviewed && !cdcf_set_translation_review((int) $post_id, true)) {
+        $errors[] = 'The translation could not be marked as reviewed.';
     }
 
     return rest_ensure_response([

@@ -127,10 +127,13 @@ final class TranslateHandlerTest extends TestCase
     }
 
     /** Until the job has run, the empty draft must not pass for the original. */
-    public function test_a_new_draft_names_its_original_at_once(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['post'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['page'])]
+    public function test_a_new_draft_names_its_original_at_once(string $type): void
     {
         $this->stubCommonFunctions();
-        Functions\when('get_post')->justReturn($this->makeSourcePost());
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => $type]));
+        Functions\when('get_post_type')->justReturn($type);
         Functions\when('pll_get_post_language')->justReturn('it');
         Functions\when('pll_get_post')->justReturn(0);
         Functions\when('wp_insert_post')->justReturn(800);
@@ -145,7 +148,7 @@ final class TranslateHandlerTest extends TestCase
 
         cdcf_rest_translate($this->makeRequest(['target_lang' => 'en']));
 
-        $this->assertContains(['field_translated_from', 'it', 800], $writes);
+        $this->assertContains([$type === 'page' ? 'field_page_translated_from' : 'field_translated_from', 'it', 800], $writes);
     }
 
     /** A version that has text keeps its record until that text is replaced. */

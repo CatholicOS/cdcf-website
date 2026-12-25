@@ -146,6 +146,21 @@ function cdcf_remember_deleted_substack_article(int $post_id): void {
 }
 
 /**
+ * Delete a translation that could not be finished, without remembering it:
+ * nobody chose to withdraw it, so it may be made again.
+ */
+function cdcf_discard_unfinished_translation(int $post_id): void {
+    $hooked = remove_action('before_delete_post', 'cdcf_remember_deleted_substack_article');
+    try {
+        wp_delete_post($post_id, true);
+    } finally {
+        if ($hooked) {
+            add_action('before_delete_post', 'cdcf_remember_deleted_substack_article');
+        }
+    }
+}
+
+/**
  * Change the list of deleted posts from its stored state, one writer at a
  * time: an article deleted in wp-admin while the import gives deletions their
  * numbers would otherwise be lost by whichever wrote last.

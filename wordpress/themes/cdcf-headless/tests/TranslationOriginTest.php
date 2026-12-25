@@ -65,11 +65,16 @@ final class TranslationOriginTest extends TestCase
             }
         );
 
+        Functions\when('get_post_type')->alias(static fn(int $id): string => $id === 11 ? 'page' : 'post');
         cdcf_record_translation_origin(10, 'it');
+        cdcf_record_translation_origin(11, 'en');
 
         $this->assertSame([
             ['field_translated_from', 'it', 10],
             ['field_translation_reviewed', 0, 10],
+            // Pages have fields of their own.
+            ['field_page_translated_from', 'en', 11],
+            ['field_page_translation_reviewed', 0, 11],
         ], $writes);
     }
 

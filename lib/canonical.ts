@@ -13,6 +13,12 @@ function trimSlashes(value: string): string {
   return value.replace(/^\/+|\/+$/g, '')
 }
 
+/** A WordPress `uri` as a path for the locale-aware Link: `/it/x/` → `/x`. */
+export function withoutLocalePrefix(uri: string): string {
+  const path = trimSlashes(uri)
+  return `/${hasLocalePrefix(path) ? path.split('/').slice(1).join('/') : path}`
+}
+
 /**
  * Compare a requested locale + slug against the resolved page's real
  * Polylang `uri` and return the canonical path to 308-redirect to, or

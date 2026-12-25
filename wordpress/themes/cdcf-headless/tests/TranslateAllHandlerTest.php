@@ -755,10 +755,12 @@ final class TranslateAllHandlerTest extends TestCase
     }
 
     /** Until the jobs have run, an empty draft must not pass for the original. */
-    public function test_new_drafts_of_an_article_name_their_original_at_once(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['post'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['page'])]
+    public function test_new_drafts_name_their_original_at_once(string $type): void
     {
-        Functions\when('get_post')->justReturn($this->makeSource(['post_type' => 'post']));
-        Functions\when('get_post_type')->justReturn('post');
+        Functions\when('get_post')->justReturn($this->makeSource(['post_type' => $type]));
+        Functions\when('get_post_type')->justReturn($type);
         Functions\when('pll_get_post_language')->justReturn('it');
         Functions\when('pll_get_post_translations')->justReturn(['it' => 1409, 'es' => 1500]);
         Functions\when('pll_get_post')->alias(static fn(int $id, string $lang): int => $lang === 'es' ? 1500 : 0);
@@ -780,7 +782,7 @@ final class TranslateAllHandlerTest extends TestCase
         // English, French, Portuguese and German are new; Spanish has text.
         $this->assertSame(
             [1600, 1601, 1602, 1603],
-            array_column(array_filter($writes, static fn($w): bool => $w[0] === 'field_translated_from' && $w[1] === 'it'), 2)
+            array_column(array_filter($writes, static fn($w): bool => $w[0] === ($type === 'page' ? 'field_page_translated_from' : 'field_translated_from') && $w[1] === 'it'), 2)
         );
     }
 

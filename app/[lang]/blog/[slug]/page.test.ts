@@ -152,7 +152,7 @@ describe('/blog/[slug]', () => {
 
     it('links the note on a translation to Substack', async () => {
       article('uno', 'en')
-      const origin = { locale: 'en', slug: 'one' }
+      const origin = { locale: 'en', path: '/blog/one' }
       api.getTranslationOrigin.mockResolvedValueOnce(origin as never)
       const page = await BlogPostPage(at('it', 'uno'))
       expect(propsOf(page, TranslationNote)).toEqual({
