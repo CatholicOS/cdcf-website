@@ -465,8 +465,9 @@ link after `/api/my-articles/check`.
   and restored on the next visit; only a successful save of them or the author
   clears them. When they cannot be kept, leaving the page asks first.
   When the article was saved elsewhere since, the author chooses.
-- An author can delete a draft that was never public (`_cdcf_was_public`, set on
-  publication). It goes to WordPress's trash, where an administrator can restore it.
+- An author can delete a draft that was never public (`_cdcf_was_public`: `0`
+  for one begun on the website, `1` from publication on; without it, only a draft
+  that WordPress never dated). It goes to WordPress's trash, where an administrator can restore it.
 - Preview (`/api/my-articles/{id}/preview`) turns on draft mode after WordPress
   confirmed that the article is the caller's. The cookie naming the previewed
   post is signed with `AUTH_SECRET` (`lib/wordpress/preview.ts`), or an author

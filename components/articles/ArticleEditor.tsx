@@ -60,7 +60,7 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   const onEdit = useRef<() => void>(() => {})
   const form = useArticleForm(initial, `${id}-text`, onEdit)
   const unsaved = useUnsavedChanges(initial, article, form)
-  const { status, saving, save, remove, clear } = useArticleSave(
+  const { status, saving, removing, save, remove, clear } = useArticleSave(
     article,
     form,
     unsaved,
@@ -100,7 +100,8 @@ export function ArticleEditor({ initial }: { initial: MyArticleFull }) {
   }
 
   return (
-    <div className="space-y-6">
+    // Nothing can be written that the deletion under way would take with it.
+    <div className="space-y-6" inert={removing}>
       {unsaved.found && (
         <FoundChanges
           found={unsaved.found}

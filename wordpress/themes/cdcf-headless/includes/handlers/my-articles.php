@@ -19,7 +19,7 @@
 defined('ABSPATH') || exit;
 
 const CDCF_WEB_EDITOR_META = '_cdcf_web_editor';
-/** Set once an article has been public. */
+/** '1' once an article has been public, '0' for one begun here that has not; absent when unknown. */
 const CDCF_ARTICLE_WAS_PUBLIC_META = '_cdcf_was_public';
 const CDCF_MY_ARTICLES_PER_PAGE = 20;
 /** save: keep the status. draft: withdraw a scheduled or submitted article. */
@@ -55,6 +55,8 @@ function cdcf_article_version(WP_Post $post): string {
         cdcf_article_scheduled_at($post),
         (int) get_post_thumbnail_id($post->ID),
         cdcf_article_asks_for_translation($post),
+        // One given to another author is not saved or deleted from an editor opened before.
+        (int) $post->post_author,
     ]));
 }
 
@@ -64,21 +66,27 @@ function cdcf_article_asks_for_translation(WP_Post $post): bool {
         && (string) get_post_meta($post->ID, CDCF_TRANSLATE_ON_PUBLISH_META, true) === '1';
 }
 
-/** `transition_post_status`: remember that an article has been public. */
+/** `transition_post_status`: remember that an article is, or until now was, public. */
 function cdcf_remember_public_article(string $new, string $old, WP_Post $post): void {
-    if ($new === 'publish' && $old !== 'publish' && $post->post_type === 'post') {
+    if (($new === 'publish') !== ($old === 'publish') && $post->post_type === 'post') {
         update_post_meta($post->ID, CDCF_ARTICLE_WAS_PUBLIC_META, '1');
     }
 }
 
 /**
- * Whether its author may delete it here: a draft that was never public. The
- * announcement tells for articles published before CDCF_ARTICLE_WAS_PUBLIC_META.
+ * Whether it is known that an article was never public. Without
+ * CDCF_ARTICLE_WAS_PUBLIC_META, only a post never given a date is: WordPress
+ * dates it when it is published or scheduled, and keeps the date.
  */
+function cdcf_article_was_never_public(WP_Post $post): bool {
+    $known = (string) get_post_meta($post->ID, CDCF_ARTICLE_WAS_PUBLIC_META, true);
+    return $known === '0' || ($known === '' && $post->post_date_gmt === '0000-00-00 00:00:00');
+}
+
+/** Whether its author may delete it here: a draft that was never public. */
 function cdcf_article_is_deletable(WP_Post $post): bool {
     return $post->post_status === 'draft'
-        && !get_post_meta($post->ID, CDCF_ARTICLE_WAS_PUBLIC_META, true)
-        && !get_post_meta($post->ID, '_cdcf_new_article_noticed', true)
+        && cdcf_article_was_never_public($post)
         && current_user_can('delete_post', $post->ID);
 }
 
@@ -193,6 +201,7 @@ function cdcf_rest_my_articles_create(WP_REST_Request $request) {
     }
     pll_set_post_language($id, $lang);
     update_post_meta($id, CDCF_WEB_EDITOR_META, cdcf_article_hash(''));
+    update_post_meta($id, CDCF_ARTICLE_WAS_PUBLIC_META, '0');
     return new WP_REST_Response(['id' => $id], 201);
 }
 
@@ -214,6 +223,26 @@ function cdcf_rest_my_articles_update(WP_REST_Request $request) {
     }) ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
 }
 
+/** Whether the draft is now in the trash. */
+function cdcf_trash_draft(int $post_id): bool {
+    // WordPress would refuse to update a draft with no title, content and excerpt.
+    add_filter('wp_insert_post_empty_content', '__return_false', 99);
+    try {
+        if (wp_trash_post($post_id)) {
+            return true;
+        }
+    } finally {
+        remove_filter('wp_insert_post_empty_content', '__return_false', 99);
+    }
+    // Stored before the update that failed. A time left behind would later
+    // have WordPress empty the draft from the trash too early.
+    if (get_post_status($post_id) !== 'trash') {
+        delete_post_meta($post_id, '_wp_trash_meta_status');
+        delete_post_meta($post_id, '_wp_trash_meta_time');
+    }
+    return false;
+}
+
 /** Move a draft to the trash, where an administrator can restore it. */
 function cdcf_rest_my_articles_delete(WP_REST_Request $request) {
     return cdcf_with_article_lock((int) $request['id'], 2, static function () use ($request) {
@@ -227,7 +256,7 @@ function cdcf_rest_my_articles_delete(WP_REST_Request $request) {
         if (!cdcf_article_is_deletable($post)) {
             return new WP_Error('article_not_deletable', 'Only a draft that was never published can be deleted here.', ['status' => 409]);
         }
-        return wp_trash_post($post->ID)
+        return cdcf_trash_draft($post->ID)
             ? rest_ensure_response(['deleted' => true])
             : new WP_Error('article_not_deleted', 'The article could not be deleted.', ['status' => 500]);
     }) ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);

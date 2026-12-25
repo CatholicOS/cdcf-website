@@ -290,6 +290,7 @@ final class MyArticlesTest extends TestCase
     public function test_only_a_draft_that_was_never_public_can_be_deleted(): void
     {
         $trashed = [];
+        $never   = ['post_date_gmt' => '0000-00-00 00:00:00'];
         Functions\when('wp_trash_post')->alias(function (int $id) use (&$trashed): WP_Post {
             $trashed[] = $id;
             return $this->posts[$id];
@@ -298,7 +299,11 @@ final class MyArticlesTest extends TestCase
             'id' => 5, 'version' => $version ?? cdcf_article_version($this->posts[5]),
         ]));
 
-        $post = $this->article();
+        $post = $this->article($never);
+        $version = cdcf_article_version($post);
+        $post->post_author = 8;
+        $this->assertNotSame($version, cdcf_article_version($post));
+        $post->post_author = 7;
         $this->assertSame(['article_changed', 409], $this->refusal($delete('old')));
         foreach (['publish', 'future', 'pending'] as $status) {
             $post->post_status = $status;
@@ -312,8 +317,17 @@ final class MyArticlesTest extends TestCase
         $this->assertFalse(cdcf_present_my_article_full($post)['deletable']);
         $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
 
+        // Withdrawn after having been public before this was remembered.
         $this->meta = [];
-        $this->article();
+        $post = $this->article(['post_date_gmt' => '2026-12-01 08:00:00']);
+        $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
+        $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '0';
+        $this->assertTrue(cdcf_present_my_article_full($post)['deletable']);
+        cdcf_remember_public_article('draft', 'publish', $post);
+        $this->assertFalse(cdcf_present_my_article_full($post)['deletable']);
+
+        $this->meta = [];
+        $this->article($never);
         $this->denied = ['delete_post'];
         $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
         $this->article(['post_author' => 8]);
@@ -321,11 +335,31 @@ final class MyArticlesTest extends TestCase
         $this->assertSame(['article_not_found', 404], $this->refusal($delete()));
         $this->assertSame([], $trashed);
 
-        $this->article();
+        $this->article($never);
         $this->assertSame(['deleted' => true], $delete());
         $this->assertSame([5], $trashed);
-        Functions\when('wp_trash_post')->justReturn(false);
+    }
+
+    public function test_an_empty_draft_can_be_deleted_and_a_failure_leaves_no_trace(): void
+    {
+        $this->article(['post_title' => '', 'post_content' => '', 'post_date_gmt' => '0000-00-00 00:00:00']);
+        $works = false;
+        Functions\when('wp_trash_post')->alias(function (int $id) use (&$works): bool {
+            $this->assertNotFalse(has_filter('wp_insert_post_empty_content', '__return_false'));
+            $this->meta["$id:_wp_trash_meta_status"] = 'draft';
+            $this->meta["$id:_wp_trash_meta_time"]   = 1;
+            return $works;
+        });
+        $delete = fn() => cdcf_rest_my_articles_delete($this->request(['id' => 5, 'version' => cdcf_article_version($this->posts[5])]));
+
         $this->assertSame(['article_not_deleted', 500], $this->refusal($delete()));
+        $this->assertFalse(has_filter('wp_insert_post_empty_content', '__return_false'));
+        $this->assertArrayNotHasKey('5:_wp_trash_meta_status', $this->meta);
+        $this->assertArrayNotHasKey('5:_wp_trash_meta_time', $this->meta);
+
+        $works = true;
+        $this->assertSame(['deleted' => true], $delete());
+        $this->assertArrayHasKey('5:_wp_trash_meta_time', $this->meta);
     }
 
     public function test_a_save_in_the_last_minute_does_not_publish_early(): void
@@ -383,6 +417,7 @@ final class MyArticlesTest extends TestCase
         $this->assertSame(['id' => 5], cdcf_rest_my_articles_create($this->request(['lang' => 'it']))->get_data());
         $this->assertSame([5, 'it'], $lang);
         $this->assertTrue(cdcf_article_is_web_edited($this->article(['post_content' => ''], false)));
+        $this->assertTrue(cdcf_article_was_never_public($this->posts[5]));
     }
 
     public function test_an_image_is_checked_by_its_content_and_kept_with_its_description(): void
