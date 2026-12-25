@@ -254,7 +254,10 @@ foreach ( $source_posts as $source ) {
             pll_save_post_translations( $translations );
 
             if ( $records_origin && ! cdcf_prepare_translation_origin( (int) $translation_id, $default_lang ) ) {
-                WP_CLI::warning( "    The original language of ID {$translation_id} could not be recorded, left as a draft." );
+                // Removed, so that the next run creates it again: a draft
+                // left behind would be taken for a finished translation.
+                wp_delete_post( (int) $translation_id, true );
+                WP_CLI::warning( "    The original language of ID {$translation_id} could not be recorded, removed again." );
                 $stats['errors']++;
                 continue;
             }
@@ -295,7 +298,8 @@ foreach ( $source_posts as $source ) {
         if ( ! $is_update ) {
             $published = wp_update_post( [ 'ID' => $translation_id, 'post_status' => 'publish' ] );
             if ( is_wp_error( $published ) || ! $published ) {
-                WP_CLI::warning( "    ID {$translation_id} could not be published, left as a draft." );
+                wp_delete_post( (int) $translation_id, true );
+                WP_CLI::warning( "    ID {$translation_id} could not be published, removed again." );
                 $stats['errors']++;
                 continue;
             }
