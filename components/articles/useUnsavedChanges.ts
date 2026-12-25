@@ -36,6 +36,8 @@ export function useUnsavedChanges(
   const keep = useRef<() => boolean>(() => true)
   // When the changes this editor keeps were kept; another tab may keep its own.
   const keptAt = useRef(0)
+  // The article was deleted: nothing of it is kept any more.
+  const gone = useRef(false)
 
   const keepIn = (ms: number) => {
     clearTimeout(timer.current)
@@ -44,7 +46,7 @@ export function useUnsavedChanges(
 
   useEffect(() => {
     keep.current = () => {
-      if (!dirty) return true
+      if (!dirty || gone.current) return true
       // Until the author decides, the changes found are not overwritten.
       if (!editor || found?.kind === 'conflict') return false
       const at = Date.now()
@@ -124,9 +126,9 @@ export function useUnsavedChanges(
     },
     /** The article is gone, and what was kept of it goes too. */
     forget: () => {
+      gone.current = true
       clearTimeout(timer.current)
-      clearArticleBackup(article, found?.backup.at ?? keptAt.current)
-      clearArticleBackup(article, keptAt.current)
+      clearArticleBackup(article)
       setDirty(false)
       setFound(null)
     },

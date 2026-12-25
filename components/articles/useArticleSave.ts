@@ -27,6 +27,8 @@ export function useArticleSave(
   onSaved: (article: MyArticleFull) => void
 ) {
   const [status, setStatus] = useState<SaveState>({ kind: 'idle' })
+  // Stays true once deleted, until the editor is left.
+  const [removing, setRemoving] = useState(false)
   const saving = status.kind === 'saving'
 
   /** Answers whether it was saved. */
@@ -70,6 +72,7 @@ export function useArticleSave(
   const remove = async (): Promise<boolean> => {
     if (saving) return false
     setStatus({ kind: 'saving' })
+    setRemoving(true)
     const query = new URLSearchParams({ version: article.version })
     const result = await reviewFetch(
       `/api/my-articles/${article.id}?${query}`,
@@ -78,6 +81,7 @@ export function useArticleSave(
     if (result.ok) {
       unsaved.forget()
     } else {
+      setRemoving(false)
       setStatus({
         kind: 'error',
         key: articleErrorKey(result.status, result.code),
@@ -89,6 +93,7 @@ export function useArticleSave(
   return {
     status,
     saving,
+    removing,
     save,
     remove,
     /** The author writes on: the last outcome no longer applies. */

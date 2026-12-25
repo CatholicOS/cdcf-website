@@ -61,9 +61,12 @@ export function writeArticleBackup(
   }
 }
 
-/** Remove the changes kept at `at`; others, kept by another tab, stay. */
-export function clearArticleBackup(owner: BackupOwner, at: number): void {
-  if (readArticleBackup(owner)?.at !== at) return
+/**
+ * Remove the changes kept at `at`; others, kept by another tab, stay. Without
+ * `at`, for an article that is gone, whatever is kept.
+ */
+export function clearArticleBackup(owner: BackupOwner, at?: number): void {
+  if (at !== undefined && readArticleBackup(owner)?.at !== at) return
   try {
     localStorage.removeItem(key(owner))
   } catch {
