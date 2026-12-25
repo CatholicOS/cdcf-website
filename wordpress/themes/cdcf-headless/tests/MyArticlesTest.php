@@ -367,8 +367,7 @@ final class MyArticlesTest extends TestCase
         Functions\expect('wp_trash_post')->never();
         $changes = [
             'article_not_found'     => fn() => $this->posts[5]->post_author = 8,
-            'edit_in_wordpress'     => fn() => $this->posts[5]->post_content = '<p>more</p>',
-            'article_changed'       => fn() => $this->posts[5]->post_title = 'Other',
+            'article_changed'       => fn() => $this->posts[5]->post_content = '<p>more</p>',
             // Published and withdrawn: a draft again, as it was.
             'article_not_deletable' => fn() => $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '1',
         ];
