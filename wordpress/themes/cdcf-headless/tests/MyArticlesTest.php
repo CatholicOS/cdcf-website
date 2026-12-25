@@ -32,6 +32,10 @@ final class MyArticlesTest extends TestCase
         Functions\when('current_user_can')->alias(fn(string $cap) => !in_array($cap, $this->denied, true));
         Functions\when('get_post')->alias(fn(int $id) => $this->posts[$id] ?? null);
         Functions\when('get_post_meta')->alias(fn($id, $key) => $this->meta["$id:$key"] ?? '');
+        Functions\when('add_post_meta')->alias(function ($id, $key, $value, $unique): bool {
+            $this->meta["$id:$key"] ??= $value;
+            return $unique;
+        });
         Functions\when('update_post_meta')->alias(function ($id, $key, $value): bool {
             $this->meta["$id:$key"] = $value;
             return true;
@@ -381,6 +385,14 @@ final class MyArticlesTest extends TestCase
         $this->assertSame(['article_busy', 409], $this->refusal($this->deletion(null, [1, null])));
     }
 
+    public function test_a_deletion_that_was_not_committed_is_not_reported_as_done(): void
+    {
+        $this->article(['post_date_gmt' => '0000-00-00 00:00:00']);
+        Functions\when('wp_trash_post')->alias(fn(int $id) => $this->posts[$id]);
+        $this->assertSame(['article_not_deleted', 500], $this->refusal($this->deletion(null, [1, '5', false])));
+        $this->assertContains('ROLLBACK', $this->wpdb->queries);
+    }
+
     /** The last statement but for the article lock's own. */
     private function lastTransactionQuery(): string
     {
@@ -470,6 +482,11 @@ final class MyArticlesTest extends TestCase
         $this->assertSame([5, 'it'], $lang);
         $this->assertTrue(cdcf_article_is_web_edited($this->article(['post_content' => ''], false)));
         $this->assertTrue(cdcf_article_was_never_public($this->posts[5]));
+
+        // Published in wp-admin before the creation has ended.
+        $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '1';
+        cdcf_rest_my_articles_create($this->request(['lang' => 'it']));
+        $this->assertFalse(cdcf_article_was_never_public($this->posts[5]));
     }
 
     public function test_an_image_is_checked_by_its_content_and_kept_with_its_description(): void
