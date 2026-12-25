@@ -38,12 +38,15 @@ function cdcf_remove_account_orphans(): void {
         return;
     }
     global $wpdb;
+    $done = true;
     foreach (cdcf_account_tables() as $table) {
         if ($wpdb->query(
             "DELETE FROM {$table} WHERE user_id IS NOT NULL AND user_id NOT IN (SELECT ID FROM {$wpdb->users})"
         ) === false) {
-            return;
+            $done = false;
         }
     }
-    update_option(CDCF_ORPHANS_REMOVED_OPTION, time());
+    if ($done) {
+        update_option(CDCF_ORPHANS_REMOVED_OPTION, time());
+    }
 }

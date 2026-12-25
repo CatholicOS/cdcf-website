@@ -51,9 +51,10 @@ final class AccountDeletionTest extends TestCase
 
     public function test_rows_of_accounts_that_are_gone_are_removed_once_a_day(): void
     {
-        $this->wpdb->results = [2, false];
+        $this->wpdb->results = [2, false, 1];
         cdcf_remove_account_orphans();
         $this->assertSame([], $this->options, 'tried again after a failure');
+        $this->assertCount(3, $this->wpdb->queries, 'which does not stop the others');
 
         $this->wpdb->queries = [];
         $this->wpdb->results = [0, 3, 0];
