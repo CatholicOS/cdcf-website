@@ -256,6 +256,8 @@
     "shareNative": "Condividi",
     "comments": "Commenti",
     "commentsComingSoon": "I commenti arriveranno presto.",
+    "commentsShow": "Mostra i commenti",
+    "commentsNotice": "I commenti sono forniti da Disqus. Mostrandoli si caricano contenuti da Disqus, che imposta i propri cookie.",
     "substackBadge": "Substack",
     "inEnglish": "In inglese",
     "newsletterHeading": "Ricevi la nostra newsletter",
