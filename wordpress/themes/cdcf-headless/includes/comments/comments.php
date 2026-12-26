@@ -257,3 +257,111 @@ function cdcf_conversation(int $original_id, int $viewer): array {
     }
     return $list;
 }
+
+/** A comment as the database has it now, not as this request read it before a lock. */
+function cdcf_fresh_comment(int $comment_id): ?WP_Comment {
+    clean_comment_cache($comment_id);
+    $comment = get_comment($comment_id);
+    return $comment instanceof WP_Comment && $comment->comment_type === 'comment' ? $comment : null;
+}
+
+function cdcf_comment_gone(): WP_Error {
+    return new WP_Error('comment_not_found', 'This comment is no longer there.', ['status' => 404]);
+}
+
+function cdcf_comment_forbidden(): WP_Error {
+    return new WP_Error('comment_forbidden', 'You may not do that with this comment.', ['status' => 403]);
+}
+
+/**
+ * Decide about a comment. Two moderators deciding at once take turns, and the
+ * second is told that it was already decided.
+ *
+ * @param string $action `approve`, `reject` (WordPress's trash) or `spam`; an
+ *                       approved comment can still be marked as spam.
+ */
+function cdcf_moderate_comment(int $user_id, int $comment_id, string $action): true|WP_Error {
+    return cdcf_with_comment_lock("cdcf_comment_decision_{$comment_id}", static function () use ($user_id, $comment_id, $action) {
+        $comment = cdcf_fresh_comment($comment_id);
+        if (!$comment) {
+            return cdcf_comment_gone();
+        }
+        if (!cdcf_can_moderate_comments($user_id, (int) $comment->comment_post_ID)) {
+            return cdcf_comment_forbidden();
+        }
+        $status = (string) $comment->comment_approved;
+        if ($status !== '0' && !($status === '1' && $action === 'spam')) {
+            return new WP_Error('already_decided', 'Somebody else has already decided about this comment.', ['status' => 409]);
+        }
+        $done = match ($action) {
+            'approve' => wp_set_comment_status($comment_id, 'approve', true),
+            'reject'  => wp_trash_comment($comment_id),
+            'spam'    => wp_spam_comment($comment_id),
+            default   => false,
+        };
+        return $done === true ? true : cdcf_comment_not_saved(500);
+    }) ?? cdcf_comment_not_saved(503);
+}
+
+/** One's own comment is erased; a moderator puts another's in the trash. */
+function cdcf_remove_comment(int $user_id, int $comment_id): true|WP_Error {
+    return cdcf_with_comment_lock("cdcf_comment_decision_{$comment_id}", static function () use ($user_id, $comment_id) {
+        $comment = cdcf_fresh_comment($comment_id);
+        if (!$comment || !in_array((string) $comment->comment_approved, ['0', '1'], true)) {
+            return cdcf_comment_gone();
+        }
+        $mine = $user_id > 0 && (int) $comment->user_id === $user_id;
+        if (!$mine && !cdcf_can_moderate_comments($user_id, (int) $comment->comment_post_ID)) {
+            return cdcf_comment_forbidden();
+        }
+        return ($mine ? wp_delete_comment($comment_id, true) : wp_trash_comment($comment_id)) ? true : cdcf_comment_not_saved(500);
+    }) ?? cdcf_comment_not_saved(503);
+}
+
+/** Give an account that is still named by its email address the name its comments show. */
+function cdcf_set_public_name(int $user_id, string $name): string|WP_Error {
+    if (cdcf_public_name($user_id) !== '') {
+        return new WP_Error('name_already_set', 'This account already has a public name.', ['status' => 409]);
+    }
+    $name = trim((string) preg_replace('/\s+/u', ' ', $name));
+    if (mb_strlen($name) < 2 || mb_strlen($name) > 60 || str_contains($name, '@') || str_contains($name, '://')) {
+        return new WP_Error('invalid_name', 'Choose a name of 2 to 60 characters, not an address.', ['status' => 400]);
+    }
+    $saved = wp_update_user(['ID' => $user_id, 'display_name' => wp_slash($name)]);
+    return $saved instanceof WP_Error
+        ? new WP_Error('name_not_saved', 'The name could not be saved. Please try again.', ['status' => 500])
+        : $name;
+}
+
+/**
+ * Erase spam and rejected comments 30 days after the decision. On `admin_init`,
+ * once a day, because WordPress keeps spam for good and its own clean-up of the
+ * trash depends on WP-Cron, which hardly runs here.
+ */
+function cdcf_erase_old_comments(): void {
+    if ((int) get_option('cdcf_old_comments_erased') > time() - DAY_IN_SECONDS) {
+        return;
+    }
+    update_option('cdcf_old_comments_erased', time());
+    foreach (get_comments(['status' => ['spam', 'trash'], 'type' => 'comment', 'lang' => '', 'fields' => 'ids']) as $id) {
+        $decided = (int) get_comment_meta((int) $id, '_wp_trash_meta_time', true);
+        if ($decided > 0 && $decided < time() - 30 * DAY_IN_SECONDS) {
+            wp_delete_comment((int) $id, true);
+        }
+    }
+}
+
+/** `deleted_user`: the comments stay, without the account. */
+function cdcf_anonymise_comments(int $user_id): void {
+    global $wpdb;
+    $ids  = $wpdb->get_col($wpdb->prepare("SELECT comment_ID FROM {$wpdb->comments} WHERE user_id = %d", $user_id));
+    $done = $wpdb->query($wpdb->prepare(
+        "UPDATE {$wpdb->comments} SET user_id = 0, comment_author = '', comment_author_email = '', comment_author_url = '', comment_author_IP = '' WHERE user_id = %d",
+        $user_id
+    ));
+    if ($done === false) {
+        // No name is stored with them, so none is shown either way.
+        error_log("[cdcf-comments] comments of deleted user {$user_id} still carry its number");
+    }
+    clean_comment_cache(array_map('intval', $ids));
+}

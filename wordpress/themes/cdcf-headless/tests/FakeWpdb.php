@@ -15,6 +15,7 @@ final class FakeWpdb
     public string $postmeta = 'wp_postmeta';
     public string $posts = 'wp_posts';
     public string $users = 'wp_users';
+    public string $comments = 'wp_comments';
     public string $usermeta = 'wp_usermeta';
     public int $insert_id = 0;
     public string $last_error = '';
