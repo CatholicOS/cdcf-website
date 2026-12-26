@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import {
+  missingForPublishing,
+  parseEventSave,
+  type EventDetails,
+} from './my-events'
+
+const details: EventDetails = {
+  start: '2027-05-03 18:30:00',
+  end: '',
+  timezone: 'Europe/Rome',
+  attendance: 'in_person',
+  venue_name: 'Sala',
+  street_address: '',
+  postal_code: '',
+  city: 'Roma',
+  region: '',
+  country: 'IT',
+  registration_url: '',
+  price: 0,
+  currency: 'EUR',
+  series: 0,
+  organizers: [72],
+}
+const body = {
+  version: 'v',
+  title: 'T',
+  content: '<p>x</p>',
+  excerpt: '',
+  cover_id: 0,
+}
+
+describe('parseEventSave', () => {
+  it('passes the details on, without unknown ones', () => {
+    const save = parseEventSave({ ...body, details: { ...details, x: 1 } })
+    expect(save).toMatchObject({ ...body, action: 'save' })
+    expect(save).toHaveProperty('details', details)
+  })
+
+  it.each([
+    undefined,
+    [],
+    { ...details, start: undefined },
+    { ...details, price: '12' },
+    { ...details, price: NaN },
+    { ...details, attendance: 'maybe' },
+    { ...details, series: 1.5 },
+    { ...details, organizers: ['72'] },
+  ])('refuses malformed details (%#)', (wrong) => {
+    expect(parseEventSave({ ...body, details: wrong })).toBe('details')
+  })
+
+  it('names a wrong text as for articles', () => {
+    expect(parseEventSave({ ...body, title: 1, details })).toBe('title')
+  })
+})
+
+describe('missingForPublishing', () => {
+  const missing = (title: string, content: string, over = {}) =>
+    missingForPublishing(title, content, { ...details, ...over })
+
+  it('names each missing part', () => {
+    expect(missing('T', '<p>x</p>')).toEqual([])
+    expect(missing(' ', '<p> </p>', { start: '', country: '' })).toEqual([
+      'title',
+      'text',
+      'start',
+      'country',
+    ])
+  })
+
+  it('needs no country for an online event', () => {
+    expect(
+      missing('T', '<p>x</p>', { country: '', attendance: 'online' })
+    ).toEqual([])
+  })
+})
