@@ -41,6 +41,15 @@ final class CommentsTest extends CommentsTestCase
         $this->assertSame([0, 0, 0], array_map('cdcf_commented_article', [7, 8, 99]));
     }
 
+    #[TestWith([self::ARTICLE])]
+    #[TestWith([self::ITALIAN])]
+    public function test_an_article_behind_a_password_has_none(int $locked): void
+    {
+        $this->posts[$locked]->post_password = 'secret';
+        $this->assertSame(0, cdcf_commented_article($locked));
+        $this->assertSame(0, cdcf_commented_article(self::ITALIAN), 'nor by a version, when it is the original');
+    }
+
     // Who waits
 
     public function test_a_first_comment_waits(): void
@@ -298,5 +307,17 @@ final class CommentsTest extends CommentsTestCase
         $this->assertSame('Tom & Ann', cdcf_public_name(self::RITA));
         $this->users[self::RITA]->display_name = 'tom&#64;example.org';
         $this->assertSame('', cdcf_public_name(self::RITA), 'an address is no name, however it is stored');
+    }
+
+    /** Else an answer would stand as a thread of its own. */
+    #[TestWith(['_cdcf_thread'])]
+    #[TestWith(['_cdcf_answers'])]
+    public function test_an_answer_stored_in_part_is_taken_back(string $lost): void
+    {
+        $sams = $this->comments->add(self::SAM, self::ARTICLE);
+        $this->comments->loseMeta = $lost;
+        $this->assertRefused(500, 'comment_not_saved', $this->write(self::ANN, 'Hello', $sams));
+        $this->assertSame([$sams], array_keys($this->comments->rows));
+        $this->assertSame([], $this->userMeta[self::ANN]['_cdcf_comment_times'] ?? []);
     }
 }

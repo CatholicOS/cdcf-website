@@ -39,6 +39,7 @@ abstract class CommentsTestCase extends TestCase
         $GLOBALS['wpdb'] = $this->db;
         $this->comments = new FakeComments();
         $this->comments->onTransition[] = 'cdcf_comment_trust_on_transition';
+        $this->comments->onTransition[] = 'cdcf_comment_note_decision';
         foreach ([self::ANN => 'Ann', self::ED => 'Ed', self::RITA => 'Rita', self::SAM => 'Sam', self::UNNAMED => 'nine@example.org'] as $id => $name) {
             $this->users[$id] = (object) ['ID' => $id, 'display_name' => $name, 'user_email' => "u{$id}@example.org"];
         }

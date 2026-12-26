@@ -18,13 +18,17 @@ const CDCF_COMMENT_WAITING_MAX   = 3;
 const CDCF_COMMENT_BURST         = 5;
 const CDCF_COMMENT_BURST_SECONDS = 600;
 
-/** The original that a public article's comments belong to; 0 for anything else. */
+/**
+ * The original that a public article's comments belong to; 0 for anything else,
+ * and for one that it, or its original, keeps behind a password.
+ */
 function cdcf_commented_article(int $post_id): int {
     $post = get_post($post_id);
-    if (!$post || $post->post_type !== 'post' || $post->post_status !== 'publish') {
+    if (!$post || $post->post_type !== 'post' || $post->post_status !== 'publish' || $post->post_password !== '') {
         return 0;
     }
-    return cdcf_new_article_original_id($post_id);
+    $original_id = cdcf_new_article_original_id($post_id);
+    return (get_post($original_id)->post_password ?? '') === '' ? $original_id : 0;
 }
 
 /** WordPress's "Allow comments" box on the original. */
@@ -80,6 +84,18 @@ function cdcf_comment_trust_on_transition(string $new, string $old, WP_Comment $
         update_user_meta($user_id, '_cdcf_comments_distrusted', '1');
     } elseif ($user_id > 0 && $new === 'approved') {
         delete_user_meta($user_id, '_cdcf_comments_distrusted');
+    }
+}
+
+/**
+ * `transition_comment_status`: note when a comment was put aside, for
+ * cdcf_erase_old_comments(). WordPress does not for a choice made in wp-admin's
+ * edit form, which would also leave the time of an earlier decision.
+ */
+function cdcf_comment_note_decision(string $new, string $old, WP_Comment $comment): void {
+    unset($old);
+    if (in_array($new, ['spam', 'trash'], true)) {
+        update_comment_meta((int) $comment->comment_ID, '_wp_trash_meta_time', (string) time());
     }
 }
 
@@ -185,7 +201,8 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
     }
 
     $thread = $answered ? cdcf_comment_thread($answered) : 0;
-    $id = wp_insert_comment([
+    $meta   = ['_cdcf_comment_lang' => $lang] + ($thread ? ['_cdcf_thread' => $thread, '_cdcf_answers' => $reply_to] : []);
+    $id     = wp_insert_comment([
         'comment_post_ID'      => $original_id,
         'comment_content'      => wp_slash($stored),
         'comment_approved'     => cdcf_comment_must_wait($user_id, $original_id, $text) ? 0 : 1,
@@ -198,12 +215,18 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
         'comment_author_IP'    => '',
         'comment_author_url'   => '',
         'comment_agent'        => '',
-        'comment_meta'         => ['_cdcf_comment_lang' => $lang]
-            + ($thread ? ['_cdcf_thread' => $thread, '_cdcf_answers' => $reply_to] : []),
+        'comment_meta'         => $meta,
     ]);
     $comment = $id ? get_comment($id) : null;
     if (!$comment) {
         return cdcf_comment_not_saved(500);
+    }
+    // WordPress does not say when it could not store these.
+    foreach ($meta as $key => $value) {
+        if ((string) get_comment_meta((int) $id, $key, true) !== (string) $value) {
+            wp_delete_comment((int) $id, true);
+            return cdcf_comment_not_saved(500);
+        }
     }
     update_user_meta($user_id, '_cdcf_comment_times', [...$times, time()]);
     return $comment;
@@ -347,9 +370,10 @@ function cdcf_set_public_name(int $user_id, string $name): string|WP_Error {
 }
 
 /**
- * Erase spam and rejected comments 30 days after the decision. On `admin_init`,
- * once a day, because WordPress keeps spam for good and its own clean-up of the
- * trash depends on WP-Cron, which hardly runs here.
+ * Erase spam and rejected comments 30 days after the decision. Once a day, on
+ * `cdcf_daily` and `admin_init`, because WordPress keeps spam for good and its
+ * own clean-up of the trash depends on WP-Cron, which hardly runs here. One
+ * whose time is not known counts from now.
  */
 function cdcf_erase_old_comments(): void {
     if ((int) get_option('cdcf_old_comments_erased') > time() - DAY_IN_SECONDS) {
@@ -357,24 +381,50 @@ function cdcf_erase_old_comments(): void {
     }
     update_option('cdcf_old_comments_erased', time());
     foreach (get_comments(['status' => ['spam', 'trash'], 'type' => 'comment', 'lang' => '', 'fields' => 'ids']) as $id) {
-        $decided = (int) get_comment_meta((int) $id, '_wp_trash_meta_time', true);
-        if ($decided > 0 && $decided < time() - 30 * DAY_IN_SECONDS) {
-            wp_delete_comment((int) $id, true);
-        }
+        cdcf_with_comment_lock("cdcf_comment_decision_{$id}", static function () use ($id): void {
+            // It may have been restored since the list was read.
+            $comment = cdcf_fresh_comment((int) $id);
+            if (!$comment || !in_array((string) $comment->comment_approved, ['spam', 'trash'], true)) {
+                return;
+            }
+            $decided = (int) get_comment_meta((int) $id, '_wp_trash_meta_time', true);
+            if ($decided <= 0) {
+                update_comment_meta((int) $id, '_wp_trash_meta_time', (string) time());
+            } elseif ($decided < time() - 30 * DAY_IN_SECONDS) {
+                wp_delete_comment((int) $id, true);
+            }
+        });
     }
 }
 
 /** `deleted_user`: the comments stay, without the account. */
 function cdcf_anonymise_comments(int $user_id): void {
     global $wpdb;
-    $ids  = $wpdb->get_col($wpdb->prepare("SELECT comment_ID FROM {$wpdb->comments} WHERE user_id = %d", $user_id));
-    $done = $wpdb->query($wpdb->prepare(
-        "UPDATE {$wpdb->comments} SET user_id = 0, comment_author = '', comment_author_email = '', comment_author_url = '', comment_author_IP = '' WHERE user_id = %d",
-        $user_id
-    ));
-    if ($done === false) {
+    if (!cdcf_unlink_comments($wpdb->prepare('user_id = %d', $user_id))) {
         // No name is stored with them, so none is shown either way.
-        error_log("[cdcf-comments] comments of deleted user {$user_id} still carry its number");
+        error_log('[cdcf-comments] comments of a deleted user still carry its number; tried again within a day');
     }
+}
+
+/** The same for accounts that are gone already, when that failed. Whether nothing is left to do. */
+function cdcf_anonymise_orphaned_comments(): bool {
+    global $wpdb;
+    return cdcf_unlink_comments("user_id > 0 AND user_id NOT IN (SELECT ID FROM {$wpdb->users})");
+}
+
+/** @param string $where Prepared SQL. */
+function cdcf_unlink_comments(string $where): bool {
+    global $wpdb;
+    $ids = $wpdb->get_col("SELECT comment_ID FROM {$wpdb->comments} WHERE {$where}");
+    if ($wpdb->last_error !== '') {
+        return false;
+    }
+    if (!$ids) {
+        return true;
+    }
+    $done = $wpdb->query(
+        "UPDATE {$wpdb->comments} SET user_id = 0, comment_author = '', comment_author_email = '', comment_author_url = '', comment_author_IP = '' WHERE {$where}"
+    );
     clean_comment_cache(array_map('intval', $ids));
+    return $done !== false;
 }

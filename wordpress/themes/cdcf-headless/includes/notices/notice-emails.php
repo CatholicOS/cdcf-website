@@ -118,7 +118,7 @@ function cdcf_notice_deliver_email(int $user_id, int $notice_id): string {
         && !in_array($user_id, cdcf_translation_notice_recipients($notice['post_id'], $notice['kind']), true)) {
         return 'skipped';
     }
-    if (!cdcf_comment_notice_still_true($notice['kind'], $notice['data'])) {
+    if (!cdcf_comment_notice_still_true($notice['kind'], $notice['data'], $user_id)) {
         return 'skipped';
     }
     $lang     = cdcf_reader_language($user_id);

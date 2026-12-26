@@ -225,7 +225,7 @@ function cdcf_push_notice_payload(int $user_id, int $notice_id): ?array {
     $notice  = cdcf_notification_get($user_id, $notice_id);
     $setting = $notice === null ? null : cdcf_notification_kind($notice['kind']);
     if ($setting === null || !cdcf_notification_wants($user_id, $setting, 'push')
-        || !cdcf_comment_notice_still_true($notice['kind'], $notice['data'])) {
+        || !cdcf_comment_notice_still_true($notice['kind'], $notice['data'], $user_id)) {
         return null;
     }
     $lang   = cdcf_reader_language($user_id);
