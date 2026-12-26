@@ -134,14 +134,25 @@ function cdcf_add_comment(int $user_id, int $original_id, string $text, int $rep
         && (!$answered || (int) $answered->comment_post_ID !== $original_id || (string) $answered->comment_approved !== '1')) {
         return new WP_Error('comment_not_found', 'The comment you answer is no longer there.', ['status' => 404]);
     }
-    return cdcf_with_comment_lock(
+    $repeated = false;
+    $comment  = cdcf_with_comment_lock(
         "cdcf_comment_{$user_id}",
-        static fn() => cdcf_store_comment($user_id, $original_id, $text, $answered, $lang)
+        static function () use ($user_id, $original_id, $text, $answered, $lang, &$repeated) {
+            return cdcf_store_comment($user_id, $original_id, $text, $answered, $lang, $repeated);
+        }
     ) ?? cdcf_comment_not_saved(503);
+    if ($comment instanceof WP_Comment && !$repeated) {
+        cdcf_comment_added($comment);
+    }
+    return $comment;
 }
 
-/** The part of cdcf_add_comment() that runs under the person's lock. */
-function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Comment $answered, string $lang): WP_Comment|WP_Error {
+/**
+ * The part of cdcf_add_comment() that runs under the person's lock.
+ *
+ * @param bool $repeated Set when the comment was already there.
+ */
+function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Comment $answered, string $lang, bool &$repeated): WP_Comment|WP_Error {
     $since    = time() - CDCF_COMMENT_BURST_SECONDS;
     $stored   = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
     $reply_to = $answered ? (int) $answered->comment_ID : 0;
@@ -152,6 +163,7 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
             && $own->comment_content === $stored
             && strtotime($own->comment_date_gmt . ' UTC') >= $since
             && (int) get_comment_meta((int) $own->comment_ID, '_cdcf_answers', true) === $reply_to) {
+            $repeated = true;
             return $own;
         }
     }

@@ -2,12 +2,19 @@
 
 declare(strict_types=1);
 
+use Brain\Monkey\Functions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
 /** Tests for includes/comments/comments.php: writing and reading. */
 final class CommentsTest extends CommentsTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Functions\when('cdcf_comment_added')->justReturn(null);
+    }
+
     private function state(WP_Comment $comment): string
     {
         return (string) $comment->comment_approved;

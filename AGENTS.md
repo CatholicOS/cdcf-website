@@ -169,6 +169,11 @@ All endpoints accept either **Application Password** (for the Python CLI and oth
 | `PATCH`     | `/my-events/{id}`                  | As for `/my-articles/{id}`, with `details` (those left out stay). `change` (`correction` or `rescheduled`) says why the start of a public event changes; without it `400 event_change_needed`. `400 event_incomplete` or `invalid_event` (`data.field`), `403 event_locked` when a language version belongs to somebody else, `409 article_changed` on a stale `version`, `500 event_copies_failed` when a language version could not be written. Answers `queued` and `requeued`.                                                                                                                |
 | `DELETE`    | `/my-events/{id}`                  | As for `/my-articles/{id}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `POST`      | `/my-events/{id}/images`           | As for `/my-articles/{id}/images`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `GET`       | `/article-comments/{post}`         | The comments on an article as the caller sees them, by any of its versions (`comments`, `open`, `can {write, moderate}`, `name_needed`, `waiting_max`). Public. `404 article_not_found` unless it is a public article (see [Comments](#comments)).                                                                                                                                                                                                                                                                                                                                                |
+| `POST`      | `/article-comments/{post}`         | Write a comment (`text`, ≤ 5,000 characters of plain text; `reply_to`). Answers with the conversation and `added`, `201`. `409 name_needed`, `403 comments_closed`, `429 too_many_waiting` or `too_fast`. Any signed-in user.                                                                                                                                                                                                                                                                                                                                                                     |
+| `POST`      | `/comments/{id}/moderation`        | `action`: `approve`, `reject` (trash) or `spam`. The article's author, editors and administrators. `409 already_decided` when somebody else was first.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `DELETE`    | `/comments/{id}`                   | Erase one's own comment, or put another's in the trash as a moderator.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `PUT`       | `/me/public-name`                  | Give an account still named by its email address the `name` its comments show (2 to 60 characters). `409 name_already_set` for others.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `POST`      | `/donation-acknowledgment`         | Mail a donor their gift acknowledgment. Called server-to-server by the Stripe webhook handler: needs `edit_posts` **and** an `X-CDCF-Signature` HMAC-SHA256 of the raw body under `CDCF_DONATION_MAIL_SECRET` (refused when unset), and accepts only `billing.stripe.com` portal links. Owns idempotency (72h transient on the Stripe event id), the `livemode` test-mode branch, and all six locales of copy.                                                                                                                                                                                    |
 | `POST`      | `/donation-portal-link`            | Mail a donor a one-time link into Stripe's Customer Portal. Same signature and `billing.stripe.com` rules as `/donation-acknowledgment`. An empty `portal_url` (no matching Stripe customer) sends nothing and still reports success, so the response cannot reveal who has donated.                                                                                                                                                                                                                                                                                                              |
 | `POST`      | `/donation-cancellation`           | Mail a monthly donor a confirmation that their gift is cancelled (not when it ended after failed payments) and the Foundation (`CDCF_DONATION_NOTIFY_INBOX`, default the admin email) a notice with the gift and the portal cancellation reason. Also the Foundation-only notices when a monthly gift starts, is reactivated, paused or resumed (`kind`). Same signature rule as `/donation-acknowledgment`; one idempotency guard per email; test mode sends both to `CDCF_DONATION_TEST_INBOX`.                                                                                                 |
@@ -516,13 +521,30 @@ events, in any language. Design:
 
 ### Comments
 
-WordPress accepts no comments itself: its form, REST and GraphQL mutations,
-XML-RPC, pingbacks and replies on wp-admin's Comments screen are refused
-(`includes/comments/lockdown.php`, `403 comments_on_website`), because they store
-the writer's email and network addresses. Its REST and GraphQL comment lists are
-for users with `moderate_comments`, and there are no comment feeds. Comments
-written on the website are planned
-(`docs/superpowers/specs/2026-12-26-article-comments-design.md`).
+Comments on articles are WordPress's own, written and moderated on the website.
+Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
+
+- They belong to the original of an article, so all versions share one
+  conversation (`cdcf_commented_article()`). Each keeps the language of the page
+  it was written on (`_cdcf_comment_lang`).
+- The rules are in `includes/comments/comments.php`. A comment waits for approval
+  when its writer has none approved, had one marked as spam since the last
+  approval, or sends more links than `comment_max_links`. The article's author,
+  editors and administrators moderate, and do not wait there themselves.
+- Threads have one level. An answer keeps its thread in `_cdcf_thread`, because
+  WordPress moves answers up when the comment above them is erased.
+- Neither names nor email or network addresses are stored with a comment. Names
+  are read from the account; without one it is by a former member.
+- Create comments with `wp_insert_comment()` only. Every other way is refused
+  (`includes/comments/lockdown.php`, `403 comments_on_website`): the form, REST
+  and GraphQL mutations, XML-RPC, pingbacks and replies on wp-admin's Comments
+  screen. WordPress's own comment lists are for users with `moderate_comments`,
+  and there are no comment feeds.
+- Decisions on wp-admin's Comments screen have the same effects, as notices hang
+  on `transition_comment_status` (`includes/comments/notices.php`). A decision
+  marks the notice read for the other moderators. Notices hold the comment's
+  number, never a name or its text.
+- Spam and rejected comments are erased 30 days after the decision.
 
 ### Translation activity
 

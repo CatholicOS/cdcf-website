@@ -169,7 +169,7 @@ addresses derived from the email.
   | Method   | Route                       | What                                               |
   | -------- | --------------------------- | -------------------------------------------------- |
   | `GET`    | `/article-comments/{post}`  | The conversation; own waiting ones; `can`. Public. |
-  | `POST`   | `/article-comments/{post}`  | Write: `text`, `reply_to`, `lang`. Signed-in.      |
+  | `POST`   | `/article-comments/{post}`  | Write: `text`, `reply_to`. Signed-in.              |
   | `POST`   | `/comments/{id}/moderation` | `approve`, `reject` or `spam`. Moderators.         |
   | `DELETE` | `/comments/{id}`            | One's own, or as a moderator.                      |
   | `PUT`    | `/me/public-name`           | The name shown. Signed-in.                         |
