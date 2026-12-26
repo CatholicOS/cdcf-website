@@ -447,7 +447,9 @@ function cdcf_save_my_article(WP_REST_Request $request, string $type = 'post') {
     if (!hash_equals(cdcf_article_version($post), (string) $request['version'])) {
         return new WP_Error('article_changed', 'The article was changed elsewhere since you opened it.', ['status' => 409]);
     }
-    if (!$request['lossless'] && !cdcf_article_is_web_edited($post)) {
+    $web_edited = cdcf_article_is_web_edited($post)
+        && ($type !== 'event' || cdcf_event_writeup_is_web_edited($post->ID));
+    if (!$request['lossless'] && !$web_edited) {
         return new WP_Error('edit_in_wordpress', 'This article was last edited in WordPress, and can only be edited there.', ['status' => 409]);
     }
     $title   = (string) $request['title'];
@@ -458,7 +460,7 @@ function cdcf_save_my_article(WP_REST_Request $request, string $type = 'post') {
         return $next;
     }
     [$status, $dates] = $next;
-    $event   = $type === 'event' ? cdcf_event_changes($post->ID, (array) $request['details']) : null;
+    $event   = $type === 'event' ? cdcf_event_changes($post, (array) $request['details'], (string) $request['change']) : null;
     $refusal = cdcf_article_refusal($post, $status, $title, $content, $cover)
         ?? ($event ? cdcf_event_refusal($post->ID, $event, $status) : null);
     if ($refusal !== null) {

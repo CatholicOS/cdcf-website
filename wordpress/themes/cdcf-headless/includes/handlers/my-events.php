@@ -34,6 +34,16 @@ function cdcf_event_is_locked(int $original_id): bool {
     return false;
 }
 
+/** Hash of the write-up as the website's editor last saved it. */
+const CDCF_WEB_WRITEUP_META = '_cdcf_web_writeup';
+
+/** Whether the write-up is empty, or as the website's editor saved it. */
+function cdcf_event_writeup_is_web_edited(int $id): bool {
+    $writeup = (string) cdcf_read_event_detail('writeup', 'event_writeup', $id);
+    return $writeup === ''
+        || hash_equals(cdcf_article_hash($writeup), (string) get_post_meta($id, CDCF_WEB_WRITEUP_META, true));
+}
+
 function cdcf_present_my_event(WP_Post $post): array {
     $source = cdcf_event_details_source($post->ID);
     return cdcf_present_my_article($post) + [
@@ -55,12 +65,13 @@ function cdcf_present_my_event_full(WP_Post $post): array {
     $details = cdcf_event_details($post->ID);
     return [
         // Whoever is writing: the browser keeps unsaved changes under this.
-        'author'  => get_current_user_id(),
-        'details' => $details,
+        'author'             => get_current_user_id(),
+        'details'            => $details,
         // The form's choices leave out what is no longer published.
-        'linked'  => cdcf_event_links(array_filter([$details['series'], ...$details['organizers']])),
-        'locked'  => cdcf_event_is_locked($post->ID),
-        'can'     => cdcf_my_events_can(),
+        'linked'             => cdcf_event_links(array_filter([$details['series'], ...$details['organizers'], ...$details['press']])),
+        'writeup_web_edited' => cdcf_event_writeup_is_web_edited($post->ID),
+        'locked'             => cdcf_event_is_locked($post->ID),
+        'can'                => cdcf_my_events_can(),
     ] + cdcf_present_my_event($post) + cdcf_present_my_article_full($post);
 }
 
@@ -68,11 +79,25 @@ function cdcf_present_my_event_full(WP_Post $post): array {
  * What a save changes: the details as they are, and as they will be. Those the
  * request leaves out stay.
  *
- * @return array{old: array<string, mixed>, new: array<string, mixed>}
+ * A public event whose start changes was either corrected or moved, which only
+ * its author knows (`$change`). One that was moved shows the start it had until
+ * now, unless it is cancelled or postponed at the same time.
+ *
+ * @param string $change '', 'correction' or 'rescheduled'.
+ * @return array{old: array<string, mixed>, new: array<string, mixed>, unexplained: bool}
  */
-function cdcf_event_changes(int $original_id, array $sent): array {
-    $stored = cdcf_event_details($original_id);
-    return ['old' => $stored, 'new' => array_replace($stored, $sent)];
+function cdcf_event_changes(WP_Post $post, array $sent, string $change): array {
+    $old   = cdcf_event_details($post->ID);
+    $new   = array_replace($old, $sent);
+    $moved = $post->post_status === 'publish' && $old['start'] !== '' && $new['start'] !== $old['start'];
+    if ($moved && $change === 'rescheduled') {
+        $new['previous_start'] = $old['start'];
+        $called_off = $new['status'] !== $old['status'] && in_array($new['status'], ['cancelled', 'postponed'], true);
+        $new['status'] = $called_off ? $new['status'] : 'rescheduled';
+    } elseif ($new['status'] === 'scheduled') {
+        $new['previous_start'] = '';
+    }
+    return ['old' => $old, 'new' => $new, 'unexplained' => $moved && $change === ''];
 }
 
 /** Why these details cannot be saved with this status, or null. */
@@ -80,15 +105,21 @@ function cdcf_event_refusal(int $original_id, array $changes, string $status): ?
     if (cdcf_event_is_locked($original_id)) {
         return new WP_Error('event_locked', 'A language version of this event belongs to someone else.', ['status' => 403]);
     }
-    return cdcf_event_details_error($changes['new'], $changes['old'], $status !== 'draft');
+    $error = cdcf_event_details_error($changes['new'], $changes['old'], $status !== 'draft');
+    if ($error === null && $changes['unexplained']) {
+        return cdcf_event_field_error('event_change_needed', 'start', 'Say whether the date was corrected or the event was moved.');
+    }
+    return $error;
 }
 
 /**
- * After the original is saved, what the other versions share with it: a new
- * cover, by its version for their language, and a summary that was removed,
+ * After the original is saved: its write-up is one of this editor, and what the
+ * other versions share with it reaches them: a new cover, by its version for their language, and a summary that was removed,
  * which the translation job would leave as it was.
  */
 function cdcf_event_follow_save(WP_Post $saved, bool $new_cover): void {
+    $writeup = (string) cdcf_read_event_detail('writeup', 'event_writeup', $saved->ID);
+    update_post_meta($saved->ID, CDCF_WEB_WRITEUP_META, cdcf_article_hash($writeup));
     $cover = (int) get_post_thumbnail_id($saved->ID);
     foreach (cdcf_event_versions($saved->ID) as $lang => $id) {
         if ($id === $saved->ID) {
@@ -112,7 +143,7 @@ function cdcf_event_texts(int $id): array {
         (string) $post?->post_title,
         (string) $post?->post_content,
         (string) $post?->post_excerpt,
-        array_intersect_key(cdcf_event_details($id), CDCF_EVENT_TEXTS),
+        array_intersect_key(cdcf_event_details($id), CDCF_EVENT_TEXTS + CDCF_EVENT_FOLLOW_UP),
     ];
 }
 
@@ -221,6 +252,7 @@ function cdcf_rest_my_events_options(WP_REST_Request $request) {
     return rest_ensure_response([
         'series'     => cdcf_event_choices(['event_series'], $lang),
         'organizers' => cdcf_event_choices(CDCF_EVENT_ORGANIZER_TYPES, $lang),
+        'press'      => cdcf_event_choices(['press_article'], $lang),
         'timezones'  => array_map(
             static fn (string $id, string $title): array => ['id' => $id, 'title' => $title],
             array_keys($zones),

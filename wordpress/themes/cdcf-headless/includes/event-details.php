@@ -9,7 +9,9 @@
  * they differ: English when it is published, otherwise the original.
  *
  * The venue and the city are text that each language translates. When they
- * change, every version gets the new wording as written, until translated.
+ * change, every version gets the new wording as written, until translated. The
+ * highlights and the write-up are only shown in another language once
+ * translated.
  */
 
 defined('ABSPATH') || exit;
@@ -29,13 +31,19 @@ const CDCF_EVENT_SHARED = [
     'currency'         => 'event_price_currency',
     'series'           => 'event_series',
     'organizers'       => 'event_organizers',
+    'status'           => 'event_status',
+    'previous_start'   => 'event_previous_start',
+    'press'            => 'event_press',
 ];
 
 /** Details that are text, translated in each language. */
 const CDCF_EVENT_TEXTS = ['venue_name' => 'event_venue_name', 'city' => 'event_city'];
 
+/** Texts about what happened. The other versions keep theirs until translated. */
+const CDCF_EVENT_FOLLOW_UP = ['highlights' => 'event_highlights', 'writeup' => 'event_writeup'];
+
 /** What an event without a value has, as in WordPress's own form. */
-const CDCF_EVENT_DEFAULTS = ['timezone' => 'Europe/Rome', 'attendance' => 'in_person', 'currency' => 'USD'];
+const CDCF_EVENT_DEFAULTS = ['timezone' => 'Europe/Rome', 'attendance' => 'in_person', 'currency' => 'USD', 'status' => 'scheduled'];
 
 /** What an online event does not have. */
 const CDCF_EVENT_PLACE = ['venue_name', 'street_address', 'postal_code', 'city', 'region', 'country'];
@@ -71,10 +79,10 @@ function cdcf_event_link_ids(mixed $value): array {
 /** A detail as requests have it: text, a price, an id or a list of ids. */
 function cdcf_event_detail_value(string $name, mixed $value): string|float|int|array {
     return match ($name) {
-        'price'      => (float) $value,
-        'organizers' => cdcf_event_link_ids($value),
-        'series'     => cdcf_event_link_ids($value)[0] ?? 0,
-        default      => is_scalar($value) && (string) $value !== '' ? (string) $value : (CDCF_EVENT_DEFAULTS[$name] ?? ''),
+        'price'               => (float) $value,
+        'organizers', 'press' => cdcf_event_link_ids($value),
+        'series'              => cdcf_event_link_ids($value)[0] ?? 0,
+        default               => is_scalar($value) && (string) $value !== '' ? (string) $value : (CDCF_EVENT_DEFAULTS[$name] ?? ''),
     };
 }
 
@@ -104,7 +112,7 @@ function cdcf_event_details(int $original_id): array {
     foreach (CDCF_EVENT_SHARED as $name => $field) {
         $details[$name] = cdcf_read_event_detail($name, $field, $source);
     }
-    foreach (CDCF_EVENT_TEXTS as $name => $field) {
+    foreach (CDCF_EVENT_TEXTS + CDCF_EVENT_FOLLOW_UP as $name => $field) {
         $details[$name] = cdcf_read_event_detail($name, $field, $original_id);
     }
     return $details;
@@ -112,22 +120,24 @@ function cdcf_event_details(int $original_id): array {
 
 /**
  * `sanitize_callback` of a request's `details`: the known ones, cleaned. What
- * cannot be read is left for cdcf_event_details_error() to refuse.
+ * cannot be read is left for cdcf_event_details_error() to refuse. The start
+ * shown before is not a request's to say (cdcf_event_changes()).
  */
 function cdcf_sanitize_event_details(mixed $sent): array {
     $sent  = is_array($sent) || is_object($sent) ? (array) $sent : [];
     $clean = [];
-    foreach (CDCF_EVENT_SHARED + CDCF_EVENT_TEXTS as $name => $field) {
-        if (!array_key_exists($name, $sent)) {
+    foreach (array_keys(CDCF_EVENT_SHARED + CDCF_EVENT_TEXTS + CDCF_EVENT_FOLLOW_UP) as $name) {
+        if ($name === 'previous_start' || !array_key_exists($name, $sent)) {
             continue;
         }
         $value = $sent[$name];
         $clean[$name] = match ($name) {
-            'price'                => is_numeric($value) ? (float) $value : -1.0,
-            'series', 'organizers' => cdcf_event_detail_value($name, $value),
+            'price'                         => is_numeric($value) ? (float) $value : -1.0,
+            'series', 'organizers', 'press' => cdcf_event_detail_value($name, $value),
             // sanitize_text_field() would drop the escapes of a link.
-            'registration_url'     => cdcf_clean_event_link(is_scalar($value) ? trim((string) $value) : ''),
-            default                => sanitize_text_field(is_scalar($value) ? (string) $value : ''),
+            'registration_url'              => cdcf_clean_event_link(is_scalar($value) ? trim((string) $value) : ''),
+            'writeup'                       => wp_kses_post(is_scalar($value) ? (string) $value : ''),
+            default                         => sanitize_text_field(is_scalar($value) ? (string) $value : ''),
         };
     }
     return $clean;
@@ -167,10 +177,14 @@ function cdcf_event_invalid_field(array $details, array $stored): ?string {
         'currency'         => isset(cdcf_event_currency_choices()[$details['currency']]),
         'series'           => cdcf_event_may_link(array_filter([$details['series']]), ['event_series'], [$stored['series']]),
         'organizers'       => cdcf_event_may_link($details['organizers'], CDCF_EVENT_ORGANIZER_TYPES, $stored['organizers']),
+        'press'            => cdcf_event_may_link($details['press'], ['press_article'], $stored['press']),
+        // Rescheduled needs the date it was moved from.
+        'status'           => in_array($details['status'], ['scheduled', 'cancelled', 'postponed'], true)
+            || ($details['status'] === 'rescheduled' && $details['previous_start'] !== ''),
     ];
     foreach ($checks as $name => $valid) {
         // A choice made before stays, though it is no longer offered.
-        $kept = in_array($name, ['timezone', 'country', 'currency'], true) && $details[$name] === $stored[$name];
+        $kept = in_array($name, ['timezone', 'country', 'currency', 'status'], true) && $details[$name] === $stored[$name];
         if (!$valid && !$kept) {
             return $name;
         }
@@ -215,7 +229,8 @@ function cdcf_write_event_detail(string $name, string $field, mixed $value, int 
 
 /**
  * Write an event's details: the shared ones to every version, its texts to the
- * original, and to the others when they changed or are empty.
+ * original, and to the others when they are empty. A new venue or city goes to
+ * the others too.
  *
  * @param array $before The details as they were.
  * @return bool Whether every version holds them.
@@ -229,8 +244,9 @@ function cdcf_write_event_details(int $original_id, array $details, array $befor
         foreach (CDCF_EVENT_SHARED as $name => $field) {
             $written = cdcf_write_event_detail($name, $field, $details[$name], $id) && $written;
         }
-        foreach (CDCF_EVENT_TEXTS as $name => $field) {
-            if ($id === $original_id || $details[$name] === '' || $details[$name] !== $before[$name]) {
+        foreach (CDCF_EVENT_TEXTS + CDCF_EVENT_FOLLOW_UP as $name => $field) {
+            $changed = isset(CDCF_EVENT_TEXTS[$name]) && $details[$name] !== $before[$name];
+            if ($id === $original_id || $details[$name] === '' || $changed) {
                 $written = cdcf_write_event_detail($name, $field, $details[$name], $id) && $written;
             }
         }
