@@ -273,6 +273,14 @@ final class CommentNoticesTest extends CommentsTestCase
         $this->assertSame(['Rita', '', 'Rita', ''], [$name('0', self::ED), $name('0', self::SAM), $name('1', self::SAM), $name('spam', self::SAM)]);
     }
 
+    public function test_a_closed_conversation_names_nobody_to_others(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE);
+        $name = fn(int $reader): string => cdcf_comment_notice_names([['kind' => 'comment_reply', 'data' => ['comment' => $id]]], $reader)[0]['data']['name'];
+        $this->posts[self::ARTICLE]->post_password = 'secret';
+        $this->assertSame(['', 'Rita', 'Rita'], [$name(self::SAM), $name(self::ANN), $name(self::ED)]);
+    }
+
     public function test_a_failure_does_not_reach_the_comment(): void
     {
         Functions\when('get_users')->alias(static fn() => throw new RuntimeException('secret'));

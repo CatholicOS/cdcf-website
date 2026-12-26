@@ -46,6 +46,7 @@ final class NotificationPreferencesTest extends TestCase
         Functions\when('rest_ensure_response')->returnArg(1);
         Functions\when('sanitize_key')->alias(static fn($k) => preg_replace('/[^a-z0-9_\-]/', '', strtolower((string) $k)));
         Functions\when('user_can')->alias(fn($user, string $cap): bool => $cap === 'edit_posts' && $this->writer);
+        Functions\when('count_user_posts')->justReturn('0');
         Functions\when('cdcf_review_can')->alias(fn() => $this->member);
         Functions\when('cdcf_activity_role')->alias(fn() => $this->role);
     }
@@ -228,5 +229,16 @@ final class NotificationPreferencesTest extends TestCase
             ['settings' => cdcf_notification_defaults()],
             cdcf_rest_notification_settings_get(new WP_REST_Request())
         );
+    }
+
+    /** Their articles' comments still reach them, so they must be able to say no. */
+    public function test_an_author_who_may_no_longer_write_keeps_the_choice(): void
+    {
+        $this->writer = $this->member = false;
+        $this->role = 'none';
+        foreach ([0 => ['comment_replies', 'articles'], 2 => ['comments_waiting', 'comments', 'comment_replies', 'articles']] as $articles => $kinds) {
+            Functions\when('count_user_posts')->justReturn((string) $articles);
+            $this->assertSame($kinds, cdcf_notification_visible_kinds(5));
+        }
     }
 }

@@ -330,6 +330,21 @@ final class CommentsTest extends CommentsTestCase
         $this->assertSame('1', $this->write(self::ANN)->comment_approved);
     }
 
+    #[TestWith(['lock'])]
+    #[TestWith(['status'])]
+    public function test_one_that_should_wait_but_cannot_be_held_is_taken_back(string $fails): void
+    {
+        $earlier = $this->comments->add(self::RITA, self::ARTICLE);
+        $this->comments->onInsert = function () use ($fails): void {
+            $this->userMeta[self::RITA]['_cdcf_comments_distrusted'] = '1';
+            $this->db->grantLocks = $fails !== 'lock';
+            $this->comments->failStatus = $fails === 'status';
+        };
+        $this->assertRefused(503, 'comment_not_saved', $this->write(self::RITA));
+        $this->assertSame([$earlier], array_keys($this->comments->rows));
+        $this->assertSame([], $this->userMeta[self::RITA]['_cdcf_comment_times'] ?? []);
+    }
+
     public function test_a_decision_made_while_it_was_being_stored_stands(): void
     {
         $this->comments->add(self::RITA, self::ARTICLE);

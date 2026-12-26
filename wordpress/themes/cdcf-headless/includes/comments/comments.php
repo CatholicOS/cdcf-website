@@ -234,8 +234,11 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
     if (!$comment) {
         return cdcf_comment_not_saved(500);
     }
-    update_user_meta($user_id, '_cdcf_comment_times', [...$times, time()]);
-    return cdcf_hold_if_distrusted($comment, $text);
+    $comment = cdcf_hold_if_distrusted($comment, $text);
+    if ($comment instanceof WP_Comment) {
+        update_user_meta($user_id, '_cdcf_comment_times', [...$times, time()]);
+    }
+    return $comment;
 }
 
 /** wp_insert_comment(), which does not say when it could not store the meta. */
@@ -250,8 +253,11 @@ function cdcf_insert_whole_comment(array $data): ?WP_Comment {
     return $id ? get_comment($id) : null;
 }
 
-/** An earlier comment may have been marked as spam while this one was being stored. */
-function cdcf_hold_if_distrusted(WP_Comment $comment, string $text): WP_Comment {
+/**
+ * An earlier comment may have been marked as spam while this one was being
+ * stored. If this one cannot be held then, it is taken back.
+ */
+function cdcf_hold_if_distrusted(WP_Comment $comment, string $text): WP_Comment|WP_Error {
     wp_cache_delete((int) $comment->user_id, 'user_meta');
     if ((string) $comment->comment_approved !== '1'
         || !cdcf_comment_must_wait((int) $comment->user_id, (int) $comment->comment_post_ID, $text)) {
@@ -264,7 +270,18 @@ function cdcf_hold_if_distrusted(WP_Comment $comment, string $text): WP_Comment 
             wp_set_comment_status($id, 'hold');
         }
     });
-    return cdcf_fresh_comment($id) ?? $comment;
+    $comment = cdcf_fresh_comment($id);
+    if ($comment && (string) $comment->comment_approved !== '1') {
+        return $comment;
+    }
+    wp_delete_comment($id, true);
+    return cdcf_comment_not_saved(503);
+}
+
+/** A comment as it is now, if it is on an article: others are WordPress's own business. */
+function cdcf_fresh_article_comment(int $comment_id): ?WP_Comment {
+    $comment = cdcf_fresh_comment($comment_id);
+    return $comment && (get_post((int) $comment->comment_post_ID)->post_type ?? '') === 'post' ? $comment : null;
 }
 
 /**
@@ -353,7 +370,7 @@ function cdcf_comment_forbidden(): WP_Error {
  */
 function cdcf_moderate_comment(int $user_id, int $comment_id, string $action): true|WP_Error {
     return cdcf_with_comment_lock("cdcf_comment_decision_{$comment_id}", static function () use ($user_id, $comment_id, $action) {
-        $comment = cdcf_fresh_comment($comment_id);
+        $comment = cdcf_fresh_article_comment($comment_id);
         if (!$comment) {
             return cdcf_comment_gone();
         }
@@ -377,7 +394,7 @@ function cdcf_moderate_comment(int $user_id, int $comment_id, string $action): t
 /** One's own comment is erased; a moderator puts another's in the trash. */
 function cdcf_remove_comment(int $user_id, int $comment_id): true|WP_Error {
     return cdcf_with_comment_lock("cdcf_comment_decision_{$comment_id}", static function () use ($user_id, $comment_id) {
-        $comment = cdcf_fresh_comment($comment_id);
+        $comment = cdcf_fresh_article_comment($comment_id);
         if (!$comment || !in_array((string) $comment->comment_approved, ['0', '1'], true)) {
             return cdcf_comment_gone();
         }

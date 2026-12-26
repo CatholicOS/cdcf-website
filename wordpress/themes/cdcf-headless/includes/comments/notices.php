@@ -186,7 +186,8 @@ function cdcf_comment_notice_names(array $items, int $reader): array {
         if (in_array($item['kind'], CDCF_COMMENT_NOTICES, true)) {
             $comment = get_comment((int) ($item['data']['comment'] ?? 0));
             $shown   = $comment && ((string) $comment->comment_approved === '1'
-                || cdcf_can_moderate_comments($reader, (int) $comment->comment_post_ID));
+                ? cdcf_may_read_conversation($reader, (int) $comment->comment_post_ID)
+                : cdcf_can_moderate_comments($reader, (int) $comment->comment_post_ID));
             $item['data']['name'] = $shown ? cdcf_public_name((int) $comment->user_id) : '';
         }
     }

@@ -32,6 +32,7 @@ final class FakeComments
     /** @var ?callable(): mixed Runs right after an insert, as another request would. */
     public $onInsert = null;
     public bool $failDelete = false;
+    public bool $failStatus = false;
     private int $next = 1;
 
     public function __construct()
@@ -110,7 +111,7 @@ final class FakeComments
 
     public function setStatus(int $id, string $status): bool
     {
-        if (!isset($this->rows[$id])) {
+        if ($this->failStatus || !isset($this->rows[$id])) {
             return false;
         }
         $old = $this->rows[$id]->comment_approved;
