@@ -995,11 +995,32 @@
     "series": "Series",
     "none": "None",
     "organizers": "Co-organizers",
+    "startChange": "Why does the start change?",
+    "startChanges": {
+      "correction": "It was wrong, and I am correcting it.",
+      "rescheduled": "The event has moved. Its page also shows the earlier date."
+    },
+    "followUp": "Changes and follow-up",
+    "status": "Status",
+    "statusHint": "A cancelled or postponed event stays on the website, marked as such and without the register button.",
+    "statuses": {
+      "scheduled": "Taking place as planned",
+      "rescheduled": "Rescheduled",
+      "postponed": "Postponed",
+      "cancelled": "Cancelled"
+    },
+    "cancelConfirm": "Mark this event as cancelled? Its page stays, and shows everyone that it is cancelled.",
+    "press": "Press coverage",
+    "highlights": "Highlights",
+    "highlightsHint": "One line for the list of past events, such as “60+ participants · 15+ projects”.",
+    "writeup": "What happened",
+    "writeupHint": "The turnout and the results, shown below the description. Leave the description as it was announced.",
     "coverHint": "An image 1920 pixels wide looks best.",
     "past": "This event is in the past: it will be listed among the past events.",
     "previewNeedsStart": "The preview needs a start.",
     "fix": "Please correct the fields marked above.",
     "problems": {
+      "change": "Say whether the date was wrong or the event has moved.",
       "title": "Give the event a title.",
       "text": "Describe the event.",
       "start": "Say when the event starts.",

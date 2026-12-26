@@ -995,11 +995,32 @@
     "series": "Reihe",
     "none": "Keine",
     "organizers": "Mitveranstalter",
+    "startChange": "Warum ändert sich der Beginn?",
+    "startChanges": {
+      "correction": "Er war falsch und wird berichtigt.",
+      "rescheduled": "Die Veranstaltung wurde verlegt. Ihre Seite zeigt auch den früheren Termin."
+    },
+    "followUp": "Änderungen und Nachbericht",
+    "status": "Status",
+    "statusHint": "Eine abgesagte oder verschobene Veranstaltung bleibt auf der Website, entsprechend gekennzeichnet und ohne Anmeldeschaltfläche.",
+    "statuses": {
+      "scheduled": "Findet wie geplant statt",
+      "rescheduled": "Neu angesetzt",
+      "postponed": "Verschoben",
+      "cancelled": "Abgesagt"
+    },
+    "cancelConfirm": "Diese Veranstaltung als abgesagt kennzeichnen? Ihre Seite bleibt und zeigt allen, dass sie abgesagt ist.",
+    "press": "Presseberichte",
+    "highlights": "Auf einen Blick",
+    "highlightsHint": "Eine Zeile für die Liste der vergangenen Veranstaltungen, zum Beispiel „Über 60 Teilnehmende · über 15 Projekte“.",
+    "writeup": "Was geschah",
+    "writeupHint": "Beteiligung und Ergebnisse, unter der Beschreibung gezeigt. Lassen Sie die Beschreibung, wie sie angekündigt wurde.",
     "coverHint": "Am besten eignet sich ein 1920 Pixel breites Bild.",
     "past": "Diese Veranstaltung liegt in der Vergangenheit: Sie erscheint unter den vergangenen Veranstaltungen.",
     "previewNeedsStart": "Für die Vorschau wird ein Beginn benötigt.",
     "fix": "Bitte korrigieren Sie die oben markierten Felder.",
     "problems": {
+      "change": "Geben Sie an, ob der Termin falsch war oder die Veranstaltung verlegt wurde.",
       "title": "Geben Sie der Veranstaltung einen Titel.",
       "text": "Beschreiben Sie die Veranstaltung.",
       "start": "Geben Sie an, wann die Veranstaltung beginnt.",

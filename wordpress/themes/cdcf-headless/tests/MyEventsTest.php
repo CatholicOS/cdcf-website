@@ -84,6 +84,7 @@ final class MyEventsTest extends TestCase
             Functions\when($strip)->alias('strip_tags');
         }
         Functions\when('wp_slash')->returnArg(1);
+        Functions\when('wpautop')->returnArg(1);
         Functions\when('metadata_exists')->justReturn(true);
         Functions\when('clean_post_cache')->justReturn(null);
         Functions\when('get_post_modified_time')->justReturn('2026-12-25T00:00:00+00:00');
@@ -183,7 +184,7 @@ final class MyEventsTest extends TestCase
         return cdcf_rest_my_events_update($this->request($over + [
             'id' => 5, 'version' => cdcf_article_version($this->posts[5]), 'title' => 'T', 'content' => '<p>x</p>',
             'excerpt' => 'e', 'cover_id' => $this->covers[5] ?? 0, 'action' => 'save', 'publish_at' => '',
-            'translate' => false, 'lossless' => true, 'details' => $details,
+            'translate' => false, 'lossless' => true, 'change' => '', 'details' => $details,
         ]));
     }
 
@@ -257,7 +258,7 @@ final class MyEventsTest extends TestCase
             return $data['ID'];
         });
 
-        $saved = $this->save([], ['start' => '2027-06-01 10:00:00', 'price' => 12.5]);
+        $saved = $this->save(['change' => 'correction'], ['start' => '2027-06-01 10:00:00', 'price' => 12.5]);
 
         $this->assertSame(array_fill(0, 3, '2027-06-01 10:00:00'), $seen);
         $this->assertSame(['2027-06-01 10:00:00', 12.5], [$saved['details']['start'], $saved['details']['price']]);
@@ -272,7 +273,7 @@ final class MyEventsTest extends TestCase
         $before = cdcf_event_details(5);
         Functions\when('wp_update_post')->justReturn(new WP_Error('db', 'Down'));
 
-        $refused = $this->save(['cover_id' => 95], ['start' => '2027-06-01 10:00:00', 'city' => 'Milano']);
+        $refused = $this->save(['cover_id' => 95, 'change' => 'rescheduled'], ['start' => '2027-06-01 10:00:00', 'city' => 'Milano']);
 
         $this->assertSame(['article_not_saved', 500], $this->refusal($refused));
         $this->assertSame($before, cdcf_event_details(5));
@@ -334,8 +335,11 @@ final class MyEventsTest extends TestCase
         return [
             'the text, while translating' => [['content' => '<p>new</p>'], [], 'processing', true],
             'the text, while waiting'     => [['title' => 'New'], [], 'enqueued', true],
+            'the write-up'                => [[], ['writeup' => '<p>new</p>'], 'processing', true],
+            'the highlights'              => [[], ['highlights' => '60+'], 'processing', true],
+            'the status'                  => [[], ['status' => 'cancelled'], 'processing', false],
             'the city'                    => [[], ['city' => 'Milano'], 'processing', true],
-            'only the date'               => [[], ['start' => '2027-06-01 10:00:00'], 'processing', false],
+            'only the date'               => [['change' => 'correction'], ['start' => '2027-06-01 10:00:00'], 'processing', false],
             'the text, all translated'    => [['content' => '<p>new</p>'], [], 'completed', false],
         ];
     }
@@ -351,6 +355,147 @@ final class MyEventsTest extends TestCase
 
         $this->assertSame($again, $saved['requeued']);
         $this->assertSame($again ? [5] : [], $this->translated);
+    }
+
+    /** It is translated when it is published again. */
+    public function test_a_draft_whose_text_changes_is_not_said_to_be_translated_again(): void
+    {
+        $this->translatedEvent();
+        $this->posts[5]->post_status = 'draft';
+        $this->meta['60:' . CDCF_TRANSLATION_STATUS_META_KEY] = 'processing';
+        $this->meta['60:_cdcf_translation_since'] = (string) time();
+        $saved = $this->save(['title' => 'New']);
+        $this->assertSame([[], false], [$saved['queued'], $saved['requeued']]);
+    }
+
+    // ─── Changing a published event ────────────────────────────────────
+
+    public function test_a_new_date_of_a_public_event_needs_a_reason(): void
+    {
+        $this->translatedEvent();
+        $before = $this->fields;
+
+        $refused = $this->save(['title' => 'New'], ['start' => '2027-06-01 10:00:00']);
+
+        $this->assertSame(['event_change_needed', 400], $this->refusal($refused));
+        $this->assertSame('start', $refused->get_error_data()['field']);
+        $this->assertSame([$before, 'T'], [$this->fields, $this->posts[5]->post_title]);
+    }
+
+    /** Its original may be a draft again while the others are still public. */
+    #[TestWith([10])]
+    #[TestWith([60])]
+    public function test_an_event_is_public_when_any_version_is(int $public): void
+    {
+        $this->translatedEvent();
+        foreach ($this->posts as $id => $post) {
+            $post->post_status = $id === $public ? 'publish' : 'draft';
+        }
+        $this->assertTrue($this->read()['public']);
+
+        $refused = $this->save([], ['start' => '2027-06-01 10:00:00']);
+        $this->assertSame(['event_change_needed', 400], $this->refusal($refused));
+        $this->save(['change' => 'rescheduled'], ['start' => '2027-06-01 10:00:00']);
+        $this->assertSame(['rescheduled', '2027-06-01 10:00:00', '2027-05-03 18:30:00'], $this->shown());
+
+        $this->posts[$public]->post_status = 'draft';
+        $this->assertFalse($this->read()['public']);
+    }
+
+    /** @return array{string, string, string} Status, start and previous start, the same in every version. */
+    private function shown(): array
+    {
+        $shown = array_map(static fn(array $f): array => [
+            $f['event_status'] ?? 'scheduled', $f['event_start'], $f['event_previous_start'] ?? '',
+        ], $this->fields);
+        $this->assertCount(1, array_unique($shown, SORT_REGULAR));
+        return $shown[5];
+    }
+
+    public function test_a_moved_event_shows_the_date_it_had_last(): void
+    {
+        $this->translatedEvent();
+        $move = fn(string $start) => $this->save(['change' => 'rescheduled'], ['start' => $start]);
+
+        $move('2027-06-01 10:00:00');
+        $this->assertSame(['rescheduled', '2027-06-01 10:00:00', '2027-05-03 18:30:00'], $this->shown());
+
+        $move('2027-07-01 10:00:00');
+        $this->assertSame(['rescheduled', '2027-07-01 10:00:00', '2027-06-01 10:00:00'], $this->shown());
+
+        $this->save(['change' => 'correction'], ['start' => '2027-07-01 11:00:00']);
+        $this->assertSame(['rescheduled', '2027-07-01 11:00:00', '2027-06-01 10:00:00'], $this->shown());
+    }
+
+    public function test_a_corrected_date_announces_nothing(): void
+    {
+        $this->translatedEvent();
+        $this->save(['change' => 'correction'], ['start' => '2027-06-01 10:00:00']);
+        $this->assertSame(['scheduled', '2027-06-01 10:00:00', ''], $this->shown());
+    }
+
+    public function test_a_postponed_event_with_a_new_date_is_moved_and_one_cancelled_meanwhile_is_not(): void
+    {
+        $this->translatedEvent();
+        $this->save([], ['status' => 'postponed']);
+        $this->save(['change' => 'rescheduled'], ['start' => '2027-06-01 10:00:00', 'status' => 'postponed']);
+        $this->assertSame('rescheduled', $this->shown()[0]);
+
+        $this->save(['change' => 'rescheduled'], ['start' => '2027-07-01 10:00:00', 'status' => 'cancelled']);
+        $this->assertSame(['cancelled', '2027-07-01 10:00:00', '2027-06-01 10:00:00'], $this->shown());
+    }
+
+    #[TestWith(['draft'])]
+    #[TestWith(['future'])]
+    public function test_the_date_of_an_event_not_yet_public_changes_without_a_question(string $status): void
+    {
+        $this->event(['post_status' => $status, 'post_date_gmt' => '2027-01-01 10:00:00']);
+        $saved = $this->save(['action' => 'draft'], ['start' => '2027-06-01 10:00:00']);
+        $this->assertSame(['2027-06-01 10:00:00', 'scheduled'], [$saved['details']['start'], $saved['details']['status']]);
+    }
+
+    public function test_an_event_is_cancelled_postponed_and_scheduled_again_everywhere(): void
+    {
+        $this->translatedEvent();
+        $this->save(['change' => 'rescheduled'], ['start' => '2027-06-01 10:00:00']);
+        foreach (['cancelled', 'postponed'] as $status) {
+            $this->save([], ['status' => $status]);
+            $this->assertSame([$status, '2027-06-01 10:00:00', '2027-05-03 18:30:00'], $this->shown());
+        }
+
+        $this->save([], ['status' => 'scheduled']);
+        $this->assertSame(['scheduled', '2027-06-01 10:00:00', ''], $this->shown());
+        $this->assertSame([], $this->translated);
+    }
+
+    /** The editor must hold a write-up made in wp-admin whole, as it must the text. */
+    public function test_a_write_up_of_wp_admin_is_kept_whole(): void
+    {
+        $this->translatedEvent();
+        $this->assertTrue($this->read()['writeup_web_edited']);
+        $this->fields[5]['event_writeup'] = '<table></table>';
+
+        $this->assertFalse($this->read()['writeup_web_edited']);
+        $this->assertSame(['edit_in_wordpress', 409], $this->refusal($this->save(['lossless' => false])));
+
+        $this->save();
+        $this->assertFalse($this->read()['writeup_web_edited'], 'saved without a write-up');
+
+        $this->save([], ['writeup' => '<p>new</p>']);
+        $this->assertTrue($this->read()['writeup_web_edited']);
+        $this->assertSame('<p>new</p>', $this->save(['lossless' => false])['details']['writeup']);
+    }
+
+    /** wp-admin stores it without the paragraphs, which the page then adds. */
+    public function test_a_write_up_of_wp_admin_is_shown_in_paragraphs(): void
+    {
+        Functions\when('wpautop')->alias(static fn(string $text): string => "<p>$text</p>");
+        $this->event([], ['event_writeup' => 'Plain.'] + self::COMPLETE);
+        $this->assertSame('<p>Plain.</p>', $this->read()['details']['writeup']);
+        $this->save();
+        $this->assertSame('<p>Plain.</p>', $this->read()['details']['writeup'], 'saved without a write-up');
+        $this->save([], ['writeup' => '<p>Plain.</p>']);
+        $this->assertSame('<p>Plain.</p>', $this->read()['details']['writeup']);
     }
 
     /** The browser's time zone is only for an event nobody has saved. */
@@ -419,6 +564,7 @@ final class MyEventsTest extends TestCase
         $this->posts[5]->post_excerpt  = '';
         $this->posts[60]->post_excerpt = 'Alt';
         $this->assertTrue(cdcf_finish_event_translation(5, 60));
+        $this->assertSame('', $this->posts[60]->post_excerpt);
         $this->posts[60]->post_excerpt = 'Alt';
         Functions\when('wp_update_post')->justReturn(0);
         $this->assertFalse(cdcf_finish_event_translation(5, 60));
@@ -536,7 +682,7 @@ final class MyEventsTest extends TestCase
 
     public function test_offers_each_series_and_organizer_once_in_the_reader_s_language(): void
     {
-        $titles = [70 => 'Hackathons', 71 => 'Hackathon (it)', 72 => 'Partner', 73 => 'Solo italiano'];
+        $titles = [70 => 'Hackathons', 71 => 'Hackathon (it)', 72 => 'Partner', 73 => 'Solo italiano', 74 => 'In the news'];
         foreach ($titles as $id => $title) {
             $this->event(['ID' => $id, 'post_title' => $title, 'post_status' => 'publish']);
         }
@@ -546,12 +692,17 @@ final class MyEventsTest extends TestCase
             73 => ['it' => 73],
             default => [],
         });
-        Functions\when('get_posts')->alias(static fn(array $args) => $args['post_type'] === ['event_series'] ? [70, 71] : [72, 73]);
+        Functions\when('get_posts')->alias(static fn(array $args) => match ($args['post_type']) {
+            ['event_series'] => [70, 71],
+            ['press_article'] => [74],
+            default => [72, 73],
+        });
 
         $options = cdcf_rest_my_events_options($this->request(['lang' => 'it']));
 
         $this->assertSame([['id' => 70, 'title' => 'Hackathon (it)']], $options['series']);
         $this->assertSame([['id' => 72, 'title' => 'Partner'], ['id' => 73, 'title' => 'Solo italiano']], $options['organizers']);
+        $this->assertSame([['id' => 74, 'title' => 'In the news']], $options['press']);
         $this->assertContains(['id' => 'Europe/Rome', 'title' => 'Europe/Rome (Italy)'], $options['timezones']);
         $this->assertContains('IT', $options['countries']);
         $this->assertContains('EUR', $options['currencies']);
@@ -560,12 +711,13 @@ final class MyEventsTest extends TestCase
     /** One no longer published is not offered, so the event names it itself. */
     public function test_an_event_names_what_it_is_linked_to(): void
     {
-        $this->event([], ['event_series' => ['70'], 'event_organizers' => ['72']] + self::COMPLETE);
+        $this->event([], ['event_series' => ['70'], 'event_organizers' => ['72'], 'event_press' => ['74']] + self::COMPLETE);
+        $this->event(['ID' => 74, 'post_title' => 'Old news', 'post_status' => 'draft', 'post_type' => 'press_article']);
         $this->event(['ID' => 70, 'post_title' => 'Old series', 'post_status' => 'draft', 'post_type' => 'event_series']);
         $this->event(['ID' => 72, 'post_title' => 'Partner &amp; Co', 'post_status' => 'publish', 'post_type' => 'partner']);
 
         $this->assertSame(
-            [['id' => 70, 'title' => 'Old series'], ['id' => 72, 'title' => 'Partner & Co']],
+            [['id' => 70, 'title' => 'Old series'], ['id' => 72, 'title' => 'Partner & Co'], ['id' => 74, 'title' => 'Old news']],
             $this->read()['linked']
         );
         $this->assertSame([70, [72]], [$this->save()['details']['series'], $this->save()['details']['organizers']]);

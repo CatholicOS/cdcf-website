@@ -7,6 +7,7 @@ import {
   renderDom,
   typeInto,
 } from '@/components/testing/renderDom'
+import { readArticleBackup, writeArticleBackup } from '@/lib/article-backup'
 import type { EventDetails, EventOptions, MyEventFull } from '@/lib/my-events'
 
 const reviewFetch = vi.hoisted(() => vi.fn())
@@ -35,6 +36,11 @@ const none: EventDetails = {
   currency: 'EUR',
   series: 0,
   organizers: [],
+  status: 'scheduled',
+  previous_start: '',
+  press: [],
+  highlights: '',
+  writeup: '',
 }
 const full: EventDetails = {
   ...none,
@@ -66,7 +72,9 @@ const event: MyEventFull = {
   can: { publish: true, upload: true },
   details: full,
   linked: [],
+  writeup_web_edited: true,
   begun: true,
+  public: false,
   locked: false,
 }
 const blank = { title: '', content: '', details: none, begun: false }
@@ -76,6 +84,7 @@ const options: EventOptions = {
     { id: 72, title: 'Partner' },
     { id: 73, title: 'University' },
   ],
+  press: [{ id: 74, title: 'In the news' }],
   timezones: [
     { id: 'Europe/Rome', title: 'Europe/Rome (Italy)' },
     { id: 'America/New_York', title: 'America/New_York (United States)' },
@@ -133,6 +142,16 @@ const problem = (root: HTMLElement, label: string) => {
     .map((id) => root.querySelector(`[id="${id}"]`)?.textContent)
     .join(' ')
 }
+const radio = (root: HTMLElement, text: string) =>
+  [...root.querySelectorAll('label')]
+    .find((l) => l.textContent?.includes(text))
+    ?.querySelector('input') ?? null
+const pick = (select: Input | null, value: string) =>
+  act(async () => {
+    if (!select) throw new Error('no such field')
+    select.value = value
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
 const zoneIs = (timeZone: string) =>
   vi
     .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
@@ -146,6 +165,7 @@ beforeEach(() => {
 afterEach(() => {
   view.unmount()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('EventEditor', () => {
@@ -359,13 +379,18 @@ describe('EventEditor', () => {
   })
 
   describe('translating a published event again', () => {
-    const published = { status: 'publish' as const, deletable: false }
+    const published = {
+      status: 'publish' as const,
+      public: true,
+      deletable: false,
+    }
     const again = (root: HTMLElement) =>
       root.querySelector<HTMLInputElement>('label [type=checkbox][data-again]')
 
     it('is ticked when a text changes, not for the date', async () => {
       const root = await mount(published)
-      typeInto(field(root, 'Start'), '2099-06-01T10:00')
+      click(field(root, 'In the news'))
+      await pick(field(root, 'Status'), 'postponed')
       expect(again(root)?.checked).toBe(false)
       typeInto(field(root, 'City'), 'Milano')
       expect(again(root)?.checked).toBe(true)
@@ -388,7 +413,233 @@ describe('EventEditor', () => {
   })
 })
 
+describe('changing a published event', () => {
+  const published = {
+    status: 'publish' as const,
+    public: true,
+    deletable: false,
+  }
+  const asks = (root: HTMLElement) =>
+    root.textContent?.includes('Why does the start change?')
+
+  it('is offered for a published event only', async () => {
+    let root = await mount()
+    expect(root.textContent).not.toContain('Changes and follow-up')
+    view.unmount()
+    root = await mount({
+      status: 'future',
+      publish_at: '2099-01-01T10:00:00+00:00',
+    })
+    expect(root.textContent).not.toContain('Changes and follow-up')
+    view.unmount()
+    root = await mount(published)
+    expect(root.textContent).toContain('Changes and follow-up')
+    expect(field(root, 'Status')?.value).toBe('scheduled')
+  })
+
+  it('asks why the start changes before it is saved', async () => {
+    const root = await mount(published)
+    expect(asks(root)).toBe(false)
+    typeInto(field(root, 'Start'), '2099-06-01T10:00')
+    expect(asks(root)).toBe(true)
+    await press(root, 'Save changes')
+    expect(reviewFetch).not.toHaveBeenCalled()
+    expect(root.textContent).toContain('Say whether')
+
+    typeInto(field(root, 'Start'), '2099-05-03T18:30')
+    expect(asks(root)).toBe(false)
+
+    typeInto(field(root, 'Start'), '2099-06-01T10:00')
+    click(radio(root, 'moved'))
+    reviewFetch.mockResolvedValue(
+      answer({
+        ...published,
+        details: {
+          ...full,
+          start: '2099-06-01 10:00:00',
+          status: 'rescheduled',
+          previous_start: full.start,
+        },
+      })
+    )
+    await press(root, 'Save changes')
+    expect(sent()).toMatchObject({
+      change: 'rescheduled',
+      translate: false,
+      details: { start: '2099-06-01 10:00:00' },
+    })
+    expect(asks(root)).toBe(false)
+    expect(field(root, 'Status')?.value).toBe('rescheduled')
+
+    // The next change is another question.
+    typeInto(field(root, 'Start'), '2099-07-01T10:00')
+    await press(root, 'Save changes')
+    expect(reviewFetch).toHaveBeenCalledTimes(1)
+    click(radio(root, 'wrong'))
+    await press(root, 'Save changes')
+    expect(sent(1).change).toBe('correction')
+  })
+
+  it('stays moved when something was typed during the save', async () => {
+    const root = await mount(published)
+    typeInto(field(root, 'Start'), '2099-06-01T10:00')
+    click(radio(root, 'moved'))
+    let finish: (value: unknown) => void = () => {}
+    reviewFetch.mockReturnValue(new Promise((r) => (finish = r)))
+    await press(root, 'Save changes')
+    typeInto(field(root, 'Venue'), 'Teatro')
+    const moved = {
+      ...full,
+      start: '2099-06-01 10:00:00',
+      status: 'rescheduled',
+      previous_start: full.start,
+    } as const
+    await act(async () => finish(answer({ ...published, details: moved })))
+    reviewFetch.mockResolvedValue(answer(published))
+    await press(root, 'Save changes')
+    expect(sent(1).details).toEqual({ ...moved, venue_name: 'Teatro' })
+  })
+
+  it('asks for a draft that is public in another language', async () => {
+    const root = await mount({ public: true, deletable: false })
+    expect(root.textContent).toContain('Changes and follow-up')
+    typeInto(field(root, 'Start'), '2099-06-01T10:00')
+    await press(root, 'Save draft')
+    expect(root.textContent).toContain('Say whether')
+    expect(reviewFetch).not.toHaveBeenCalled()
+  })
+
+  it('does not ask for a draft', async () => {
+    const root = await mount()
+    typeInto(field(root, 'Start'), '2099-06-01T10:00')
+    expect(asks(root)).toBe(false)
+  })
+
+  it('offers "rescheduled" only when there is an earlier date', async () => {
+    const values = (root: HTMLElement) =>
+      [...(field(root, 'Status')?.options ?? [])].map((o) => o.value)
+    let root = await mount(published)
+    expect(values(root)).toEqual(['scheduled', 'postponed', 'cancelled'])
+    view.unmount()
+    root = await mount({
+      ...published,
+      details: {
+        ...full,
+        status: 'cancelled',
+        previous_start: '2099-05-01 10:00:00',
+      },
+    })
+    expect(values(root)).toContain('rescheduled')
+  })
+
+  it('confirms before an event is cancelled', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const root = await mount(published)
+    await pick(field(root, 'Status'), 'cancelled')
+    await press(root, 'Save changes')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(reviewFetch).not.toHaveBeenCalled()
+
+    confirm.mockReturnValue(true)
+    const details = { ...full, status: 'cancelled' as const }
+    reviewFetch.mockResolvedValue(answer({ ...published, details }))
+    await press(root, 'Save changes')
+    expect(sent()).toMatchObject({ details, translate: false })
+
+    typeInto(field(root, 'Postal code'), '00100')
+    await press(root, 'Save changes')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(reviewFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('confirms once when a cancelled event is published again', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const root = await mount({ public: true, deletable: false })
+    await pick(field(root, 'Status'), 'cancelled')
+    await press(root, 'Publish…')
+    expect(confirm).not.toHaveBeenCalled()
+    await press(root, 'Publish now')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(reviewFetch).not.toHaveBeenCalled()
+
+    confirm.mockReturnValue(true)
+    reviewFetch.mockResolvedValue(answer(published))
+    await press(root, 'Publish now')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(reviewFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the write-up, highlights and press, and translates the texts', async () => {
+    const root = await mount({
+      ...published,
+      details: { ...full, writeup: '<p>It went well.</p>', press: [75] },
+      linked: [{ id: 75, title: 'Old news' }],
+    })
+    expect(root.textContent).toContain('It went well.')
+    click(field(root, 'In the news'))
+    typeInto(field(root, 'Highlights'), '60+ participants')
+    reviewFetch.mockResolvedValue(answer(published))
+    await press(root, 'Save changes')
+    expect(sent()).toMatchObject({
+      translate: true,
+      details: {
+        press: [75, 74],
+        highlights: '60+ participants',
+        writeup: '<p>It went well.</p>',
+      },
+    })
+  })
+
+  it('keeps an unsaved write-up in the browser', async () => {
+    const details = { ...full, writeup: '<p>Kept.</p>', highlights: '70+' }
+    writeArticleBackup(event, {
+      version: 'v1',
+      title: event.title,
+      content: event.content,
+      excerpt: '',
+      cover: null,
+      details,
+      at: 1,
+    })
+    const root = await mount(published)
+    expect(root.textContent).toContain('were restored')
+    expect(root.textContent).toContain('Kept.')
+    expect(
+      root.querySelector<HTMLInputElement>('label [data-again]')?.checked
+    ).toBe(true)
+    typeInto(field(root, 'City'), 'Milano')
+    view.unmount()
+    expect(readArticleBackup(event)?.details).toMatchObject({
+      city: 'Milano',
+      highlights: '70+',
+      writeup: '<p>Kept.</p>',
+    })
+    const again = await mount(published)
+    await press(again, 'Discard the unsaved changes')
+    expect(again.textContent).not.toContain('Kept.')
+  })
+})
+
 describe('EventGate', () => {
+  it('shows a notice when the editor would lose some of the write-up', async () => {
+    const writeup = '<table><tbody><tr><td>1</td></tr></tbody></table>'
+    let root = await mount({
+      details: { ...full, writeup },
+      writeup_web_edited: false,
+    })
+    expect(root.querySelector('input')).toBeNull()
+    expect(root.textContent).toContain('cannot keep')
+    view.unmount()
+
+    root = await mount({
+      details: { ...full, writeup: '<p>Plain.</p>\n' },
+      writeup_web_edited: false,
+    })
+    expect(root.querySelector('input')).not.toBeNull()
+  })
+
   it('shows a notice instead of the form when it cannot be edited here', async () => {
     let root = await mount({ locked: true, link: 'https://example.org/e' })
     expect(root.querySelector('input')).toBeNull()

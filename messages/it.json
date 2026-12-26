@@ -995,11 +995,32 @@
     "series": "Serie",
     "none": "Nessuna",
     "organizers": "Co-organizzatori",
+    "startChange": "Perché cambia l'inizio?",
+    "startChanges": {
+      "correction": "Era sbagliato e lo sto correggendo.",
+      "rescheduled": "L'evento è stato spostato. La pagina mostra anche la data precedente."
+    },
+    "followUp": "Modifiche e seguito",
+    "status": "Stato",
+    "statusHint": "Un evento annullato o rinviato resta sul sito, segnalato come tale e senza il pulsante di iscrizione.",
+    "statuses": {
+      "scheduled": "Si svolge come previsto",
+      "rescheduled": "Riprogrammato",
+      "postponed": "Rinviato",
+      "cancelled": "Annullato"
+    },
+    "cancelConfirm": "Segnare questo evento come annullato? La sua pagina resta e mostra a tutti che è annullato.",
+    "press": "Rassegna stampa",
+    "highlights": "In breve",
+    "highlightsHint": "Una riga per l'elenco degli eventi passati, ad esempio «Oltre 60 partecipanti · oltre 15 progetti».",
+    "writeup": "Com'è andata",
+    "writeupHint": "La partecipazione e i risultati, mostrati sotto la descrizione. Lascia la descrizione com'era nell'annuncio.",
     "coverHint": "L'ideale è un'immagine larga 1920 pixel.",
     "past": "Questo evento è nel passato: comparirà tra gli eventi passati.",
     "previewNeedsStart": "L'anteprima richiede la data di inizio.",
     "fix": "Correggi i campi segnalati qui sopra.",
     "problems": {
+      "change": "Indica se la data era sbagliata o se l'evento è stato spostato.",
       "title": "Dai un titolo all'evento.",
       "text": "Descrivi l'evento.",
       "start": "Indica quando inizia l'evento.",

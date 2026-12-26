@@ -4,7 +4,7 @@ import { Section, type SectionProps } from '@/components/events/editor/Section'
 import type { EventChoice } from '@/lib/my-events'
 
 /** The choices on offer, and those already made that no longer are. */
-function withChosen(
+export function withChosen(
   offered: EventChoice[],
   linked: EventChoice[],
   chosen: number[]
@@ -18,6 +18,42 @@ function withChosen(
         (id) => linked.find((it) => it.id === id) ?? { id, title: `#${id}` }
       ),
   ]
+}
+
+/** Choices of which any number can be made. */
+export function Choices({
+  legend,
+  offered,
+  chosen,
+  onChange,
+}: {
+  legend: string
+  offered: EventChoice[]
+  chosen: number[]
+  onChange: (chosen: number[]) => void
+}) {
+  return (
+    <fieldset className="min-w-0 space-y-2 text-sm sm:col-span-2">
+      <legend className="font-medium">{legend}</legend>
+      {offered.map(({ id, title }) => (
+        <label key={id} className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            checked={chosen.includes(id)}
+            onChange={(e) =>
+              onChange(
+                e.target.checked
+                  ? [...chosen, id]
+                  : chosen.filter((one) => one !== id)
+              )
+            }
+            className="mt-0.5 h-4 w-4"
+          />
+          {title}
+        </label>
+      ))}
+    </fieldset>
+  )
 }
 
 /** The series it belongs to and who organizes it with the Foundation. */
@@ -69,26 +105,12 @@ export function LinkFields({
         </Field>
       )}
       {organizers.length > 0 && (
-        <fieldset className="min-w-0 space-y-2 text-sm sm:col-span-2">
-          <legend className="font-medium">{t('organizers')}</legend>
-          {organizers.map((it) => (
-            <label key={it.id} className="flex items-start gap-2">
-              <input
-                type="checkbox"
-                checked={details.organizers.includes(it.id)}
-                onChange={(e) =>
-                  editDetails({
-                    organizers: e.target.checked
-                      ? [...details.organizers, it.id]
-                      : details.organizers.filter((one) => one !== it.id),
-                  })
-                }
-                className="mt-0.5 h-4 w-4"
-              />
-              {it.title}
-            </label>
-          ))}
-        </fieldset>
+        <Choices
+          legend={t('organizers')}
+          offered={organizers}
+          chosen={details.organizers}
+          onChange={(organizers) => editDetails({ organizers })}
+        />
       )}
     </Section>
   )

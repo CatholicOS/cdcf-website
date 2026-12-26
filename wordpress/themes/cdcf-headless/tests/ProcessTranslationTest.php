@@ -544,23 +544,25 @@ final class ProcessTranslationTest extends TestCase
             ],
         ]);
         Functions\when('cdcf_openai_translate')->justReturn([
-            'acf_description' => '<p>Descrizione tradotta.</p>',
+            'acf_description' => '<p>Descrizione \\ tradotta.</p>',
         ]);
 
         $fieldWrites = [];
         Functions\when('update_field')->alias(
             function (string $field, $value, int $post_id) use (&$fieldWrites): bool {
-                $fieldWrites[$field] = $value;
+                // As ACF stores it, which removes one level of slashes.
+                $fieldWrites[$field] = is_string($value) ? stripslashes($value) : $value;
                 return true;
             }
         );
+        Functions\when('wp_slash')->alias('addslashes');
         $this->allowAllFunctionsToExist();
 
         $result = cdcf_process_translation(99, 100, 'it');
 
         $this->assertTrue($result);
         $this->assertSame(
-            '<p>Descrizione tradotta.</p>',
+            '<p>Descrizione \\ tradotta.</p>',
             $fieldWrites['description']
         );
         // Non-translatable image field copies over from source (since
@@ -670,6 +672,7 @@ final class ProcessTranslationTest extends TestCase
             Functions\when('get_field')->alias(static fn(string $name, $id = 0) => match (true) {
                 $name === 'event_venue_name' => $id === 100 ? '' : 'Old hall',
                 $name === 'event_city'       => $id === 100 ? 'Roma' : 'Rome',
+                $name === 'event_writeup'    => $id === 100 ? '' : '<p>Old</p>',
                 $name === 'translated_from'  => $id === 99 ? 'en' : '',
                 default                      => '',
             });
@@ -690,9 +693,9 @@ final class ProcessTranslationTest extends TestCase
 
         $run('event');
         cdcf_remove_emptied_event_texts(100, 99);
-        $this->assertSame([['excerpt', 99], ['field_event_event_venue_name', 99]], $removed);
+        $this->assertSame([['excerpt', 99], ['field_event_event_venue_name', 99], ['field_event_event_writeup', 99]], $removed);
 
-        foreach (['event' => 2, 'post' => 0] as $type => $times) {
+        foreach (['event' => 3, 'post' => 0] as $type => $times) {
             $run($type);
             cdcf_process_translation(99, 100, 'it');
             $this->assertCount($times, array_filter($removed, static fn(array $r): bool => $r[1] === 99 && !str_contains($r[0], 'translat')), $type);

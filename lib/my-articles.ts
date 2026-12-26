@@ -135,6 +135,7 @@ export function articleErrorKey(status: number, code?: string) {
     case 'article_incomplete':
     case 'event_incomplete':
     case 'invalid_event':
+    case 'event_change_needed':
       return 'incomplete'
     case 'invalid_date':
       return 'date'

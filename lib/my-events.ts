@@ -5,7 +5,7 @@
  * routes (server) and the editor (client).
  */
 import { isHttpUrl } from '@/lib/events/registration'
-import type { EventAttendance } from '@/lib/events/model'
+import type { EventAttendance, EventStatus } from '@/lib/events/model'
 import {
   parseArticleSave,
   type ArticlePermissions,
@@ -21,6 +21,17 @@ export const ATTENDANCES: readonly EventAttendance[] = [
   'hybrid',
 ]
 
+const STATUSES: readonly EventStatus[] = [
+  'scheduled',
+  'cancelled',
+  'postponed',
+  'rescheduled',
+]
+
+/** Why the start of a published event changes; '' when it does not. */
+export type StartChange = '' | 'correction' | 'rescheduled'
+const START_CHANGES: readonly StartChange[] = ['', 'correction', 'rescheduled']
+
 const TEXTS = [
   'start',
   'end',
@@ -33,6 +44,9 @@ const TEXTS = [
   'country',
   'registration_url',
   'currency',
+  'previous_start',
+  'highlights',
+  'writeup',
 ] as const
 
 export interface EventDetails extends Record<(typeof TEXTS)[number], string> {
@@ -43,6 +57,10 @@ export interface EventDetails extends Record<(typeof TEXTS)[number], string> {
   series: number
   /** The English versions of the co-organizers. */
   organizers: number[]
+  /** `previous_start` is what a rescheduled one had; WordPress sets it. */
+  status: EventStatus
+  /** Articles about it elsewhere. */
+  press: number[]
 }
 
 /** The details being written: the price is text until it is saved. */
@@ -60,6 +78,7 @@ export interface EventChoice {
 export interface EventOptions {
   series: EventChoice[]
   organizers: EventChoice[]
+  press: EventChoice[]
   timezones: { id: string; title: string }[]
   countries: string[]
   currencies: string[]
@@ -80,10 +99,14 @@ export interface EventPermissions extends ArticlePermissions {
 export interface MyEventFull extends MyArticleFull {
   author_name: string
   details: EventDetails
-  /** The series and organizers it has, which may no longer be offered. */
+  /** The series, organizers and press it has, which may no longer be offered. */
   linked: EventChoice[]
+  /** Whether the write-up is as this editor saved it. */
+  writeup_web_edited: boolean
   /** Whether it was ever saved. */
   begun: boolean
+  /** Whether visitors see it in any language, though the original be a draft. */
+  public: boolean
   /** Whether a language version belongs to somebody else. */
   locked: boolean
 }
@@ -96,6 +119,7 @@ export interface MyEventList {
 
 export interface EventSave extends ArticleSave {
   details: EventDetails
+  change: StartChange
 }
 
 export interface EventSaved extends MyEventFull, ArticleSaved {
@@ -105,6 +129,7 @@ export interface EventSaved extends MyEventFull, ArticleSaved {
 
 const isId = (value: unknown) =>
   Number.isInteger(value) && (value as number) >= 0
+const isIds = (value: unknown) => Array.isArray(value) && value.every(isId)
 
 /** From the browser's storage. */
 export function isEventDraft(value: unknown): value is EventDraft {
@@ -115,8 +140,9 @@ export function isEventDraft(value: unknown): value is EventDraft {
     ATTENDANCES.some((attendance) => attendance === it.attendance) &&
     (typeof it.price === 'string' || Number.isFinite(it.price)) &&
     isId(it.series) &&
-    Array.isArray(it.organizers) &&
-    it.organizers.every(isId)
+    isIds(it.organizers) &&
+    STATUSES.some((status) => status === it.status) &&
+    isIds(it.press)
   )
 }
 
@@ -127,10 +153,16 @@ export function isEventDetails(value: unknown): value is EventDetails {
 /** Whether both say the same; articles have no details. */
 export function sameDetails(a?: EventDraft, b?: EventDraft): boolean {
   if (!a || !b) return a === b
-  const text = ({ attendance, price, series, organizers, ...it }: EventDraft) =>
-    [attendance, price, series, organizers, ...TEXTS.map((name) => it[name])]
-      .map(String)
-      .join('\n')
+  const text = (it: EventDraft) =>
+    JSON.stringify([
+      it.attendance,
+      String(it.price),
+      it.series,
+      it.organizers,
+      it.status,
+      it.press,
+      ...TEXTS.map((name) => it[name]),
+    ])
   return text(a) === text(b)
 }
 
@@ -141,10 +173,13 @@ export function parseEventSave(
   const save = parseArticleSave(body)
   if (typeof save === 'string') return save
   if (!isEventDetails(body.details)) return 'details'
-  const { attendance, price, series, organizers } = body.details
-  const details = { attendance, price, series, organizers } as EventDetails
+  const change = START_CHANGES.find((it) => it === (body.change ?? ''))
+  if (change === undefined) return 'change'
+  const { attendance, price, series, organizers, status, press } = body.details
+  const others = { attendance, price, series, organizers, status, press }
+  const details = others as EventDetails
   for (const name of TEXTS) details[name] = body.details[name]
-  return { ...save, details }
+  return { ...save, details, change }
 }
 
 export type MissingPart = 'title' | 'text' | 'start' | 'country'
@@ -182,7 +217,7 @@ export function parsePrice(typed: string | number): number | null {
     : null
 }
 
-export type EventProblem = MissingPart | 'end' | 'link' | 'price'
+export type EventProblem = MissingPart | 'end' | 'link' | 'price' | 'change'
 
 /** What is wrong with an event as written, or missing for it to go public. */
 export function eventProblems(

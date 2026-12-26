@@ -897,19 +897,26 @@ describe('across tabs', () => {
         return new Promise<Response>((_, reject) => (failA = reject))
       return json({ saved: true }, 201)
     })
-    // B's registration waits until A's save is under way.
+    // A's registration waits until B's has begun, so that B finds no
+    // subscription yet; B's waits until A's save is under way.
+    let releaseA: () => void = () => {}
     let releaseB: () => void = () => {}
-    const gate = new Promise<void>((r) => (releaseB = r))
-    let registers = 0
+    const gates = [
+      new Promise<void>((r) => (releaseA = r)),
+      new Promise<void>((r) => (releaseB = r)),
+    ]
     register.mockImplementation(async () => {
-      registers += 1
-      if (registers === 2) await gate
+      await gates.shift()
       return registration
     })
     const tabA = await otherTab()
     const tabB = await otherTab()
     const a = tabA.refreshPushSubscription('en', 'a@example.org', 1)
+    // A registers first, or it would wait at B's gate.
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(1))
     const b = tabB.refreshPushSubscription('en', 'a@example.org', 1)
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(2))
+    releaseA()
     await vi.waitFor(() => expect(post).toBe(1))
     const created = subscription
     expect(created).not.toBeNull()

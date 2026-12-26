@@ -32,6 +32,11 @@ final class EventDetailsTest extends TestCase
         'organizers'       => [8, 9],
         'venue_name'       => 'Sala Grande',
         'city'             => 'Roma',
+        'status'           => 'scheduled',
+        'previous_start'   => '',
+        'press'            => [6],
+        'highlights'       => '60+ participants',
+        'writeup'          => '<p>What happened.</p>',
     ];
 
     /** @var array<int, array<string, mixed>> Post id => field name => value. */
@@ -67,9 +72,10 @@ final class EventDetailsTest extends TestCase
             8 => 'partner',
             9 => 'acad_collab',
             5 => 'page',
+            6 => 'press_article',
             default => 'event',
         });
-        foreach ([5, 7, 8, 9] as $id) {
+        foreach ([5, 6, 7, 8, 9] as $id) {
             $this->status[$id] = 'publish';
         }
         $this->status[77] = 'draft';
@@ -138,6 +144,9 @@ final class EventDetailsTest extends TestCase
         $this->assertSame(0, $details['series']);
         $this->assertSame([], $details['organizers']);
         $this->assertSame('', $details['end']);
+        $this->assertSame(['scheduled', '', [], ''], [
+            $details['status'], $details['previous_start'], $details['press'], $details['writeup'],
+        ]);
     }
 
     public function test_a_link_to_any_version_is_named_by_the_english_one(): void
@@ -223,6 +232,23 @@ final class EventDetailsTest extends TestCase
         ], $clean);
     }
 
+    /** The start shown before is for WordPress to say. */
+    public function test_cleans_the_follow_up(): void
+    {
+        Functions\when('wp_kses_post')->alias(static fn (string $html): string => strip_tags($html, '<p>'));
+
+        $this->assertSame(
+            ['status' => 'cancelled', 'press' => [6], 'highlights' => '60+', 'writeup' => '<p>x</p>'],
+            cdcf_sanitize_event_details([
+                'status'         => 'cancelled',
+                'previous_start' => '2020-01-01 10:00:00',
+                'press'          => ['6', '6'],
+                'highlights'     => '<b>60+</b>',
+                'writeup'        => '<p>x</p><script></script>',
+            ])
+        );
+    }
+
     public function test_an_unreadable_price_or_link_is_left_to_be_refused(): void
     {
         $clean = cdcf_sanitize_event_details(['price' => 'abc', 'registration_url' => 'javascript:alert(1)']);
@@ -256,6 +282,9 @@ final class EventDetailsTest extends TestCase
             'a page as series'   => [['series' => 5], 'series'],
             'a draft series'     => [['series' => 77], 'series'],
             'a page organizing'  => [['organizers' => [8, 5]], 'organizers'],
+            'unknown status'     => [['status' => 'maybe'], 'status'],
+            'moved from nowhere' => [['status' => 'rescheduled'], 'status'],
+            'a page as press'    => [['press' => [5]], 'press'],
         ];
     }
 
@@ -305,6 +334,30 @@ final class EventDetailsTest extends TestCase
         $this->assertSame(['2027-05-04 18:30:00'], array_values(array_unique($this->everywhere('event_start'))));
         $this->assertSame([''], array_values(array_unique($this->everywhere('event_end'))));
         $this->assertSame([[], [], [], [], [], []], array_values($this->everywhere('event_organizers')));
+    }
+
+    public function test_the_status_and_press_reach_every_version(): void
+    {
+        $this->assertTrue($this->write(['status' => 'postponed']));
+
+        $this->assertSame(['postponed'], array_values(array_unique($this->everywhere('event_status'))));
+        $this->assertSame(array_fill(0, 6, [6]), array_values($this->everywhere('event_press')));
+    }
+
+    /** Pages in other languages show it once translated. */
+    public function test_a_write_up_is_the_original_s_alone_until_removed(): void
+    {
+        $this->write();
+        $this->fields[10]['event_writeup'] = '<p>Before.</p>';
+
+        $this->assertTrue($this->write(['writeup' => '<p>New.</p>', 'highlights' => '70+']));
+        $this->assertSame('<p>New.</p>', $this->fields[20]['event_writeup']);
+        $this->assertSame('<p>Before.</p>', $this->fields[10]['event_writeup']);
+        $this->assertArrayNotHasKey('event_highlights', $this->fields[30]);
+
+        $this->assertTrue($this->write(['writeup' => '', 'highlights' => '']));
+        $this->assertSame([''], array_values(array_unique($this->everywhere('event_writeup'))));
+        $this->assertSame([''], array_values(array_unique($this->everywhere('event_highlights'))));
     }
 
     /** It may be taken out again; one that was deleted cannot. */

@@ -826,6 +826,7 @@ add_action('rest_api_init', function () {
             'callback'            => 'cdcf_rest_my_events_update',
             'permission_callback' => 'cdcf_my_articles_permission',
             'args'                => $article_save + [
+                'change'  => ['type' => 'string', 'default' => '', 'enum' => ['', 'correction', 'rescheduled'], 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
                 'details' => ['required' => true, 'type' => 'object', 'sanitize_callback' => 'cdcf_sanitize_event_details', 'validate_callback' => 'rest_validate_request_arg'],
             ],
         ],
