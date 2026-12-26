@@ -295,4 +295,15 @@ final class CommentNoticesTest extends CommentsTestCase
         $this->decide(self::ED, $id, '1');
         $this->assertSame([], $this->told());
     }
+
+    /** The Italian version has a password, but the conversation is public by the original. */
+    public function test_a_notice_does_not_name_a_version_behind_a_password(): void
+    {
+        $this->languages[self::ANN] = 'it';
+        $this->posts[self::ITALIAN]->post_password = 'secret';
+        $this->writes(self::RITA, '1');
+        $data = json_decode($this->db->inserts[0]['data']['data'], true);
+        $this->assertSame('Article 5', $data['title']);
+        $this->assertStringNotContainsString('/it/', $data['link']);
+    }
 }

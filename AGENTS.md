@@ -535,6 +535,9 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
   WordPress moves answers up when the comment above them is erased.
 - Neither names nor email or network addresses are stored with a comment. Names
   are read from the account; without one it is by a former member.
+- Every comment is stored as waiting. `cdcf_publish_comment()` then makes it public
+  in one statement, if it still waits and its writer is still trusted; an approval
+  uses it too. Whatever fails, the comment waits: never insert one as approved.
 - Create comments with `wp_insert_comment()` only. Every other way is refused
   (`includes/comments/lockdown.php`, `403 comments_on_website`): the form, REST
   and GraphQL mutations, XML-RPC, pingbacks and replies on wp-admin's Comments
@@ -544,7 +547,7 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
   on `transition_comment_status` (`includes/comments/notices.php`). A decision
   marks the notice read for the other moderators. Notices hold the comment's
   number, never a name or its text.
-- Spam and rejected comments are erased 30 days after the decision. This and the
+- Spam and rejected comments on articles are erased 30 days after the decision. This and the
   clean-up after deleted accounts run on `cdcf_daily`, which the queue worker's
   daily request fires (`/update-disposable-domains`), and on visits to wp-admin.
 - An article behind a password has no comments.

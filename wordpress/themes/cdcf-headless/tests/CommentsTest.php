@@ -330,31 +330,42 @@ final class CommentsTest extends CommentsTestCase
         $this->assertSame('1', $this->write(self::ANN)->comment_approved);
     }
 
-    #[TestWith(['lock'])]
-    #[TestWith(['status'])]
-    public function test_one_that_should_wait_but_cannot_be_held_is_taken_back(string $fails): void
+    /** Whatever goes wrong afterwards, nothing is public that should wait. */
+    public function test_every_comment_is_stored_as_one_that_waits(): void
     {
-        $earlier = $this->comments->add(self::RITA, self::ARTICLE);
-        $this->comments->onInsert = function () use ($fails): void {
-            $this->userMeta[self::RITA]['_cdcf_comments_distrusted'] = '1';
-            $this->db->grantLocks = $fails !== 'lock';
-            $this->comments->failStatus = $fails === 'status';
-        };
-        $this->assertRefused(503, 'comment_not_saved', $this->write(self::RITA));
-        $this->assertSame([$earlier], array_keys($this->comments->rows));
-        $this->assertSame([], $this->userMeta[self::RITA]['_cdcf_comment_times'] ?? []);
+        $this->assertSame('1', $this->write(self::ANN)->comment_approved);
+        $this->assertSame(0, $this->comments->inserted[0]['comment_approved']);
     }
 
-    public function test_a_decision_made_while_it_was_being_stored_stands(): void
+    public function test_one_that_cannot_be_published_waits(): void
     {
         $this->comments->add(self::RITA, self::ARTICLE);
-        $this->comments->onInsert = fn() => $this->userMeta[self::RITA]['_cdcf_comments_distrusted'] = '1';
-        $this->comments->onFresh = fn(int $id) => $this->comments->rows[$id]->comment_approved = 'spam';
-        $changes = [];
-        $this->comments->onTransition[] = static function (string $to) use (&$changes): void {
-            $changes[] = $to;
-        };
-        $this->assertSame('spam', $this->write(self::RITA)->comment_approved);
-        $this->assertSame([], $changes, 'it is not put back to wait');
+        $this->comments->failStatus = true;
+        $made = $this->write(self::RITA);
+        $this->assertSame('0', $made->comment_approved);
+        $this->assertArrayHasKey((int) $made->comment_ID, $this->comments->rows);
+    }
+
+    #[TestWith(['spam'])]
+    #[TestWith(['1'])]
+    public function test_a_decision_made_while_it_was_being_stored_stands(string $decision): void
+    {
+        $this->comments->add(self::RITA, self::ARTICLE);
+        $this->comments->onPublish = fn(int $id) => $this->comments->setStatus($id, $decision);
+        $made = $this->write(self::RITA);
+        $this->assertSame($decision, $made->comment_approved);
+        $this->assertSame($decision, $this->comments->rows[(int) $made->comment_ID]->comment_approved);
+    }
+
+    public function test_one_stored_in_part_that_cannot_be_taken_back_is_not_public(): void
+    {
+        $this->comments->loseMeta = '_cdcf_comment_lang';
+        $this->comments->failDelete = true;
+        $this->assertRefused(500, 'comment_not_saved', $this->write(self::ANN));
+        $this->assertSame([], $this->seenBy(0));
+
+        $this->comments->loseMeta = '';
+        $again = $this->write(self::ANN);
+        $this->assertSame(['1', 2], [$again->comment_approved, (int) $again->comment_ID], 'nor given back for the same text');
     }
 }

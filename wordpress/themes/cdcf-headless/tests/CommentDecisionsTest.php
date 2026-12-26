@@ -51,8 +51,18 @@ final class CommentDecisionsTest extends CommentsTestCase
     public function test_a_decision_that_is_not_saved_is_reported(): void
     {
         $id = $this->comments->add(self::RITA, self::ARTICLE, '0');
-        Functions\when('wp_set_comment_status')->justReturn(new WP_Error('db', 'x'));
+        $this->comments->failStatus = true;
         $this->assertRefused(500, 'comment_not_saved', cdcf_moderate_comment(self::ED, $id, 'approve'));
+    }
+
+    /** wp-admin does not take turns with the website. */
+    public function test_an_approval_does_not_undo_a_decision_made_in_wp_admin_meanwhile(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE, '0');
+        $this->comments->onPublish = fn(int $id) => $this->comments->setStatus($id, 'spam');
+        $this->assertRefused(409, 'already_decided', cdcf_moderate_comment(self::ED, $id, 'approve'));
+        $this->assertSame('spam', $this->state($id));
+        $this->assertSame('1', $this->userMeta[self::RITA]['_cdcf_comments_distrusted'], 'their next one waits');
     }
 
     #[TestWith(['0'])]
@@ -197,6 +207,15 @@ final class CommentDecisionsTest extends CommentsTestCase
         $again = $this->comments->add(self::RITA, self::ARTICLE, 'spam', ['_wp_trash_meta_time' => '1']);
         cdcf_erase_old_comments();
         $this->assertSame('spam', $this->state($again), 'once a day is enough');
+    }
+
+    public function test_old_comments_on_other_things_are_not_erased(): void
+    {
+        $this->keepOptions();
+        $this->posts[8] = $this->post(8, 'publish', 'page');
+        $id = $this->comments->add(self::RITA, 8, 'spam', ['_wp_trash_meta_time' => '1']);
+        cdcf_erase_old_comments();
+        $this->assertSame('spam', $this->state($id));
     }
 
     public function test_a_deleted_accounts_comments_stay_without_it(): void

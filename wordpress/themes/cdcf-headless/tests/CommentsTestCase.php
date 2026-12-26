@@ -40,6 +40,10 @@ abstract class CommentsTestCase extends TestCase
         $this->comments = new FakeComments();
         $this->comments->onTransition[] = 'cdcf_comment_trust_on_transition';
         $this->comments->onTransition[] = 'cdcf_comment_note_decision';
+        $this->db->onQuery = fn(string $sql) => $this->comments->publish(
+            $sql,
+            fn(int $user): bool => isset($this->userMeta[$user]['_cdcf_comments_distrusted'])
+        );
         foreach ([self::ANN => 'Ann', self::ED => 'Ed', self::RITA => 'Rita', self::SAM => 'Sam', self::UNNAMED => 'nine@example.org'] as $id => $name) {
             $this->users[$id] = (object) ['ID' => $id, 'display_name' => $name, 'user_email' => "u{$id}@example.org"];
         }

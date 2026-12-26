@@ -35,6 +35,8 @@ final class FakeWpdb
     public bool $grantLocks = false;
     /** @var list<string> */
     public array $locks = [];
+    /** @var ?callable(string): (int|false|null) Carries out a statement; null leaves it to $results. */
+    public $onQuery = null;
     /** Whether errors were suppressed when insert() ran. */
     public ?bool $insertSuppressed = null;
     private bool $suppress = false;
@@ -96,6 +98,10 @@ final class FakeWpdb
         $this->queries[] = $sql;
         if ($this->lockAnswer($sql) !== null) {
             return 1;
+        }
+        $done = $this->onQuery ? ($this->onQuery)($sql) : null;
+        if ($done !== null) {
+            return $done;
         }
         if ($this->failInsert && str_starts_with($sql, 'INSERT')) {
             $this->last_error = 'Duplicate entry';
