@@ -58,6 +58,7 @@ if (!class_exists('WP_REST_Request')) {
         private array $params = [];
         private array $files = [];
         private string $route = '';
+        private string $method = 'GET';
         private array $headers = [];
         private string $body = '';
 
@@ -85,6 +86,14 @@ if (!class_exists('WP_REST_Request')) {
 
         public function get_route(): string {
             return $this->route;
+        }
+
+        public function set_method(string $method): void {
+            $this->method = strtoupper($method);
+        }
+
+        public function get_method(): string {
+            return $this->method;
         }
 
         public function set_file_params(array $files): void {
@@ -318,6 +327,7 @@ require_once __DIR__ . '/../includes/admin/author-profile-guard.php';
 require_once __DIR__ . '/../includes/admin/substack-handle.php';
 require_once __DIR__ . '/../includes/substack-authors.php';
 require_once __DIR__ . '/../includes/private-avatar.php';
+require_once __DIR__ . '/../includes/comments/lockdown.php';
 // Pin the expected-audience allow-list BEFORE loading zitadel-bearer.php
 // so its `defined() || define(..., '')` default no-ops. Tests reference
 // the prod value via ZitadelBearerTest::TEST_EXPECTED_AUD when minting
@@ -368,6 +378,7 @@ if (!class_exists('CdcfAjaxError')) {
 
 require_once __DIR__ . '/stubs/AbstractBaseJobStub.php';
 require_once __DIR__ . '/stubs/PhpMailerSmtpStub.php';
+require_once __DIR__ . '/stubs/CommentConnectionResolver.php';
 require_once __DIR__ . '/../includes/job-attempts.php';
 require_once __DIR__ . '/../includes/review/email-job.php';
 require_once __DIR__ . '/../includes/notices/notice-job.php';

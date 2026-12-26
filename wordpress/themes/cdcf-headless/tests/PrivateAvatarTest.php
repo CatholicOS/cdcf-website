@@ -39,6 +39,14 @@ final class PrivateAvatarTest extends TestCase
         }
     }
 
+    /** WordPress asks with the comment itself when it lists comments. */
+    public function test_the_avatar_with_a_comment_is_withheld_whoever_wrote_it(): void
+    {
+        $this->assertSame(['url' => ''], cdcf_withhold_avatar([], (object) ['comment_ID' => '5', 'user_id' => '8']));
+        $this->staff = true;
+        $this->assertSame([], cdcf_withhold_avatar([], (object) ['comment_ID' => '5', 'user_id' => '8']));
+    }
+
     public function test_other_avatars_stay(): void
     {
         foreach ([8, 99, 'someone@example.org', null] as $who) {
