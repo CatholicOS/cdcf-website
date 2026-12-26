@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useEditorTexts } from '@/components/articles/EditorKind'
 import type { Found } from '@/components/articles/FoundChanges'
-import type { ArticleForm } from '@/components/articles/useArticleForm'
+import type {
+  ArticleForm,
+  ArticleText,
+} from '@/components/articles/useArticleForm'
 import { useLeaveGuard } from '@/components/articles/useLeaveGuard'
 import {
   clearArticleBackup,
@@ -9,6 +12,7 @@ import {
   writeArticleBackup,
 } from '@/lib/article-backup'
 import type { MyArticleFull } from '@/lib/my-articles'
+import { sameDetails } from '@/lib/my-events'
 
 /** Kept in the browser this long after the last change. */
 const BACKUP_DELAY_MS = 1000
@@ -24,7 +28,7 @@ export function useUnsavedChanges(
   article: MyArticleFull,
   form: ArticleForm
 ) {
-  const t = useTranslations('ArticleEditor')
+  const t = useEditorTexts()
   const { editor, fill } = form
   const [dirty, setDirty] = useState(false)
   const [kept, setKept] = useState(false)
@@ -73,7 +77,8 @@ export function useUnsavedChanges(
       backup.title === initial.title &&
       backup.content === initial.content &&
       backup.excerpt === initial.excerpt &&
-      backup.cover?.id === initial.cover?.id
+      backup.cover?.id === initial.cover?.id &&
+      sameDetails(backup.details, (initial as ArticleText).details)
     if (same) {
       clearArticleBackup(initial, backup.at)
     } else if (backup.version === initial.version) {

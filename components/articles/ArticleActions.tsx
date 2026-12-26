@@ -1,6 +1,6 @@
-import type { Ref } from 'react'
-import { useTranslations } from 'next-intl'
+import { useId, type Ref } from 'react'
 import { DeleteDraft } from '@/components/articles/DeleteDraft'
+import { useEditorTexts } from '@/components/articles/EditorKind'
 import type { MyArticleFull } from '@/lib/my-articles'
 
 /** The buttons under the editor, by the article's status and the author's rights. */
@@ -10,6 +10,7 @@ export function ArticleActions({
   saving,
   publishing,
   publishRef,
+  previewNeeds,
   onKeep,
   onPreview,
   onWithdraw,
@@ -23,13 +24,16 @@ export function ArticleActions({
   /** Whether the publish panel is open. */
   publishing: boolean
   publishRef: Ref<HTMLButtonElement>
+  /** What is missing for a preview. */
+  previewNeeds?: string
   onKeep: () => void
   onPreview: () => void
   onWithdraw: () => void
   onPublish: () => void
   onDelete: () => Promise<boolean>
 }) {
-  const t = useTranslations('ArticleEditor')
+  const t = useEditorTexts()
+  const id = useId()
   const published = article.status === 'publish'
   const waiting = article.status === 'future' || article.status === 'pending'
   return (
@@ -52,11 +56,17 @@ export function ArticleActions({
         <button
           type="button"
           onClick={onPreview}
-          disabled={saving}
+          disabled={saving || !!previewNeeds}
+          aria-describedby={previewNeeds && `${id}-preview`}
           className="cdcf-btn-secondary text-sm disabled:opacity-50"
         >
           {t('preview')}
         </button>
+      )}
+      {!published && previewNeeds && (
+        <span id={`${id}-preview`} className="text-xs text-gray-500">
+          {previewNeeds}
+        </span>
       )}
       {waiting && (
         <button

@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useEditorKind, useEditorTexts } from '@/components/articles/EditorKind'
 import {
   ARTICLE_IMAGE_MAX_BYTES,
   ARTICLE_IMAGE_TYPES,
@@ -26,7 +26,8 @@ export function ImageUpload({
   onUploaded: (image: ArticleImage) => void
   onCancel: () => void
 }) {
-  const t = useTranslations('ArticleEditor')
+  const t = useEditorTexts()
+  const { api } = useEditorKind()
   const id = useId()
   const [file, setFile] = useState<File | null>(null)
   const [alt, setAlt] = useState('')
@@ -53,7 +54,7 @@ export function ImageUpload({
     form.append('file', file, file.name)
     form.append('alt', alt.trim())
     const result = await reviewFetch<ArticleImage>(
-      `/api/my-articles/${articleId}/images`,
+      `${api}/${articleId}/images`,
       { method: 'POST', body: form }
     )
     setBusy(false)

@@ -4,6 +4,8 @@
  * (includes/handlers/my-events.php). No 'use client': used by the pages and
  * routes (server) and the editor (client).
  */
+import { isHttpUrl } from '@/lib/events/registration'
+import type { EventAttendance } from '@/lib/events/model'
 import {
   parseArticleSave,
   type ArticlePermissions,
@@ -13,8 +15,11 @@ import {
   type MyArticleFull,
 } from '@/lib/my-articles'
 
-export const ATTENDANCES = ['in_person', 'online', 'hybrid'] as const
-export type Attendance = (typeof ATTENDANCES)[number]
+export const ATTENDANCES: readonly EventAttendance[] = [
+  'in_person',
+  'online',
+  'hybrid',
+]
 
 const TEXTS = [
   'start',
@@ -31,13 +36,18 @@ const TEXTS = [
 ] as const
 
 export interface EventDetails extends Record<(typeof TEXTS)[number], string> {
-  attendance: Attendance
+  attendance: EventAttendance
   /** 0 when it is free. */
   price: number
   /** The English version of the series, 0 for none. */
   series: number
   /** The English versions of the co-organizers. */
   organizers: number[]
+}
+
+/** The details being written: the price is text until it is saved. */
+export type EventDraft = Omit<EventDetails, 'price'> & {
+  price: string | number
 }
 
 /** Something to pick, by its id in WordPress. */
@@ -94,17 +104,32 @@ export interface EventSaved extends MyEventFull, ArticleSaved {
 const isId = (value: unknown) =>
   Number.isInteger(value) && (value as number) >= 0
 
-export function isEventDetails(value: unknown): value is EventDetails {
+/** From the browser's storage. */
+export function isEventDraft(value: unknown): value is EventDraft {
   if (!value || typeof value !== 'object') return false
   const it = value as Record<string, unknown>
   return (
     TEXTS.every((name) => typeof it[name] === 'string') &&
     ATTENDANCES.some((attendance) => attendance === it.attendance) &&
-    Number.isFinite(it.price) &&
+    (typeof it.price === 'string' || Number.isFinite(it.price)) &&
     isId(it.series) &&
     Array.isArray(it.organizers) &&
     it.organizers.every(isId)
   )
+}
+
+export function isEventDetails(value: unknown): value is EventDetails {
+  return isEventDraft(value) && typeof value.price === 'number'
+}
+
+/** Whether both say the same; articles have no details. */
+export function sameDetails(a?: EventDraft, b?: EventDraft): boolean {
+  if (!a || !b) return a === b
+  const text = ({ attendance, price, series, organizers, ...it }: EventDraft) =>
+    [attendance, price, series, organizers, ...TEXTS.map((name) => it[name])]
+      .map(String)
+      .join('\n')
+  return text(a) === text(b)
 }
 
 /** The save in a request body, or the name of the first field that is wrong. */
@@ -136,4 +161,30 @@ export function missingForPublishing(
     missing.push('country')
   }
   return missing
+}
+
+/** A price as typed, also with a comma; 0 for none, null when it is no price. */
+export function parsePrice(typed: string | number): number | null {
+  const text = String(typed).trim().replace(',', '.')
+  if (text === '') return 0
+  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : null
+}
+
+export type EventProblem = MissingPart | 'end' | 'link' | 'price'
+
+/** What is wrong with an event as written, or missing for it to go public. */
+export function eventProblems(
+  title: string,
+  content: string,
+  details: EventDraft,
+  toBePublic: boolean
+): EventProblem[] {
+  const { start, end, registration_url: link } = details
+  const problems: EventProblem[] = toBePublic
+    ? missingForPublishing(title, content, details)
+    : []
+  if (start && end && end < start) problems.push('end')
+  if (link.trim() && !isHttpUrl(link.trim())) problems.push('link')
+  if (parsePrice(details.price) === null) problems.push('price')
+  return problems
 }

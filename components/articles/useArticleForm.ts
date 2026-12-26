@@ -2,13 +2,17 @@ import { useCallback, useState, type RefObject } from 'react'
 import { useEditor } from '@tiptap/react'
 import { articleEditorExtensions } from '@/components/articles/articleEditorExtensions'
 import type { ArticleBackup } from '@/lib/article-backup'
+import type { EventDetails } from '@/lib/my-events'
 
 /** What an author writes. */
 export type ArticleText = Pick<
   ArticleBackup,
-  'title' | 'content' | 'excerpt' | 'cover'
+  'title' | 'content' | 'excerpt' | 'cover' | 'details'
 >
-export type ArticleForm = ReturnType<typeof useArticleForm>
+export type ArticleForm = ReturnType<typeof useArticleForm> & {
+  /** What a save sends besides the texts. */
+  extra?: () => { details: EventDetails }
+}
 
 /** The fields of an article; `onEdit` runs on every change the author makes. */
 export function useArticleForm(
@@ -71,7 +75,7 @@ export function useArticleForm(
     editCover: edited(setCover),
     fill,
     /** Show the title and summary as WordPress stored them. */
-    settle: (stored: Pick<ArticleText, 'title' | 'excerpt'>) => {
+    settle: (stored: ArticleText) => {
       setTitle(stored.title)
       setExcerpt(stored.excerpt)
     },

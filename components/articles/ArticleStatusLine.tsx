@@ -1,4 +1,5 @@
 import { useLocale, useTranslations } from 'next-intl'
+import { useEditorTexts } from '@/components/articles/EditorKind'
 import { LocalTime } from '@/components/activity/LocalTime'
 import { SignInAgain } from '@/components/review/SignInAgain'
 import type { SaveState } from '@/components/articles/useArticleSave'
@@ -6,7 +7,7 @@ import type { MyArticleFull } from '@/lib/my-articles'
 
 /** Where the article stands: its status, time, language and public address. */
 export function ArticleStatusLine({ article }: { article: MyArticleFull }) {
-  const t = useTranslations('ArticleEditor')
+  const t = useEditorTexts()
   const ts = useTranslations('MyArticles')
   const locale = useLocale()
   return (
@@ -46,7 +47,7 @@ export function SaveOutcome({
   /** Whether unsaved changes are kept in the browser. */
   kept: boolean
 }) {
-  const t = useTranslations('ArticleEditor')
+  const t = useEditorTexts()
   return (
     <div role="status" className="min-h-5 text-sm">
       {status.kind === 'idle' && kept && (

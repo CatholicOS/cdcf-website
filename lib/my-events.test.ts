@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  eventProblems,
   missingForPublishing,
   parseEventSave,
+  parsePrice,
   type EventDetails,
 } from './my-events'
 
@@ -74,4 +76,27 @@ describe('missingForPublishing', () => {
       missing('T', '<p>x</p>', { country: '', attendance: 'online' })
     ).toEqual([])
   })
+})
+
+it.each([
+  ['', 0],
+  [' 12,50 ', 12.5],
+  ['12.5', 12.5],
+  [7, 7],
+  ['abc', null],
+  ['-1', null],
+  ['1.250,00', null],
+])('reads the price %j as %j', (typed, price) => {
+  expect(parsePrice(typed)).toBe(price)
+})
+
+it('asks for what is missing only when the event goes public', () => {
+  const empty = { ...details, start: '', price: 'x' }
+  expect(eventProblems('', '', empty, false)).toEqual(['price'])
+  expect(eventProblems('', '', empty, true)).toEqual([
+    'title',
+    'text',
+    'start',
+    'price',
+  ])
 })

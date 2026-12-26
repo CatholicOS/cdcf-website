@@ -1,5 +1,6 @@
-import { useLocale, useTranslations } from 'next-intl'
+import { useLocale } from 'next-intl'
 import { LocalTime } from '@/components/activity/LocalTime'
+import { useEditorTexts } from '@/components/articles/EditorKind'
 import type { ArticleBackup } from '@/lib/article-backup'
 
 /**
@@ -23,7 +24,7 @@ export function FoundChanges({
   onUse: () => void
   onDiscard: () => void
 }) {
-  const t = useTranslations('ArticleEditor')
+  const t = useEditorTexts()
   const locale = useLocale()
   return (
     <div
