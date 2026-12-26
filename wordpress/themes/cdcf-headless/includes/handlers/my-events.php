@@ -215,7 +215,8 @@ function cdcf_rest_my_events_update(WP_REST_Request $request) {
         if (is_wp_error($saved)) {
             return $saved;
         }
-        $again = $translating && cdcf_event_texts($id) !== $before;
+        // A draft is translated when it is published.
+        $again = $translating && $saved->post_status === 'publish' && cdcf_event_texts($id) !== $before;
         return rest_ensure_response(
             cdcf_present_my_event_full($saved)
             + cdcf_translate_saved_article($saved, $again || (bool) $request['translate'])

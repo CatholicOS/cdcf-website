@@ -357,6 +357,17 @@ final class MyEventsTest extends TestCase
         $this->assertSame($again ? [5] : [], $this->translated);
     }
 
+    /** It is translated when it is published again. */
+    public function test_a_draft_whose_text_changes_is_not_said_to_be_translated_again(): void
+    {
+        $this->translatedEvent();
+        $this->posts[5]->post_status = 'draft';
+        $this->meta['60:' . CDCF_TRANSLATION_STATUS_META_KEY] = 'processing';
+        $this->meta['60:_cdcf_translation_since'] = (string) time();
+        $saved = $this->save(['title' => 'New']);
+        $this->assertSame([[], false], [$saved['queued'], $saved['requeued']]);
+    }
+
     // ─── Changing a published event ────────────────────────────────────
 
     public function test_a_new_date_of_a_public_event_needs_a_reason(): void

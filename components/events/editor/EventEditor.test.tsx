@@ -553,6 +553,24 @@ describe('changing a published event', () => {
     expect(reviewFetch).toHaveBeenCalledTimes(2)
   })
 
+  it('confirms once when a cancelled event is published again', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const root = await mount({ public: true, deletable: false })
+    await pick(field(root, 'Status'), 'cancelled')
+    await press(root, 'Publish…')
+    expect(confirm).not.toHaveBeenCalled()
+    await press(root, 'Publish now')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(reviewFetch).not.toHaveBeenCalled()
+
+    confirm.mockReturnValue(true)
+    reviewFetch.mockResolvedValue(answer(published))
+    await press(root, 'Publish now')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(reviewFetch).toHaveBeenCalledTimes(1)
+  })
+
   it('sends the write-up, highlights and press, and translates the texts', async () => {
     const root = await mount({
       ...published,

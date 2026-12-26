@@ -15,6 +15,7 @@ export function EditorFrame({
   retranslate,
   onRetranslate,
   ready = () => true,
+  confirmed = () => true,
   problems,
   previewNeeds,
   publishNote,
@@ -25,6 +26,8 @@ export function EditorFrame({
   onRetranslate: (checked: boolean) => void
   /** Whether the fields allow it; otherwise it shows what is wrong. */
   ready?: (toBePublic: boolean) => boolean
+  /** Asked last, right before it is saved: whether the author means it. */
+  confirmed?: () => boolean
   /** Shown beside the buttons while something is wrong. */
   problems?: string
   /** What is missing for a preview. */
@@ -35,6 +38,7 @@ export function EditorFrame({
 }) {
   const { article, unsaved, open, setOpen, save, saving } = session
   const waiting = article.status === 'future' || article.status === 'pending'
+  const maySave = (toBePublic: boolean) => ready(toBePublic) && confirmed()
   return (
     // Nothing can be written that the deletion under way would take with it.
     <div className="space-y-6" inert={session.removing}>
@@ -65,7 +69,7 @@ export function EditorFrame({
           note={publishNote}
           busy={saving}
           onConfirm={(choice) => {
-            if (ready(true)) void save(choice)
+            if (maySave(true)) void save(choice)
           }}
           onCancel={() => {
             setOpen(null)
@@ -94,15 +98,17 @@ export function EditorFrame({
         publishRef={session.publishButton}
         previewNeeds={previewNeeds}
         onKeep={() => {
-          if (ready(article.status !== 'draft')) void session.keep(retranslate)
+          if (maySave(article.status !== 'draft')) {
+            void session.keep(retranslate)
+          }
         }}
         onPreview={() => {
-          if (!unsaved.dirty || ready(article.status !== 'draft')) {
+          if (!unsaved.dirty || maySave(article.status !== 'draft')) {
             void session.preview()
           }
         }}
         onWithdraw={() => {
-          if (ready(false)) {
+          if (maySave(false)) {
             void save({ action: 'draft', publish_at: '', translate: false })
           }
         }}

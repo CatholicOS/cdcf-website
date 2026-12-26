@@ -138,9 +138,8 @@ export function EventEditor({
         (retranslate ?? (unsaved.dirty && textChanged(event, form)))
       }
       onRetranslate={setRetranslate}
-      ready={(toBePublic) =>
-        ready(toBePublic) && (!cancelling || window.confirm(t('cancelConfirm')))
-      }
+      ready={ready}
+      confirmed={() => !cancelling || window.confirm(t('cancelConfirm'))}
       problems={any ? t('fix') : undefined}
       previewNeeds={form.details.start ? undefined : t('previewNeedsStart')}
       publishNote={isPast(form.details) ? t('past') : undefined}
