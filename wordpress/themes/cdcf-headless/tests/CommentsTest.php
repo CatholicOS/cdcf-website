@@ -290,4 +290,13 @@ final class CommentsTest extends CommentsTestCase
         $next = $this->write(self::ED, 'Go on', $answer);
         $this->assertSame($first, end($this->comments->meta)['_cdcf_thread'], (string) $next->comment_ID);
     }
+
+    /** WordPress stores a name escaped, but the website shows it as text. */
+    public function test_a_name_is_given_as_it_was_typed(): void
+    {
+        $this->users[self::RITA]->display_name = 'Tom &amp; Ann';
+        $this->assertSame('Tom & Ann', cdcf_public_name(self::RITA));
+        $this->users[self::RITA]->display_name = 'tom&#64;example.org';
+        $this->assertSame('', cdcf_public_name(self::RITA), 'an address is no name, however it is stored');
+    }
 }
