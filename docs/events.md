@@ -55,8 +55,11 @@ original, and the others are translated from it.
   city needs one: tick the box when saving.
 - When one of the language versions belongs to somebody else, the event can only
   be read there; an editor can change it.
-- Status, press coverage, the highlights line and the write-up are edited in
-  wp-admin, on the English event.
+- Once it is published, **Changes and follow-up** holds its status, the press
+  coverage, the highlights line and the write-up: see
+  [After the event](#after-the-event-the-write-up) and
+  [Cancelled, postponed or rescheduled events](#cancelled-postponed-or-rescheduled-events).
+  New press articles are created in wp-admin.
 
 ## Adding an event in wp-admin
 
@@ -115,14 +118,28 @@ go in two optional places instead:
    State only what the Foundation has confirmed or the coverage reports, and
    attribute figures to their source.
 
-Write both on the English event, then run **Translate All** again; it is not
-automatic, and until you do the other languages show no write-up. Translate
-All re-translates the whole event, so check the translations afterwards and
+On the website, write both under **Changes and follow-up**, in the event's own
+language; "Translate this version into the other languages" is then ticked by
+itself. Emptying one empties it in every language.
+
+In wp-admin, write both on the English event (for an event written in another
+language, on that version), then run **Translate All** again; it is not
+automatic. Until they are translated the other languages show no write-up. The
+translation re-translates the whole event, so check the translations afterwards and
 re-apply any corrections made by hand (a venue name or title, say).
 
 ## Cancelled, postponed or rescheduled events
 
-Never delete an event that was announced. Set **Status** on the English event:
+Never delete an event that was announced.
+
+On the website, change the **Status** under **Changes and follow-up**. When the
+start of a published event changes, the form asks why: a correction announces
+nothing, and a moved event becomes **Rescheduled**, with the date shown until
+now as its earlier one. Setting a cancelled or postponed event back to "Taking
+place as planned" removes the earlier date. All of it shows in every language at
+once.
+
+In wp-admin, set **Status** on the English event:
 
 - **Cancelled** or **Postponed**: the register button disappears and search
   engines are told the event status changed.
