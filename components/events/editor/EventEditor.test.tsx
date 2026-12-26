@@ -220,6 +220,26 @@ describe('EventEditor', () => {
     expect(field(root, 'Venue')?.value).toBe('')
   })
 
+  it('takes what a save changed, though something was typed meanwhile', async () => {
+    const root = await mount()
+    click(field(root, 'Online'))
+    let finish: (value: unknown) => void = () => {}
+    reviewFetch.mockReturnValue(new Promise((r) => (finish = r)))
+    await press(root, 'Save draft')
+    typeInto(field(root, 'Price'), '7')
+    await act(async () =>
+      finish(answer({ details: { ...none, attendance: 'online' } }))
+    )
+    reviewFetch.mockResolvedValue(answer())
+    await press(root, 'Save draft')
+    expect(sent(1).details).toMatchObject({
+      price: 7,
+      attendance: 'online',
+      venue_name: '',
+      country: '',
+    })
+  })
+
   it('names the countries, in order', async () => {
     const root = await mount()
     const names = [...(field(root, 'Country')?.options ?? [])].map(
@@ -449,6 +469,26 @@ describe('changing a published event', () => {
     click(radio(root, 'wrong'))
     await press(root, 'Save changes')
     expect(sent(1).change).toBe('correction')
+  })
+
+  it('stays moved when something was typed during the save', async () => {
+    const root = await mount(published)
+    typeInto(field(root, 'Start'), '2099-06-01T10:00')
+    click(radio(root, 'moved'))
+    let finish: (value: unknown) => void = () => {}
+    reviewFetch.mockReturnValue(new Promise((r) => (finish = r)))
+    await press(root, 'Save changes')
+    typeInto(field(root, 'Venue'), 'Teatro')
+    const moved = {
+      ...full,
+      start: '2099-06-01 10:00:00',
+      status: 'rescheduled',
+      previous_start: full.start,
+    } as const
+    await act(async () => finish(answer({ ...published, details: moved })))
+    reviewFetch.mockResolvedValue(answer(published))
+    await press(root, 'Save changes')
+    expect(sent(1).details).toEqual({ ...moved, venue_name: 'Teatro' })
   })
 
   it('does not ask for a draft', async () => {

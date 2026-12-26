@@ -49,17 +49,19 @@ const CDCF_EVENT_DEFAULTS = ['timezone' => 'Europe/Rome', 'attendance' => 'in_pe
 const CDCF_EVENT_PLACE = ['venue_name', 'street_address', 'postal_code', 'city', 'region', 'country'];
 
 /**
- * Every version of an event that is not in the trash, itself included.
+ * Every version of an event, itself included. Those in the trash are only of
+ * interest to what writes details: they may be taken out again.
  *
  * @return array<string, int> Language => post id.
  */
-function cdcf_event_versions(int $id): array {
+function cdcf_event_versions(int $id, bool $with_trash = false): array {
+    $gone = $with_trash ? [false] : [false, 'trash'];
     $group = function_exists('pll_get_post_translations') ? (array) pll_get_post_translations($id) : [];
     $group = array_map('intval', $group);
     if (!in_array($id, $group, true)) {
         $group[(string) pll_get_post_language($id)] = $id;
     }
-    return array_filter($group, static fn (int $version): bool => !in_array(get_post_status($version), [false, 'trash'], true));
+    return array_filter($group, static fn (int $version): bool => !in_array(get_post_status($version), $gone, true));
 }
 
 /**
@@ -246,7 +248,7 @@ function cdcf_write_event_details(int $original_id, array $details, array $befor
         $details = array_replace($details, array_fill_keys(CDCF_EVENT_PLACE, ''));
     }
     $written = true;
-    foreach (cdcf_event_versions($original_id) as $id) {
+    foreach (cdcf_event_versions($original_id, true) as $id) {
         foreach (CDCF_EVENT_SHARED as $name => $field) {
             $written = cdcf_write_event_detail($name, $field, $details[$name], $id) && $written;
         }
@@ -268,7 +270,7 @@ function cdcf_write_event_details(int $original_id, array $details, array $befor
  */
 function cdcf_event_snapshot(int $original_id): array {
     $snapshot = [];
-    foreach (cdcf_event_versions($original_id) as $id) {
+    foreach (cdcf_event_versions($original_id, true) as $id) {
         foreach (CDCF_EVENT_SHARED + CDCF_EVENT_TEXTS + CDCF_EVENT_FOLLOW_UP as $name => $field) {
             $snapshot[$id][$name] = cdcf_read_event_detail($name, $field, $id);
         }
@@ -311,6 +313,27 @@ function cdcf_copy_event_shared(int $from, int $to): bool {
 }
 
 /**
+ * Bring a translation in line with the event as it is now, before it goes
+ * public: a save may have been made while it was translated, or it lay in the
+ * trash. Under the lock of the website's editor.
+ *
+ * @return bool Whether it now holds the event's details.
+ */
+function cdcf_finish_event_translation(int $original_id, int $translation_id): bool {
+    return cdcf_with_article_lock($original_id, 30, static function () use ($original_id, $translation_id): bool {
+        // The lock did so for the original alone.
+        array_map('clean_post_cache', [$translation_id, ...array_values(cdcf_event_versions($original_id))]);
+        $copied = cdcf_copy_event_shared($original_id, $translation_id);
+        cdcf_remove_emptied_event_texts($original_id, $translation_id);
+        return $copied;
+    }) ?? false;
+}
+
+function cdcf_event_copies_error(): WP_Error {
+    return new WP_Error('event_copies_failed', 'The details of the event could not be copied.', ['status' => 500]);
+}
+
+/**
  * Link new versions of a post to its original: `$link` saves the group, then
  * each new version is marked with the language it is translated from.
  *
@@ -334,7 +357,7 @@ function cdcf_link_new_versions($source, array $new_ids, string $source_lang, ca
                 cdcf_record_translation_origin($id, $source_lang);
             }
             if ($source->post_type === 'event' && !cdcf_copy_event_shared((int) $source->ID, $id)) {
-                return new WP_Error('event_copies_failed', 'The details of the event could not be copied.', ['status' => 500]);
+                return cdcf_event_copies_error();
             }
         }
         return null;

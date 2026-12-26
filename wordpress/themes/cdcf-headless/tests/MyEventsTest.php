@@ -472,6 +472,52 @@ final class MyEventsTest extends TestCase
         $this->assertTrue($this->read()['begun']);
     }
 
+    // ─── Saved while something else runs ────────────────────────────────
+
+    /** The job read the event before the save, and ACF remembers what it read. */
+    public function test_a_translation_job_does_not_undo_a_save_made_meanwhile(): void
+    {
+        $this->translatedEvent();
+        $this->wpdb->locks = [];
+        $read = $this->fields;
+        $store = new class ($read) {
+            public function __construct(public ?array $read)
+            {
+            }
+            public function reset(): void
+            {
+                $this->read = null;
+            }
+        };
+        Functions\when('acf_get_store')->justReturn($store);
+        Functions\when('get_field')->alias(fn(string $name, int $id) => ($store->read ?? $this->fields)[$id][$name] ?? null);
+        // Saved during the job, which then wrote the old texts and link.
+        $this->fields[5]  = ['event_registration_url' => '', 'event_venue_name' => ''] + $this->fields[5];
+        $this->fields[10] = ['event_registration_url' => '', 'event_venue_name' => 'Old hall'] + $this->fields[10];
+        $this->fields[60] = ['event_registration_url' => 'https://old.example.org', 'event_venue_name' => 'Alter Saal'] + $this->fields[60];
+
+        $this->assertTrue(cdcf_finish_event_translation(5, 60));
+
+        $this->assertSame(['', ''], [$this->fields[60]['event_registration_url'], $this->fields[60]['event_venue_name']]);
+        $this->assertSame(['get:cdcf_my_article_5', 'release:cdcf_my_article_5'], $this->wpdb->locks);
+    }
+
+    public function test_a_translation_is_not_finished_without_the_lock(): void
+    {
+        $this->translatedEvent();
+        $this->wpdb->grantLocks = false;
+        $this->assertFalse(cdcf_finish_event_translation(5, 60));
+    }
+
+    /** It may be taken out again, and then be the one that counts. */
+    public function test_a_version_in_the_trash_is_kept_right_too(): void
+    {
+        $this->translatedEvent();
+        $this->posts[10]->post_status = 'trash';
+        $this->save([], ['price' => 7.0]);
+        $this->assertSame('7', $this->fields[10]['event_price']);
+    }
+
     // ─── From first draft to the trash ─────────────────────────────────
 
     public function test_an_event_begins_as_a_draft_never_public(): void

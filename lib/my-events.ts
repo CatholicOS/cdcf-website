@@ -199,7 +199,10 @@ export function missingForPublishing(
   return missing
 }
 
-/** A price as typed, also with a comma; 0 for none, null when it is no price. */
+/**
+ * A price as typed, also with a comma; 0 for none, null when it is no price or
+ * could be read as two: 1,000 is a thousand to some and one to others.
+ */
 export function parsePrice(typed: string | number): number | null {
   // As stored: a very small one would read 1e-7 as text.
   if (typeof typed === 'number') {
@@ -207,7 +210,9 @@ export function parsePrice(typed: string | number): number | null {
   }
   const text = typed.trim().replace(',', '.')
   if (text === '') return 0
-  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : null
+  return /^\d+(\.\d+)?$/.test(text) && !/\.\d{3}$/.test(text)
+    ? Number(text)
+    : null
 }
 
 export type EventProblem = MissingPart | 'end' | 'link' | 'price' | 'change'

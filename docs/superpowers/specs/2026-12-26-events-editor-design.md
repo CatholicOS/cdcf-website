@@ -88,8 +88,10 @@ made on the Italian version alone would not be shown elsewhere.
 - **Creating a translation** copies every shared detail to it at once, before
   its text is queued. Defaults (time zone, attendance, status, currency) never
   stand in for the author's values.
-- **Saving** writes every shared detail to every version that exists, outside
-  the trash, also a detail that was emptied. Until English is published, or if
+- **Saving** writes every shared detail to every version that exists, also one
+  in the trash, which may be taken out again, and also a detail that was
+  emptied. The translation job does the same for its version before publishing
+  it, so that it cannot undo a save made while it ran. Until English is published, or if
   its translation fails, the other languages are therefore right as well.
 - Creating and saving use the lock the article editor uses, on the original's
   id, so that neither can miss the other's change.

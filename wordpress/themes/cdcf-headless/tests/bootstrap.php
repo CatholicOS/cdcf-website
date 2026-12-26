@@ -380,3 +380,4 @@ require_once __DIR__ . '/CommunityHandlerTestBase.php';
 require_once __DIR__ . '/SendCodeHandlerTestBase.php';
 require_once __DIR__ . '/SubmissionHandlerTestBase.php';
 require_once __DIR__ . '/FakeWpdb.php';
+require_once __DIR__ . '/acf-store.php';

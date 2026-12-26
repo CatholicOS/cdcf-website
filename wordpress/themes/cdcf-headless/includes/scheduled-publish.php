@@ -30,6 +30,11 @@ function cdcf_with_article_lock(int $post_id, int $wait, callable $work): mixed 
     try {
         // Read the database, not what this request cached before the lock.
         clean_post_cache($post_id);
+        // ACF keeps what it read until the request ends.
+        $read = function_exists('acf_get_store') ? acf_get_store('values') : false;
+        if ($read) {
+            $read->reset();
+        }
         return $work();
     } finally {
         $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
