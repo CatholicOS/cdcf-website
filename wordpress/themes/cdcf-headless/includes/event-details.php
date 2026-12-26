@@ -290,16 +290,20 @@ function cdcf_restore_event(array $snapshot): void {
  * Remove from a translation the texts its original no longer has. The save did
  * so already, but a translation begun before it may have put them back, and
  * the next one says nothing about a text that is empty.
+ *
+ * @return bool Whether none of them is left.
  */
-function cdcf_remove_emptied_event_texts(int $original_id, int $translation_id): void {
+function cdcf_remove_emptied_event_texts(int $original_id, int $translation_id): bool {
+    $removed = true;
     if ((string) get_post($original_id)->post_excerpt === '' && (string) get_post($translation_id)->post_excerpt !== '') {
-        wp_update_post(['ID' => $translation_id, 'post_excerpt' => '']);
+        $removed = (int) wp_update_post(['ID' => $translation_id, 'post_excerpt' => '']) > 0;
     }
     foreach (CDCF_EVENT_TEXTS + CDCF_EVENT_FOLLOW_UP as $name => $field) {
         if (cdcf_read_event_detail($name, $field, $original_id) === '') {
-            cdcf_write_event_detail($name, $field, '', $translation_id);
+            $removed = cdcf_write_event_detail($name, $field, '', $translation_id) && $removed;
         }
     }
+    return $removed;
 }
 
 /** Give a new version the shared details that count; its texts are translated. */
@@ -317,15 +321,14 @@ function cdcf_copy_event_shared(int $from, int $to): bool {
  * public: a save may have been made while it was translated, or it lay in the
  * trash. Under the lock of the website's editor.
  *
- * @return bool Whether it now holds the event's details.
+ * @return bool Whether it now holds the event's details, and no removed text.
  */
 function cdcf_finish_event_translation(int $original_id, int $translation_id): bool {
     return cdcf_with_article_lock($original_id, 30, static function () use ($original_id, $translation_id): bool {
         // The lock did so for the original alone.
         array_map('clean_post_cache', [$translation_id, ...array_values(cdcf_event_versions($original_id))]);
         $copied = cdcf_copy_event_shared($original_id, $translation_id);
-        cdcf_remove_emptied_event_texts($original_id, $translation_id);
-        return $copied;
+        return cdcf_remove_emptied_event_texts($original_id, $translation_id) && $copied;
     }) ?? false;
 }
 

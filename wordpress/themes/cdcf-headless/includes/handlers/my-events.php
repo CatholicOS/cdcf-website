@@ -26,7 +26,7 @@ function cdcf_my_events_can(): array {
  * them, so one that belongs to somebody else leaves the event read-only.
  */
 function cdcf_event_is_locked(int $original_id): bool {
-    foreach (cdcf_event_versions($original_id) as $id) {
+    foreach (cdcf_event_versions($original_id, true) as $id) {
         if (!current_user_can('edit_post', $id)) {
             return true;
         }
@@ -75,7 +75,7 @@ function cdcf_present_my_event_full(WP_Post $post): array {
         'writeup_web_edited' => $ours,
         'locked'             => cdcf_event_is_locked($post->ID),
         // Whether it was ever saved: a save writes every detail.
-        'begun'              => metadata_exists('post', $post->ID, 'event_start'),
+        'begun'              => metadata_exists('post', $post->ID, 'event_start') || metadata_exists('post', $post->ID, 'event_timezone'),
         'can'                => cdcf_my_events_can(),
     ] + cdcf_present_my_event($post) + cdcf_present_my_article_full($post);
 }
