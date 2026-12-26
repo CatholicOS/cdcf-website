@@ -528,6 +528,7 @@ final class MyEventsTest extends TestCase
         $this->posts[5]->post_excerpt  = '';
         $this->posts[60]->post_excerpt = 'Alt';
         $this->assertTrue(cdcf_finish_event_translation(5, 60));
+        $this->assertSame('', $this->posts[60]->post_excerpt);
         $this->posts[60]->post_excerpt = 'Alt';
         Functions\when('wp_update_post')->justReturn(0);
         $this->assertFalse(cdcf_finish_event_translation(5, 60));
