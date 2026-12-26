@@ -10,6 +10,8 @@ export type ArticleText = Pick<
   'title' | 'content' | 'excerpt' | 'cover' | 'details'
 >
 export type ArticleForm = ReturnType<typeof useArticleForm> & {
+  /** Take what a save changed in fields left as they were `before` it. */
+  adopt?: (before: ArticleText, stored: ArticleText) => void
   /** What a save sends besides the texts. */
   extra?: () => { details: EventDetails }
 }

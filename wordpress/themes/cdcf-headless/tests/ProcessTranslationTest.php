@@ -41,6 +41,7 @@ final class ProcessTranslationTest extends TestCase
 
     protected function tearDown(): void
     {
+        unset($GLOBALS['wpdb']);
         Monkey\tearDown();
         Mockery::close();
         parent::tearDown();
@@ -88,6 +89,8 @@ final class ProcessTranslationTest extends TestCase
         // non-default source lang override this per-test.
         Functions\when('pll_get_post_language')->justReturn('');
         Functions\when('get_post_meta')->justReturn('');
+        Functions\when('clean_post_cache')->justReturn(null);
+        Functions\when('absint')->alias(static fn($v): int => abs((int) $v));
         Functions\when('get_field_objects')->justReturn([]);
         // Stores the fields that say where a translation came from.
         $stored = [];
@@ -568,9 +571,8 @@ final class ProcessTranslationTest extends TestCase
     public function test_shared_event_address_fields_are_copied_not_translated(): void
     {
         // Street address, postal code and region are text fields shared
-        // across languages: they must never reach OpenAI, and a translation
-        // must not overwrite them. They copy over like any non-translatable
-        // field when the target has none.
+        // across languages: they must never reach OpenAI. The job's last step
+        // copies them from the version that counts by then.
         $this->stubCommonFunctions();
         Functions\when('get_post')->justReturn($this->fakePost([
             'post_title'   => '',
@@ -613,6 +615,11 @@ final class ProcessTranslationTest extends TestCase
                 return true;
             }
         );
+        $finished = [];
+        Patchwork\redefine('cdcf_finish_event_translation', static function (int $original, int $translation) use (&$finished): bool {
+            $finished = [$original, $translation];
+            return true;
+        });
         $this->allowAllFunctionsToExist();
 
         $result = cdcf_process_translation(99, 100, 'en');
@@ -620,15 +627,38 @@ final class ProcessTranslationTest extends TestCase
         $this->assertTrue($result);
         $this->assertSame(['acf_event_city' => 'Roma'], $sent);
         $this->assertSame('Rome', $fieldWrites['event_city']);
-        $this->assertSame("Piazza di Sant'Apollinare 49", $fieldWrites['event_street_address']);
-        $this->assertSame('00186', $fieldWrites['event_postal_code']);
-        $this->assertSame('RM', $fieldWrites['event_region']);
+        $this->assertArrayNotHasKey('event_street_address', $fieldWrites);
+        $this->assertSame([100, 99], $finished);
+    }
+
+    /** With them missing it could be the version that counts. */
+    public function test_an_event_translation_without_its_details_is_not_published(): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->fakePost(['post_type' => 'event']));
+        Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'T', 'post_content' => 'C', 'post_excerpt' => 'E']);
+        Patchwork\redefine('cdcf_finish_event_translation', static fn(): bool => false);
+        $published = false;
+        Functions\when('wp_update_post')->alias(static function (array $data) use (&$published): int {
+            $published = $published || isset($data['post_status']);
+            return $data['ID'];
+        });
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_process_translation(99, 100, 'en');
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('event_copies_failed', $result->get_error_code());
+        $this->assertFalse($published);
     }
 
     /** An older job may have put the removed text back. */
     public function test_what_an_event_no_longer_says_is_removed_from_its_translation(): void
     {
         $this->stubCommonFunctions();
+        $GLOBALS['wpdb'] = new FakeWpdb();
+        $GLOBALS['wpdb']->grantLocks = true;
+        Functions\when('get_field_objects')->justReturn([]);
         $removed = [];
         $run = function (string $type) use (&$removed): void {
             $removed = [];

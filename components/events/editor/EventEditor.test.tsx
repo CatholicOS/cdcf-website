@@ -201,6 +201,26 @@ describe('EventEditor', () => {
     expect(field(root, 'Venue')?.value).toBe('')
   })
 
+  it('takes what a save changed, though something was typed meanwhile', async () => {
+    const root = await mount()
+    click(field(root, 'Online'))
+    let finish: (value: unknown) => void = () => {}
+    reviewFetch.mockReturnValue(new Promise((r) => (finish = r)))
+    await press(root, 'Save draft')
+    typeInto(field(root, 'Price'), '7')
+    await act(async () =>
+      finish(answer({ details: { ...none, attendance: 'online' } }))
+    )
+    reviewFetch.mockResolvedValue(answer())
+    await press(root, 'Save draft')
+    expect(sent(1).details).toMatchObject({
+      price: 7,
+      attendance: 'online',
+      venue_name: '',
+      country: '',
+    })
+  })
+
   it('names the countries, in order', async () => {
     const root = await mount()
     const names = [...(field(root, 'Country')?.options ?? [])].map(

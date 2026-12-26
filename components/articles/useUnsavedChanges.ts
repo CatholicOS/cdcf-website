@@ -140,6 +140,7 @@ export function useUnsavedChanges(
     /** Call before a save, and what it returns once the save succeeded. */
     startSave: () => {
       const at = edits.current
+      const before = form.read()
       return (stored: MyArticleFull) => {
         // Changes the author has not decided on stay, and stay on offer.
         if (found?.kind !== 'conflict') {
@@ -152,6 +153,7 @@ export function useUnsavedChanges(
           setDirty(false)
         } else {
           // Typed during the save: kept as changes to the new version.
+          form.adopt?.(before, stored)
           keepIn(0)
         }
       }

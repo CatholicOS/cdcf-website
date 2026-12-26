@@ -50,6 +50,19 @@ export function useEventForm(
       form.settle(stored)
       if (stored.details) setDetails(stored.details)
     },
+    adopt: (before: ArticleText, stored: ArticleText) => {
+      const sent = before.details
+      const now = stored.details
+      if (!sent || !now) return
+      const names = Object.keys(now) as (keyof EventDetails)[]
+      setDetails((prev) => {
+        const same = names.filter((name) => Object.is(prev[name], sent[name]))
+        return {
+          ...prev,
+          ...Object.fromEntries(same.map((name) => [name, now[name]])),
+        }
+      })
+    },
     read: (): ArticleText => ({ ...form.read(), details }),
     extra: () => ({
       details: {

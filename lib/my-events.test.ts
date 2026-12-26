@@ -100,6 +100,10 @@ it.each([
   ['abc', null],
   ['-1', null],
   ['1.250,00', null],
+  // A thousand, or one?
+  ['1,000', null],
+  ['1.250', null],
+  ['0,12345', 0.12345],
 ])('reads the price %j as %j', (typed, price) => {
   expect(parsePrice(typed)).toBe(price)
 })

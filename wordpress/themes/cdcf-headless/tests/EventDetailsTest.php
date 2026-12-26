@@ -307,13 +307,14 @@ final class EventDetailsTest extends TestCase
         $this->assertSame([[], [], [], [], [], []], array_values($this->everywhere('event_organizers')));
     }
 
-    public function test_a_trashed_version_is_left_alone(): void
+    /** It may be taken out again; one that was deleted cannot. */
+    public function test_a_trashed_version_is_written_too(): void
     {
         $this->status[60] = 'trash';
 
         $this->assertTrue($this->write());
 
-        $this->assertArrayNotHasKey(60, $this->fields);
+        $this->assertSame($this->fields[20]['event_start'], $this->fields[60]['event_start']);
     }
 
     public function test_a_new_venue_is_written_everywhere_and_an_unchanged_one_is_not(): void
