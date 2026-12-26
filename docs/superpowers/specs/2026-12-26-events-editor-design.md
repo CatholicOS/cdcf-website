@@ -95,7 +95,8 @@ made on the Italian version alone would not be shown elsewhere.
   id, so that neither can miss the other's change.
 - The `version` that guards against overwriting covers the details that count
   as well as the text, so a change in wp-admin meanwhile gives
-  `409 event_changed`, and the author chooses, as for articles.
+  `409 article_changed` (the shared code keeps its error codes), and the author
+  chooses, as for articles.
 - If a copy cannot be written, the save fails with an error and says so.
   Saving again repairs it.
 
