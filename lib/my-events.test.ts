@@ -88,6 +88,16 @@ describe('missingForPublishing', () => {
     ])
   })
 
+  it.each([
+    ['', true],
+    ['<p></p><p> \n</p>', true],
+    ['<p>x</p>', false],
+    ['plain', false],
+    ['<ul><li> <strong> x</strong></li></ul>', false],
+  ])('says whether %j is no text', (content, isMissing) => {
+    expect(missing('T', content).includes('text')).toBe(isMissing)
+  })
+
   it('needs no country for an online event', () => {
     expect(
       missing('T', '<p>x</p>', { country: '', attendance: 'online' })
