@@ -183,6 +183,7 @@ if (!class_exists('WP_Post')) {
         public string $post_status = 'publish';
         public string $post_type = 'post';
         public int $post_author = 0;
+        public string $post_password = '';
         public string $post_date_gmt = '';
         public string $comment_status = 'open';
     }

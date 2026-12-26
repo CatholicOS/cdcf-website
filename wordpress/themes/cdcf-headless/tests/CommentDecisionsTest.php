@@ -8,12 +8,6 @@ use PHPUnit\Framework\Attributes\TestWith;
 /** Tests for includes/comments/comments.php: deciding, deleting and names. */
 final class CommentDecisionsTest extends CommentsTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        Functions\when('clean_comment_cache')->justReturn(null);
-    }
-
     private function state(int $id): ?string
     {
         return isset($this->comments->rows[$id]) ? $this->comments->rows[$id]->comment_approved : null;
@@ -111,7 +105,20 @@ final class CommentDecisionsTest extends CommentsTestCase
         $this->assertRefused(409, 'name_already_set', cdcf_set_public_name(self::RITA, 'Somebody'));
     }
 
-    public function test_spam_and_rejected_comments_are_erased_after_30_days(): void
+    /** wp-admin's edit form changes the status without noting when. */
+    #[TestWith(['spam'])]
+    #[TestWith(['trash'])]
+    public function test_the_time_of_every_decision_is_noted(string $status): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE, '1', ['_wp_trash_meta_time' => '5']);
+        $this->comments->setStatus($id, $status);
+        $this->assertEqualsWithDelta(time(), (int) $this->comments->meta[$id]['_wp_trash_meta_time'], 2);
+        $this->comments->meta[$id]['_wp_trash_meta_time'] = '5';
+        $this->comments->setStatus($id, '1');
+        $this->assertSame('5', $this->comments->meta[$id]['_wp_trash_meta_time'], 'only when put aside');
+    }
+
+    private function keepOptions(): void
     {
         $options = [];
         Functions\when('get_option')->alias(static function (string $n) use (&$options) {
@@ -121,6 +128,37 @@ final class CommentDecisionsTest extends CommentsTestCase
             $options[$n] = $v;
             return true;
         });
+    }
+
+    public function test_one_restored_meanwhile_is_not_erased(): void
+    {
+        $this->keepOptions();
+        $old = ['_wp_trash_meta_time' => '1'];
+        [$restored, $again, $gone] = array_map(fn(): int => $this->comments->add(self::RITA, self::ARTICLE, 'spam', $old), [1, 2, 3]);
+        $this->comments->onFresh = function (int $id) use ($restored, $again): void {
+            if ($id === $restored) {
+                $this->comments->rows[$id]->comment_approved = '1';
+            } elseif ($id === $again) {
+                $this->comments->meta[$id]['_wp_trash_meta_time'] = (string) time();
+            }
+        };
+        cdcf_erase_old_comments();
+        $this->assertSame([$restored, $again], array_keys($this->comments->rows));
+        $this->assertContains("get:cdcf_comment_decision_{$gone}", $this->db->locks);
+    }
+
+    public function test_one_without_a_time_is_erased_30_days_from_now(): void
+    {
+        $this->keepOptions();
+        $id = $this->comments->add(self::RITA, self::ARTICLE, 'spam');
+        cdcf_erase_old_comments();
+        $this->assertSame('spam', $this->state($id));
+        $this->assertEqualsWithDelta(time(), (int) $this->comments->meta[$id]['_wp_trash_meta_time'], 2);
+    }
+
+    public function test_spam_and_rejected_comments_are_erased_after_30_days(): void
+    {
+        $this->keepOptions();
         $ids = [];
         foreach (['spam', 'trash', '1'] as $status) {
             foreach ([29, 31] as $days) {

@@ -17,7 +17,6 @@ final class CommentNoticesTest extends CommentsTestCase
     {
         parent::setUp();
         $this->comments->onTransition[] = 'cdcf_comment_on_transition';
-        Functions\when('clean_comment_cache')->justReturn(null);
         Functions\when('get_current_user_id')->alias(fn(): int => $this->actor);
         Functions\when('get_users')->alias(function (array $args): array {
             $this->assertSame(['capability' => 'edit_others_posts', 'fields' => 'ID'], $args);
@@ -101,8 +100,37 @@ final class CommentNoticesTest extends CommentsTestCase
         $anns = $this->comments->add(self::ANN, self::ARTICLE);
         $id = $this->writes(self::RITA, '0', $anns);
         $this->told();
+        // Marking them read, then who holds one.
+        $this->db->results = [1, ['1', '2']];
         $this->decide(self::ED, $id, '1');
         $this->assertSame(['3 comment_approved'], $this->told());
+        $this->assertNotEmpty(array_filter($this->db->queries, static fn(string $q): bool =>
+            str_starts_with($q, 'SELECT DISTINCT user_id FROM wp_cdcf_notifications') && str_contains($q, "kind = 'comment_waiting'")
+            && str_contains($q, "{\\\"comment\\\":{$id},%")));
+    }
+
+    public function test_one_who_became_a_moderator_since_is_told_of_the_answer(): void
+    {
+        $eds = $this->comments->add(self::ED, self::ARTICLE);
+        $id = $this->writes(self::RITA, '0', $eds);
+        $this->told();
+        $this->db->results = [1, ['1']];
+        $this->decide(self::ANN, $id, '1');
+        $this->assertSame(['2 comment_reply', '3 comment_approved'], $this->told());
+    }
+
+    public function test_one_approved_while_the_notices_were_written_waits_no_more(): void
+    {
+        $this->comments->onFresh = function (int $id): void {
+            $this->comments->rows[$id]->comment_approved = '1';
+        };
+        $this->writes(self::RITA, '0');
+        [$sql] = $this->markedRead();
+        $this->assertStringContainsString("kind = 'comment_waiting'", $sql);
+
+        $this->comments->onFresh = null;
+        $this->writes(self::RITA, '0');
+        $this->assertSame([], $this->markedRead());
     }
 
     public function test_nobody_is_told_twice(): void
@@ -198,12 +226,19 @@ final class CommentNoticesTest extends CommentsTestCase
     public function test_what_is_still_true(string $type, string $status, bool $true): void
     {
         $id = $this->comments->add(self::RITA, self::ARTICLE, $status);
-        $this->assertSame($true, cdcf_comment_notice_still_true($type, ['comment' => $id]));
+        $this->assertSame($true, cdcf_comment_notice_still_true($type, ['comment' => $id], self::ED));
+    }
+
+    public function test_a_waiting_comment_is_for_present_moderators(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE, '0');
+        $true = fn(int $user): bool => cdcf_comment_notice_still_true('comment_waiting', ['comment' => $id], $user);
+        $this->assertSame([true, true, false], array_map($true, [self::ANN, self::ED, self::SAM]));
     }
 
     public function test_an_erased_comments_notice_is_no_longer_true(): void
     {
-        $this->assertFalse(cdcf_comment_notice_still_true('comment_posted', ['comment' => 99]));
+        $this->assertFalse(cdcf_comment_notice_still_true('comment_posted', ['comment' => 99], self::ED));
     }
 
     public function test_the_list_adds_the_writers_present_name(): void

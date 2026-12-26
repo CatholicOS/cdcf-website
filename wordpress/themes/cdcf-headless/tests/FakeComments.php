@@ -8,7 +8,8 @@ use Brain\Monkey\Functions;
  * WordPress's comment functions over an array, with the behaviour the theme
  * relies on: slashes are removed on insert, erasing a comment moves its
  * answers up, and every change of status fires `transition_comment_status`,
- * which an insert does not.
+ * which an insert does not. Only wp_spam_comment() and wp_trash_comment() note
+ * the time, after the change; wp-admin's edit form does not.
  */
 final class FakeComments
 {
@@ -24,6 +25,10 @@ final class FakeComments
     /** @var list<callable(string, string, WP_Comment): void> */
     public array $onTransition = [];
     public bool $failInsert = false;
+    /** Meta that an insert does not store, as when the database fails half-way. */
+    public string $loseMeta = '';
+    /** @var ?callable(int): void Runs before a comment is read from the database again. */
+    public $onFresh = null;
     private int $next = 1;
 
     public function __construct()
@@ -39,9 +44,18 @@ final class FakeComments
             $this->meta[(int) $id][$key] = $value;
             return 1;
         });
+        Functions\when('update_comment_meta')->alias(function ($id, $key, $value) {
+            $this->meta[(int) $id][$key] = $value;
+            return true;
+        });
+        Functions\when('clean_comment_cache')->alias(function ($ids) {
+            if ($this->onFresh && is_int($ids)) {
+                ($this->onFresh)($ids);
+            }
+        });
         Functions\when('wp_delete_comment')->alias($this->delete(...));
-        Functions\when('wp_trash_comment')->alias(fn($id) => $this->setStatus((int) $id, 'trash'));
-        Functions\when('wp_spam_comment')->alias(fn($id) => $this->setStatus((int) $id, 'spam'));
+        Functions\when('wp_trash_comment')->alias(fn($id) => $this->putAside((int) $id, 'trash'));
+        Functions\when('wp_spam_comment')->alias(fn($id) => $this->putAside((int) $id, 'spam'));
         Functions\when('wp_set_comment_status')->alias(
             fn($id, $status) => $this->setStatus((int) $id, self::QUERY[$status][0])
         );
@@ -75,8 +89,17 @@ final class FakeComments
         $row = array_map(static fn($v) => is_array($v) ? $v : stripslashes((string) $v), $data);
         unset($row['comment_meta']);
         $this->rows[$id] = new WP_Comment($row + ['comment_ID' => (string) $id, 'comment_date_gmt' => gmdate('Y-m-d H:i:s')]);
-        $this->meta[$id] = $data['comment_meta'] ?? [];
+        $this->meta[$id] = array_diff_key($data['comment_meta'] ?? [], [$this->loseMeta => 1]);
         return $id;
+    }
+
+    private function putAside(int $id, string $status): bool
+    {
+        if (!$this->setStatus($id, $status)) {
+            return false;
+        }
+        $this->meta[$id]['_wp_trash_meta_time'] = (string) time();
+        return true;
     }
 
     public function setStatus(int $id, string $status): bool
@@ -89,9 +112,6 @@ final class FakeComments
             return false;
         }
         $this->rows[$id]->comment_approved = $status;
-        if (in_array($status, ['spam', 'trash'], true)) {
-            $this->meta[$id]['_wp_trash_meta_time'] = (string) time();
-        }
         $this->fire(self::NAMES[$status], self::NAMES[$old], clone $this->rows[$id]);
         return true;
     }
@@ -103,7 +123,7 @@ final class FakeComments
             return false;
         }
         if (!$force && !in_array($this->rows[$id]->comment_approved, ['trash', 'spam'], true)) {
-            return $this->setStatus($id, 'trash');
+            return $this->putAside($id, 'trash');
         }
         $row = $this->rows[$id];
         foreach ($this->rows as $other) {

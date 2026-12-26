@@ -544,7 +544,10 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
   on `transition_comment_status` (`includes/comments/notices.php`). A decision
   marks the notice read for the other moderators. Notices hold the comment's
   number, never a name or its text.
-- Spam and rejected comments are erased 30 days after the decision.
+- Spam and rejected comments are erased 30 days after the decision. This and the
+  clean-up after deleted accounts run on `cdcf_daily`, which the queue worker's
+  daily request fires (`/update-disposable-domains`), and on visits to wp-admin.
+- An article behind a password has no comments.
 
 ### Translation activity
 

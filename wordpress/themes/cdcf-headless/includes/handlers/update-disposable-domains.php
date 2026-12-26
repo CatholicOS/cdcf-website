@@ -14,6 +14,9 @@ if (defined('ABSPATH') === false) {
 }
 
 function cdcf_rest_update_disposable_domains(WP_REST_Request $request) {
+    // The queue worker calls this once a day; WP-Cron hardly runs here.
+    do_action('cdcf_daily');
+
     $url  = 'https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/master/disposable_email_blocklist.conf';
     $file = CDCF_DISPOSABLE_DOMAINS_FILE;
 

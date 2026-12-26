@@ -25,6 +25,11 @@ function cdcf_comment_added(WP_Comment $comment): void {
             return;
         }
         cdcf_comment_notify($comment, 'comment_waiting', cdcf_comment_moderators((int) $comment->comment_post_ID));
+        // Somebody may have decided meanwhile, before there was a notice to mark read.
+        $now = cdcf_fresh_comment((int) $comment->comment_ID);
+        if (!$now || (string) $now->comment_approved !== '0') {
+            cdcf_comment_notices_read($comment, 'comment_waiting');
+        }
     });
 }
 
@@ -61,6 +66,25 @@ function cdcf_comment_moderators(int $original_id): array {
     return array_values(array_unique([(int) (get_post($original_id)->post_author ?? 0), ...array_map('intval', $staff)]));
 }
 
+/** A comment's notices, by the start of their data: see cdcf_comment_notify(). */
+function cdcf_comment_notices_where(WP_Comment $comment): string {
+    global $wpdb;
+    return $wpdb->prepare(
+        'post_id = %d AND data LIKE %s',
+        (int) $comment->comment_post_ID,
+        $wpdb->esc_like('{"comment":' . (int) $comment->comment_ID . ',') . '%'
+    );
+}
+
+/** @return list<int> Who was told that a comment waits, moderators now or not. */
+function cdcf_comment_told_it_waits(WP_Comment $comment): array {
+    global $wpdb;
+    $table = cdcf_notifications_table();
+    return array_map('intval', $wpdb->get_col(
+        "SELECT DISTINCT user_id FROM {$table} WHERE kind = 'comment_waiting' AND " . cdcf_comment_notices_where($comment)
+    ));
+}
+
 /**
  * Tell people about a comment that has become public, once in its life.
  *
@@ -76,8 +100,8 @@ function cdcf_comment_announce(WP_Comment $comment, bool $waited): void {
     $answered    = get_comment((int) get_comment_meta((int) $comment->comment_ID, '_cdcf_answers', true));
     $answered    = $answered ? (int) $answered->user_id : 0;
     if ($waited) {
+        $told = cdcf_comment_told_it_waits($comment);
         cdcf_comment_notify($comment, 'comment_approved', [$writer], true);
-        $told = cdcf_comment_moderators($original_id);
     } else {
         $author = (int) (get_post($original_id)->post_author ?? 0);
         cdcf_comment_notify($comment, 'comment_posted', array_diff([$author], [$answered]));
@@ -100,7 +124,7 @@ function cdcf_comment_notify(WP_Comment $comment, string $kind, array $user_ids,
     }
     foreach ($groups as $post_id => $readers) {
         cdcf_notify($readers, $kind, (int) $comment->comment_post_ID, [
-            // First, for cdcf_comment_notices_read().
+            // First, for cdcf_comment_notices_where().
             'comment' => (int) $comment->comment_ID,
             'title'   => (string) (get_post($post_id)->post_title ?? ''),
             'link'    => get_permalink($post_id) . '#comment-' . (int) $comment->comment_ID,
@@ -124,26 +148,29 @@ function cdcf_comment_notices_read(WP_Comment $comment, string $kind = ''): void
     global $wpdb;
     $table = cdcf_notifications_table();
     $sql   = $wpdb->prepare(
-        "UPDATE {$table} SET read_at = %s WHERE read_at IS NULL AND post_id = %d AND data LIKE %s",
-        (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u'),
-        (int) $comment->comment_post_ID,
-        $wpdb->esc_like('{"comment":' . (int) $comment->comment_ID . ',') . '%'
+        "UPDATE {$table} SET read_at = %s WHERE read_at IS NULL AND ",
+        (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u')
     );
-    $wpdb->query($sql . ($kind === '' ? '' : $wpdb->prepare(' AND kind = %s', $kind)));
+    $wpdb->query($sql . cdcf_comment_notices_where($comment) . ($kind === '' ? '' : $wpdb->prepare(' AND kind = %s', $kind)));
 }
 
 /**
- * Whether a phone or email notice sent later still tells the truth; true for
- * notices about other things.
+ * Whether a phone or email notice sent later still tells the truth, and still
+ * concerns its reader; true for notices about other things.
  *
  * @param array<string, mixed> $data The notice's.
  */
-function cdcf_comment_notice_still_true(string $kind, array $data): bool {
+function cdcf_comment_notice_still_true(string $kind, array $data, int $user_id): bool {
     if (!in_array($kind, CDCF_COMMENT_NOTICES, true)) {
         return true;
     }
     $comment = get_comment((int) ($data['comment'] ?? 0));
-    return $comment !== null && (string) $comment->comment_approved === ($kind === 'comment_waiting' ? '0' : '1');
+    if ($comment === null) {
+        return false;
+    }
+    return $kind === 'comment_waiting'
+        ? (string) $comment->comment_approved === '0' && cdcf_can_moderate_comments($user_id, (int) $comment->comment_post_ID)
+        : (string) $comment->comment_approved === '1';
 }
 
 /**

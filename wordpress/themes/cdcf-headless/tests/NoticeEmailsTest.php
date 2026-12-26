@@ -245,8 +245,11 @@ final class NoticeEmailsTest extends TestCase
     public function test_a_comment_notice_is_sent_only_while_it_is_true(): void
     {
         $this->prefs = [];
-        foreach (['0' => 'sent', '1' => 'skipped'] as $approved => $outcome) {
-            Functions\when('get_comment')->justReturn(new WP_Comment(['comment_approved' => (string) $approved]));
+        // Approved meanwhile, or the reader is no longer a moderator.
+        foreach ([['0', true, 'sent'], ['1', true, 'skipped'], ['0', false, 'skipped']] as [$approved, $moderates, $outcome]) {
+            Functions\when('user_can')->justReturn($moderates);
+            Functions\when('get_post')->justReturn(null);
+            Functions\when('get_comment')->justReturn(new WP_Comment(['comment_approved' => $approved]));
             $this->row(['kind' => 'comment_waiting'], ['comment' => 5]);
             $this->assertSame($outcome, cdcf_notice_deliver_email(3, 11));
         }
