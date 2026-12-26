@@ -6,13 +6,9 @@ import {
   REVIEW_TARGET_EVENT,
   type ReviewTargetDetail,
 } from '@/lib/review-inbox'
+import { scrollAndFlash } from '@/lib/scroll-flash'
 import { SHOW_TAB_EVENT } from './WorkspaceTabs'
 
-const ATTRIBUTE = 'data-target-highlight'
-/** Matches the cdcf-target-flash animation in css/globals.css. */
-const FLASH_MS = 2600
-/** Flash anyway when no scrollend arrives (already in view, or no support). */
-const SCROLL_FALLBACK_MS = 900
 /** How long to wait for a refreshed workspace to render a new entry. */
 const RENDER_WAIT_MS = 10_000
 
@@ -57,8 +53,7 @@ export function TargetHighlight({ projectId }: { projectId: number }) {
         const observer = new MutationObserver(() => {
           if (panel.hidden) return
           observer.disconnect()
-          cleanup = null
-          scrollAndFlash(target)
+          cleanup = scrollAndFlash(target)
         })
         observer.observe(panel, {
           attributes: true,
@@ -70,40 +65,7 @@ export function TargetHighlight({ projectId }: { projectId: number }) {
         )
         return
       }
-      scrollAndFlash(target)
-    }
-
-    const scrollAndFlash = (target: HTMLElement) => {
-      let fallback = 0
-      let unflash = 0
-      const flash = () => {
-        window.removeEventListener('scrollend', flash)
-        window.clearTimeout(fallback)
-        target.removeAttribute(ATTRIBUTE)
-        // Restart the animation when the same target is opened again.
-        void target.offsetWidth
-        target.setAttribute(ATTRIBUTE, '')
-        unflash = window.setTimeout(
-          () => target.removeAttribute(ATTRIBUTE),
-          FLASH_MS
-        )
-      }
-      cleanup = () => {
-        window.removeEventListener('scrollend', flash)
-        window.clearTimeout(fallback)
-        window.clearTimeout(unflash)
-        target.removeAttribute(ATTRIBUTE)
-      }
-
-      window.addEventListener('scrollend', flash)
-      fallback = window.setTimeout(flash, SCROLL_FALLBACK_MS)
-      const reduced = window.matchMedia(
-        '(prefers-reduced-motion: reduce)'
-      ).matches
-      target.scrollIntoView({
-        block: 'start',
-        behavior: reduced ? 'instant' : 'smooth',
-      })
+      cleanup = scrollAndFlash(target)
     }
 
     const awaitRender = (id: string) => {

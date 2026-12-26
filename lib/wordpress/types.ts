@@ -161,6 +161,7 @@ export interface WPTag {
 }
 
 export interface WPPost {
+  databaseId?: number
   title: string
   slug: string
   date: string

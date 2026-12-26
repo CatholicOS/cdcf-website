@@ -52,18 +52,26 @@ function trimAddress(found: string): string {
   }
 }
 
+export interface CommentPart {
+  text: string
+  /** Where it begins in the comment. */
+  at: number
+  href?: string
+}
+
 /** The text in pieces, those with `href` being web addresses. */
-export function commentParts(text: string): { text: string; href?: string }[] {
-  const parts: { text: string; href?: string }[] = []
+export function commentParts(text: string): CommentPart[] {
+  const parts: CommentPart[] = []
   let end = 0
   for (const match of text.matchAll(/https?:\/\/[^\s<>"]+/gi)) {
     const url = trimAddress(match[0])
     if (!URL.canParse(url)) continue
-    if (match.index > end) parts.push({ text: text.slice(end, match.index) })
-    parts.push({ text: url, href: url })
+    if (match.index > end)
+      parts.push({ text: text.slice(end, match.index), at: end })
+    parts.push({ text: url, at: match.index, href: url })
     end = match.index + url.length
   }
-  if (end < text.length) parts.push({ text: text.slice(end) })
+  if (end < text.length) parts.push({ text: text.slice(end), at: end })
   return parts
 }
 

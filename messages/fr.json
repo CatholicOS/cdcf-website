@@ -254,8 +254,6 @@
     "publishedOnSubstack": "Publi\u00e9 \u00e0 l\u2019origine sur <link>Substack</link>.",
     "share": "Partager cet article",
     "shareNative": "Partager",
-    "comments": "Commentaires",
-    "commentsComingSoon": "Les commentaires seront bientôt disponibles.",
     "substackBadge": "Substack",
     "inEnglish": "En anglais",
     "newsletterHeading": "Recevez notre lettre d’information",
@@ -400,7 +398,7 @@
     "edited": "modifié",
     "cancel": "Annuler",
     "save": "Enregistrer",
-    "saving": "Enregistrement…",
+    "saving": "Enregistrement\u2026",
     "edit": "Modifier",
     "submission": {
       "heading": "Soumission",
@@ -724,7 +722,7 @@
   },
   "Notices": {
     "title": "Notifications",
-    "intro": "Les nouveaux articles dans votre langue, les traductions de vos contenus et, pour les membres des conseils, l’activité sur les propositions en cours d’examen.",
+    "intro": "Les nouveaux articles dans votre langue, les commentaires, les traductions de vos contenus et, pour les membres des conseils, l’activité sur les propositions en cours d’examen.",
     "newArticle": "Nouvel article : « {title} »",
     "failed": "« {title} » n’a pas pu être traduit en {language}",
     "complete": "{count, plural, one {« {title} » est maintenant traduit en {count} langue} other {« {title} » est maintenant traduit dans les {count} langues}}",
@@ -737,7 +735,67 @@
     "removeHint": "Retirer une notification l'enlève seulement de votre liste. L'évaluation, la discussion ou l'article ne changent pas, et les autres membres voient toujours les leurs.",
     "pagination": "Pages",
     "newer": "Plus récentes",
-    "older": "Plus anciennes"
+    "older": "Plus anciennes",
+    "commentWaiting": "{name} a commenté « {title} ». Le commentaire attend votre approbation.",
+    "commentPosted": "{name} a commenté votre article « {title} »",
+    "commentReply": "{name} a répondu à votre commentaire sur « {title} »",
+    "commentApproved": "Votre commentaire sur « {title} » a été approuvé et est maintenant public",
+    "someone": "Quelqu’un"
+  },
+  "Comments": {
+    "title": "Commentaires",
+    "titleCount": "Commentaires ({count})",
+    "loading": "Chargement des commentaires…",
+    "loadFailed": "Les commentaires n’ont pas pu être chargés.",
+    "tryAgain": "Réessayer",
+    "empty": "Aucun commentaire pour le moment.",
+    "closed": "Les commentaires sur cet article sont fermés.",
+    "signIn": "Connectez-vous pour commenter",
+    "author": "Auteur",
+    "formerMember": "Ancien membre",
+    "deletedComment": "Commentaire supprimé",
+    "waiting": "En attente d’approbation",
+    "answering": "En réponse à {name}",
+    "reply": "Répondre",
+    "replyTo": "Répondre à {name}",
+    "write": "Écrire un commentaire",
+    "hint": "Un premier commentaire est publié après approbation.",
+    "post": "Publier",
+    "posting": "Publication…",
+    "cancel": "Annuler",
+    "length": "{count} caractères sur {max}",
+    "published": "Votre commentaire a été publié.",
+    "sentForApproval": "Merci. Votre commentaire sera public une fois approuvé.",
+    "gone": "Ce commentaire n’existe plus.",
+    "nameTitle": "Choisissez le nom affiché avec vos commentaires",
+    "nameHint": "Tout le monde peut le voir. Votre adresse e-mail n’est jamais affichée.",
+    "name": "Nom public",
+    "saveName": "Enregistrer le nom",
+    "nameSaved": "Votre nom a été enregistré. Vous pouvez maintenant écrire votre commentaire.",
+    "approve": "Approuver",
+    "reject": "Refuser",
+    "spam": "Spam",
+    "delete": "Supprimer",
+    "confirmDelete": "Supprimer ce commentaire ?",
+    "actionFor": "{action} : commentaire de {name}",
+    "done": {
+      "approve": "Le commentaire est maintenant public.",
+      "reject": "Le commentaire a été refusé.",
+      "spam": "Le commentaire a été marqué comme spam.",
+      "delete": "Le commentaire a été supprimé."
+    },
+    "errors": {
+      "generic": "Cela n’a pas fonctionné. Réessayez.",
+      "expired": "Votre session a expiré. Votre texte est conservé.",
+      "empty_comment": "Écrivez d’abord quelque chose.",
+      "comment_too_long": "Le commentaire est trop long : {max} caractères au maximum.",
+      "comments_closed": "Les commentaires sur cet article ont été fermés.",
+      "comment_not_found": "Le commentaire n’existe plus.",
+      "too_many_waiting": "Vous avez déjà {max} commentaires en attente d’approbation. Attendez qu’ils soient lus.",
+      "too_fast": "Vous avez écrit plusieurs commentaires en peu de temps. Attendez quelques minutes.",
+      "already_decided": "Quelqu’un d’autre a déjà décidé pour ce commentaire.",
+      "invalid_name": "Choisissez un nom de 2 à 60 caractères, pas une adresse e-mail ou web."
+    }
   },
   "NotificationSettings": {
     "title": "Paramètres de notification",
@@ -746,7 +804,7 @@
     "intro": "Choisissez les notifications que vous recevez aussi sur votre téléphone et par e-mail. La cloche affiche toujours tout.",
     "kind": "Notification",
     "save": "Enregistrer",
-    "saving": "Enregistrement…",
+    "saving": "Enregistrement\u2026",
     "saved": "Enregistré.",
     "partly": "Certaines de ces notifications ne vous concernent plus : vos choix à leur sujet n'ont pas été enregistrés.",
     "failed": "Les paramètres n'ont pas pu être enregistrés. Vos choix sont toujours là : réessayez.",
@@ -758,6 +816,18 @@
       "email": "E-mail"
     },
     "kinds": {
+      "comments_waiting": {
+        "label": "Commentaires à approuver",
+        "hint": "Un commentaire attend votre approbation"
+      },
+      "comments": {
+        "label": "Commentaires sur mes articles",
+        "hint": "Un nouveau commentaire sur un article que vous avez écrit"
+      },
+      "comment_replies": {
+        "label": "Réponses à mes commentaires",
+        "hint": "Quelqu’un répond à votre commentaire, ou il est approuvé"
+      },
       "decisions": {
         "label": "Propositions et décisions",
         "hint": "Nouvelles propositions et recommandations, décisions enregistrées, projets publiés par un administrateur"
@@ -844,7 +914,7 @@
     "conflict": "Ce navigateur conserve des modifications non enregistrées du <when></when>, mais l'article a été enregistré depuis, peut-être sur un autre appareil.",
     "useUnsaved": "Utiliser les modifications non enregistrées",
     "discard": "Abandonner les modifications non enregistrées",
-    "saving": "Enregistrement…",
+    "saving": "Enregistrement\u2026",
     "update": "Enregistrer les modifications",
     "saved": "Enregistré.",
     "queued": "Traductions mises en file d'attente : {langs}.",
@@ -940,7 +1010,7 @@
     "conflict": "Ce navigateur conserve des modifications non enregistrées du <when></when>, mais l'événement a été enregistré depuis, peut-être sur un autre appareil.",
     "useUnsaved": "Utiliser les modifications non enregistrées",
     "discard": "Abandonner les modifications non enregistrées",
-    "saving": "Enregistrement…",
+    "saving": "Enregistrement\u2026",
     "update": "Enregistrer les modifications",
     "saved": "Enregistré.",
     "queued": "Traductions mises en file d'attente : {langs}.",

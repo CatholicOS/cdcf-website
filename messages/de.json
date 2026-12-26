@@ -254,8 +254,6 @@
     "publishedOnSubstack": "Urspr\u00fcnglich auf <link>Substack</link> ver\u00f6ffentlicht.",
     "share": "Diesen Artikel teilen",
     "shareNative": "Teilen",
-    "comments": "Kommentare",
-    "commentsComingSoon": "Kommentare sind bald verfügbar.",
     "substackBadge": "Substack",
     "inEnglish": "Auf Englisch",
     "newsletterHeading": "Unser Newsletter",
@@ -724,7 +722,7 @@
   },
   "Notices": {
     "title": "Benachrichtigungen",
-    "intro": "Neue Artikel in Ihrer Sprache, die Übersetzungen Ihrer Inhalte und, für Mitglieder der Räte, die Aktivität zu den Einreichungen in Prüfung.",
+    "intro": "Neue Artikel in Ihrer Sprache, Kommentare, die Übersetzungen Ihrer Inhalte und, für Mitglieder der Räte, die Aktivität zu den Einreichungen in Prüfung.",
     "newArticle": "Neuer Artikel: „{title}“",
     "failed": "Übersetzung von „{title}“ ({language}) fehlgeschlagen",
     "complete": "{count, plural, one {„{title}“ ist jetzt in {count} Sprache übersetzt} other {„{title}“ ist jetzt in alle {count} Sprachen übersetzt}}",
@@ -737,7 +735,67 @@
     "removeHint": "Beim Entfernen verschwindet eine Benachrichtigung nur aus Ihrer Liste. Die Bewertung, die Diskussion oder der Artikel bleibt unverändert, und andere Mitglieder sehen ihre Benachrichtigungen weiterhin.",
     "pagination": "Seiten",
     "newer": "Neuere",
-    "older": "Ältere"
+    "older": "Ältere",
+    "commentWaiting": "{name} hat „{title}“ kommentiert. Der Kommentar wartet auf Ihre Freigabe.",
+    "commentPosted": "{name} hat Ihren Artikel „{title}“ kommentiert",
+    "commentReply": "{name} hat auf Ihren Kommentar zu „{title}“ geantwortet",
+    "commentApproved": "Ihr Kommentar zu „{title}“ wurde freigegeben und ist jetzt öffentlich",
+    "someone": "Jemand"
+  },
+  "Comments": {
+    "title": "Kommentare",
+    "titleCount": "Kommentare ({count})",
+    "loading": "Kommentare werden geladen…",
+    "loadFailed": "Die Kommentare konnten nicht geladen werden.",
+    "tryAgain": "Erneut versuchen",
+    "empty": "Noch keine Kommentare.",
+    "closed": "Die Kommentare zu diesem Artikel sind geschlossen.",
+    "signIn": "Zum Kommentieren anmelden",
+    "author": "Autor",
+    "formerMember": "Ehemaliges Mitglied",
+    "deletedComment": "Kommentar gelöscht",
+    "waiting": "Wartet auf Freigabe",
+    "answering": "Antwort an {name}",
+    "reply": "Antworten",
+    "replyTo": "{name} antworten",
+    "write": "Kommentar schreiben",
+    "hint": "Ein erster Kommentar erscheint, sobald er freigegeben ist.",
+    "post": "Absenden",
+    "posting": "Wird gesendet…",
+    "cancel": "Abbrechen",
+    "length": "{count} von {max} Zeichen",
+    "published": "Ihr Kommentar wurde veröffentlicht.",
+    "sentForApproval": "Danke. Ihr Kommentar wird öffentlich, sobald er freigegeben ist.",
+    "gone": "Diesen Kommentar gibt es nicht mehr.",
+    "nameTitle": "Wählen Sie den Namen, der bei Ihren Kommentaren steht",
+    "nameHint": "Alle können ihn sehen. Ihre E-Mail-Adresse wird nie angezeigt.",
+    "name": "Öffentlicher Name",
+    "saveName": "Namen speichern",
+    "nameSaved": "Ihr Name wurde gespeichert. Sie können jetzt Ihren Kommentar schreiben.",
+    "approve": "Freigeben",
+    "reject": "Ablehnen",
+    "spam": "Spam",
+    "delete": "Löschen",
+    "confirmDelete": "Diesen Kommentar löschen?",
+    "actionFor": "{action}: Kommentar von {name}",
+    "done": {
+      "approve": "Der Kommentar ist jetzt öffentlich.",
+      "reject": "Der Kommentar wurde abgelehnt.",
+      "spam": "Der Kommentar wurde als Spam markiert.",
+      "delete": "Der Kommentar wurde gelöscht."
+    },
+    "errors": {
+      "generic": "Das hat nicht geklappt. Versuchen Sie es erneut.",
+      "expired": "Ihre Sitzung ist abgelaufen. Ihr Text bleibt erhalten.",
+      "empty_comment": "Schreiben Sie zuerst etwas.",
+      "comment_too_long": "Der Kommentar ist zu lang: höchstens {max} Zeichen.",
+      "comments_closed": "Die Kommentare zu diesem Artikel wurden geschlossen.",
+      "comment_not_found": "Den Kommentar gibt es nicht mehr.",
+      "too_many_waiting": "Es warten schon {max} Ihrer Kommentare auf Freigabe. Bitte warten Sie, bis sie gelesen wurden.",
+      "too_fast": "Sie haben in kurzer Zeit mehrere Kommentare geschrieben. Warten Sie einige Minuten.",
+      "already_decided": "Jemand anders hat über diesen Kommentar bereits entschieden.",
+      "invalid_name": "Wählen Sie einen Namen mit 2 bis 60 Zeichen, keine E-Mail- oder Webadresse."
+    }
   },
   "NotificationSettings": {
     "title": "Benachrichtigungseinstellungen",
@@ -746,7 +804,7 @@
     "intro": "Wählen Sie, welche Benachrichtigungen Sie auch auf dem Telefon und per E-Mail erhalten. Die Glocke zeigt immer alles.",
     "kind": "Benachrichtigung",
     "save": "Speichern",
-    "saving": "Wird gespeichert…",
+    "saving": "Wird gespeichert\u2026",
     "saved": "Gespeichert.",
     "partly": "Einige dieser Benachrichtigungen betreffen Sie nicht mehr, daher wurden Ihre Einstellungen dafür nicht gespeichert.",
     "failed": "Die Einstellungen konnten nicht gespeichert werden. Ihre Auswahl ist noch da: Versuchen Sie es erneut.",
@@ -758,6 +816,18 @@
       "email": "E-Mail"
     },
     "kinds": {
+      "comments_waiting": {
+        "label": "Kommentare zur Freigabe",
+        "hint": "Ein Kommentar wartet auf Ihre Freigabe"
+      },
+      "comments": {
+        "label": "Kommentare zu meinen Artikeln",
+        "hint": "Ein neuer Kommentar zu einem Artikel von Ihnen"
+      },
+      "comment_replies": {
+        "label": "Antworten auf meine Kommentare",
+        "hint": "Jemand antwortet auf Ihren Kommentar, oder er wird freigegeben"
+      },
       "decisions": {
         "label": "Vorschläge und Entscheidungen",
         "hint": "Neue Vorschläge und Empfehlungen, erfasste Entscheidungen, von einem Administrator veröffentlichte Projekte"
@@ -844,7 +914,7 @@
     "conflict": "Dieser Browser enthält nicht gespeicherte Änderungen vom <when></when>, aber der Artikel wurde seitdem gespeichert, vielleicht auf einem anderen Gerät.",
     "useUnsaved": "Nicht gespeicherte Änderungen verwenden",
     "discard": "Nicht gespeicherte Änderungen verwerfen",
-    "saving": "Wird gespeichert…",
+    "saving": "Wird gespeichert\u2026",
     "update": "Änderungen speichern",
     "saved": "Gespeichert.",
     "queued": "Übersetzungen eingereiht: {langs}.",
@@ -940,7 +1010,7 @@
     "conflict": "Dieser Browser enthält nicht gespeicherte Änderungen vom <when></when>, aber die Veranstaltung wurde seitdem gespeichert, vielleicht auf einem anderen Gerät.",
     "useUnsaved": "Nicht gespeicherte Änderungen verwenden",
     "discard": "Nicht gespeicherte Änderungen verwerfen",
-    "saving": "Wird gespeichert…",
+    "saving": "Wird gespeichert\u2026",
     "update": "Änderungen speichern",
     "saved": "Gespeichert.",
     "queued": "Übersetzungen eingereiht: {langs}.",

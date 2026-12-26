@@ -254,8 +254,6 @@
     "publishedOnSubstack": "Originally published on <link>Substack</link>.",
     "share": "Share this post",
     "shareNative": "Share",
-    "comments": "Comments",
-    "commentsComingSoon": "Comments are coming soon.",
     "substackBadge": "Substack",
     "inEnglish": "In English",
     "newsletterHeading": "Get our newsletter",
@@ -400,7 +398,7 @@
     "edited": "edited",
     "cancel": "Cancel",
     "save": "Save",
-    "saving": "Saving…",
+    "saving": "Saving\u2026",
     "edit": "Edit",
     "submission": {
       "heading": "Submission",
@@ -724,7 +722,7 @@
   },
   "Notices": {
     "title": "Notifications",
-    "intro": "New articles in your language, translations of your content and, for council members, activity on the submissions under review.",
+    "intro": "New articles in your language, comments, translations of your content and, for council members, activity on the submissions under review.",
     "newArticle": "New article: \"{title}\"",
     "failed": "\"{title}\" could not be translated into {language}",
     "complete": "{count, plural, one {\"{title}\" is now translated into {count} language} other {\"{title}\" is now translated into all {count} languages}}",
@@ -737,7 +735,67 @@
     "removeHint": "Removing a notification only clears it from your list. The review, discussion or article is not affected, and other members still see theirs.",
     "pagination": "Pages",
     "newer": "Newer",
-    "older": "Older"
+    "older": "Older",
+    "commentWaiting": "{name} commented on \"{title}\". The comment waits for your approval.",
+    "commentPosted": "{name} commented on your article \"{title}\"",
+    "commentReply": "{name} answered your comment on \"{title}\"",
+    "commentApproved": "Your comment on \"{title}\" was approved and is now public",
+    "someone": "Someone"
+  },
+  "Comments": {
+    "title": "Comments",
+    "titleCount": "Comments ({count})",
+    "loading": "Loading comments…",
+    "loadFailed": "The comments could not be loaded.",
+    "tryAgain": "Try again",
+    "empty": "No comments yet.",
+    "closed": "Comments on this article are closed.",
+    "signIn": "Sign in to comment",
+    "author": "Author",
+    "formerMember": "Former member",
+    "deletedComment": "Comment deleted",
+    "waiting": "Waiting for approval",
+    "answering": "Answering {name}",
+    "reply": "Reply",
+    "replyTo": "Reply to {name}",
+    "write": "Write a comment",
+    "hint": "A first comment is published once it has been approved.",
+    "post": "Post",
+    "posting": "Posting…",
+    "cancel": "Cancel",
+    "length": "{count} of {max} characters",
+    "published": "Your comment has been published.",
+    "sentForApproval": "Thank you. Your comment will be public once it has been approved.",
+    "gone": "This comment is no longer there.",
+    "nameTitle": "Choose the name shown with your comments",
+    "nameHint": "Everyone can see it. Your email address is never shown.",
+    "name": "Public name",
+    "saveName": "Save name",
+    "nameSaved": "Your name has been saved. You can write your comment now.",
+    "approve": "Approve",
+    "reject": "Reject",
+    "spam": "Spam",
+    "delete": "Delete",
+    "confirmDelete": "Delete this comment?",
+    "actionFor": "{action}: comment by {name}",
+    "done": {
+      "approve": "The comment is now public.",
+      "reject": "The comment was rejected.",
+      "spam": "The comment was marked as spam.",
+      "delete": "The comment was deleted."
+    },
+    "errors": {
+      "generic": "That did not work. Try again.",
+      "expired": "Your session has expired. What you wrote is kept.",
+      "empty_comment": "Write something first.",
+      "comment_too_long": "The comment is too long: at most {max} characters.",
+      "comments_closed": "Comments on this article have been closed.",
+      "comment_not_found": "The comment is no longer there.",
+      "too_many_waiting": "You already have {max} comments waiting for approval. Wait until they have been read.",
+      "too_fast": "You have written several comments in a short time. Wait a few minutes.",
+      "already_decided": "Someone else has already decided about this comment.",
+      "invalid_name": "Choose a name of 2 to 60 characters, not an email or web address."
+    }
   },
   "NotificationSettings": {
     "title": "Notification settings",
@@ -746,7 +804,7 @@
     "intro": "Choose which notifications also reach your phone and your email. The bell always shows everything.",
     "kind": "Notification",
     "save": "Save",
-    "saving": "Saving…",
+    "saving": "Saving\u2026",
     "saved": "Saved.",
     "partly": "Some of these notifications no longer apply to you, so your choices for them were not saved.",
     "failed": "The settings could not be saved. Your choices are still here: try again.",
@@ -758,6 +816,18 @@
       "email": "Email"
     },
     "kinds": {
+      "comments_waiting": {
+        "label": "Comments to approve",
+        "hint": "A comment waits for your approval"
+      },
+      "comments": {
+        "label": "Comments on my articles",
+        "hint": "A new comment on an article you wrote"
+      },
+      "comment_replies": {
+        "label": "Answers to my comments",
+        "hint": "Someone answers your comment, or it is approved"
+      },
       "decisions": {
         "label": "Submissions and decisions",
         "hint": "New submissions and referrals, recorded decisions, projects published by an administrator"
@@ -844,7 +914,7 @@
     "conflict": "This browser has unsaved changes from <when></when>, but the article has been saved since then, perhaps on another device.",
     "useUnsaved": "Use the unsaved changes",
     "discard": "Discard the unsaved changes",
-    "saving": "Saving…",
+    "saving": "Saving\u2026",
     "update": "Save changes",
     "saved": "Saved.",
     "queued": "Translations have been queued: {langs}.",
@@ -940,7 +1010,7 @@
     "conflict": "This browser has unsaved changes from <when></when>, but the event has been saved since then, perhaps on another device.",
     "useUnsaved": "Use the unsaved changes",
     "discard": "Discard the unsaved changes",
-    "saving": "Saving…",
+    "saving": "Saving\u2026",
     "update": "Save changes",
     "saved": "Saved.",
     "queued": "Translations have been queued: {langs}.",

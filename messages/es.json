@@ -254,8 +254,6 @@
     "publishedOnSubstack": "Publicado originalmente en <link>Substack</link>.",
     "share": "Compartir este artículo",
     "shareNative": "Compartir",
-    "comments": "Comentarios",
-    "commentsComingSoon": "Los comentarios estarán disponibles próximamente.",
     "substackBadge": "Substack",
     "inEnglish": "En inglés",
     "newsletterHeading": "Reciba nuestro boletín",
@@ -400,7 +398,7 @@
     "edited": "editado",
     "cancel": "Cancelar",
     "save": "Guardar",
-    "saving": "Guardando…",
+    "saving": "Guardando\u2026",
     "edit": "Editar",
     "submission": {
       "heading": "Propuesta",
@@ -724,7 +722,7 @@
   },
   "Notices": {
     "title": "Notificaciones",
-    "intro": "Los nuevos artículos en tu idioma, las traducciones de tu contenido y, para los miembros de los consejos, la actividad de las propuestas en revisión.",
+    "intro": "Los nuevos artículos en tu idioma, los comentarios, las traducciones de tu contenido y, para los miembros de los consejos, la actividad de las propuestas en revisión.",
     "newArticle": "Nuevo artículo: «{title}»",
     "failed": "No se pudo traducir «{title}» al {language}",
     "complete": "{count, plural, one {«{title}» ya está traducido a {count} idioma} other {«{title}» ya está traducido a los {count} idiomas}}",
@@ -737,7 +735,67 @@
     "removeHint": "Quitar una notificación solo la elimina de tu lista. La revisión, la discusión o el artículo no cambian, y los demás miembros siguen viendo las suyas.",
     "pagination": "Páginas",
     "newer": "Más recientes",
-    "older": "Más antiguas"
+    "older": "Más antiguas",
+    "commentWaiting": "{name} ha comentado \"{title}\". El comentario espera tu aprobación.",
+    "commentPosted": "{name} ha comentado tu artículo \"{title}\"",
+    "commentReply": "{name} ha respondido a tu comentario sobre \"{title}\"",
+    "commentApproved": "Tu comentario sobre \"{title}\" ha sido aprobado y ya es público",
+    "someone": "Alguien"
+  },
+  "Comments": {
+    "title": "Comentarios",
+    "titleCount": "Comentarios ({count})",
+    "loading": "Cargando comentarios…",
+    "loadFailed": "No se han podido cargar los comentarios.",
+    "tryAgain": "Reintentar",
+    "empty": "Todavía no hay comentarios.",
+    "closed": "Los comentarios de este artículo están cerrados.",
+    "signIn": "Inicia sesión para comentar",
+    "author": "Autor",
+    "formerMember": "Antiguo miembro",
+    "deletedComment": "Comentario eliminado",
+    "waiting": "Pendiente de aprobación",
+    "answering": "En respuesta a {name}",
+    "reply": "Responder",
+    "replyTo": "Responder a {name}",
+    "write": "Escribe un comentario",
+    "hint": "El primer comentario se publica una vez aprobado.",
+    "post": "Publicar",
+    "posting": "Publicando…",
+    "cancel": "Cancelar",
+    "length": "{count} de {max} caracteres",
+    "published": "Tu comentario se ha publicado.",
+    "sentForApproval": "Gracias. Tu comentario será público una vez aprobado.",
+    "gone": "Este comentario ya no está.",
+    "nameTitle": "Elige el nombre que aparecerá con tus comentarios",
+    "nameHint": "Todos pueden verlo. Tu dirección de correo nunca se muestra.",
+    "name": "Nombre público",
+    "saveName": "Guardar nombre",
+    "nameSaved": "Tu nombre se ha guardado. Ya puedes escribir tu comentario.",
+    "approve": "Aprobar",
+    "reject": "Rechazar",
+    "spam": "Spam",
+    "delete": "Eliminar",
+    "confirmDelete": "¿Eliminar este comentario?",
+    "actionFor": "{action}: comentario de {name}",
+    "done": {
+      "approve": "El comentario ya es público.",
+      "reject": "El comentario se ha rechazado.",
+      "spam": "El comentario se ha marcado como spam.",
+      "delete": "El comentario se ha eliminado."
+    },
+    "errors": {
+      "generic": "No ha funcionado. Inténtalo de nuevo.",
+      "expired": "Tu sesión ha caducado. Lo que has escrito se conserva.",
+      "empty_comment": "Escribe algo primero.",
+      "comment_too_long": "El comentario es demasiado largo: como máximo {max} caracteres.",
+      "comments_closed": "Se han cerrado los comentarios de este artículo.",
+      "comment_not_found": "El comentario ya no está.",
+      "too_many_waiting": "Ya tienes {max} comentarios pendientes de aprobación. Espera a que se lean.",
+      "too_fast": "Has escrito varios comentarios en poco tiempo. Espera unos minutos.",
+      "already_decided": "Otra persona ya ha decidido sobre este comentario.",
+      "invalid_name": "Elige un nombre de 2 a 60 caracteres, no una dirección de correo o web."
+    }
   },
   "NotificationSettings": {
     "title": "Configuración de notificaciones",
@@ -746,7 +804,7 @@
     "intro": "Elige qué notificaciones recibes también en el teléfono y por correo electrónico. La campana siempre lo muestra todo.",
     "kind": "Notificación",
     "save": "Guardar",
-    "saving": "Guardando…",
+    "saving": "Guardando\u2026",
     "saved": "Guardado.",
     "partly": "Algunas de estas notificaciones ya no te corresponden, por lo que no se guardaron tus opciones para ellas.",
     "failed": "No se pudo guardar la configuración. Tus opciones siguen aquí: inténtalo de nuevo.",
@@ -758,6 +816,18 @@
       "email": "Correo"
     },
     "kinds": {
+      "comments_waiting": {
+        "label": "Comentarios por aprobar",
+        "hint": "Un comentario espera tu aprobación"
+      },
+      "comments": {
+        "label": "Comentarios en mis artículos",
+        "hint": "Un nuevo comentario en un artículo tuyo"
+      },
+      "comment_replies": {
+        "label": "Respuestas a mis comentarios",
+        "hint": "Alguien responde a tu comentario, o se aprueba"
+      },
       "decisions": {
         "label": "Propuestas y decisiones",
         "hint": "Nuevas propuestas y recomendaciones, decisiones registradas, proyectos publicados por un administrador"
@@ -844,7 +914,7 @@
     "conflict": "Este navegador conserva cambios sin guardar del <when></when>, pero el artículo se ha guardado desde entonces, quizá en otro dispositivo.",
     "useUnsaved": "Usar los cambios sin guardar",
     "discard": "Descartar los cambios sin guardar",
-    "saving": "Guardando…",
+    "saving": "Guardando\u2026",
     "update": "Guardar cambios",
     "saved": "Guardado.",
     "queued": "Traducciones puestas en cola: {langs}.",
@@ -940,7 +1010,7 @@
     "conflict": "Este navegador conserva cambios sin guardar del <when></when>, pero el evento se ha guardado desde entonces, quizá en otro dispositivo.",
     "useUnsaved": "Usar los cambios sin guardar",
     "discard": "Descartar los cambios sin guardar",
-    "saving": "Guardando…",
+    "saving": "Guardando\u2026",
     "update": "Guardar cambios",
     "saved": "Guardado.",
     "queued": "Traducciones puestas en cola: {langs}.",

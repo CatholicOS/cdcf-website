@@ -14,9 +14,9 @@ const links = (text: string) =>
 describe('commentParts', () => {
   it('leaves the punctuation around an address as text', () => {
     expect(commentParts('see https://a.org/x_(y), ok.')).toEqual([
-      { text: 'see ' },
-      { text: 'https://a.org/x_(y)', href: 'https://a.org/x_(y)' },
-      { text: ', ok.' },
+      { text: 'see ', at: 0 },
+      { text: 'https://a.org/x_(y)', at: 4, href: 'https://a.org/x_(y)' },
+      { text: ', ok.', at: 23 },
     ])
     expect(links('(https://a.org/x) "http://b.org"')).toEqual([
       'https://a.org/x',
@@ -26,7 +26,7 @@ describe('commentParts', () => {
 
   it.each(['javascript:alert(1)', 'www.a.org', 'https://', 'a < b'])(
     'keeps %s as text',
-    (text) => expect(commentParts(text)).toEqual([{ text }])
+    (text) => expect(commentParts(text)).toEqual([{ text, at: 0 }])
   )
 
   it('loses nothing', () => {
