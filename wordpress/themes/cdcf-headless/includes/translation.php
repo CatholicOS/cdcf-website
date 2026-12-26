@@ -443,7 +443,7 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
                 strpos($key, 'acf_') === 0
                 && !in_array($field_name, CDCF_NON_TRANSLATABLE_ACF_FIELDS, true)
             ) {
-                update_field($field_name, $value, $post_id);
+                update_field($field_name, wp_slash($value), $post_id);
             }
         }
     }

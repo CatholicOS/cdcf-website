@@ -544,23 +544,25 @@ final class ProcessTranslationTest extends TestCase
             ],
         ]);
         Functions\when('cdcf_openai_translate')->justReturn([
-            'acf_description' => '<p>Descrizione tradotta.</p>',
+            'acf_description' => '<p>Descrizione \\ tradotta.</p>',
         ]);
 
         $fieldWrites = [];
         Functions\when('update_field')->alias(
             function (string $field, $value, int $post_id) use (&$fieldWrites): bool {
-                $fieldWrites[$field] = $value;
+                // As ACF stores it, which removes one level of slashes.
+                $fieldWrites[$field] = is_string($value) ? stripslashes($value) : $value;
                 return true;
             }
         );
+        Functions\when('wp_slash')->alias('addslashes');
         $this->allowAllFunctionsToExist();
 
         $result = cdcf_process_translation(99, 100, 'it');
 
         $this->assertTrue($result);
         $this->assertSame(
-            '<p>Descrizione tradotta.</p>',
+            '<p>Descrizione \\ tradotta.</p>',
             $fieldWrites['description']
         );
         // Non-translatable image field copies over from source (since
