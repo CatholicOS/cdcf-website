@@ -344,6 +344,7 @@ require_once __DIR__ . '/../includes/substack-authors.php';
 require_once __DIR__ . '/../includes/private-avatar.php';
 require_once __DIR__ . '/../includes/comments/lockdown.php';
 require_once __DIR__ . '/../includes/comments/comments.php';
+require_once __DIR__ . '/../includes/comments/notices.php';
 // Pin the expected-audience allow-list BEFORE loading zitadel-bearer.php
 // so its `defined() || define(..., '')` default no-ops. Tests reference
 // the prod value via ZitadelBearerTest::TEST_EXPECTED_AUD when minting

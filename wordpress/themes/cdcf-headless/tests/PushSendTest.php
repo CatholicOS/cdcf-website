@@ -440,11 +440,26 @@ final class PushSendTest extends TestCase
         unset($GLOBALS['wpdb']);
     }
 
+    public function test_a_comment_push_has_its_own_tag_and_is_sent_only_while_true(): void
+    {
+        $row = ['kind' => 'comment_reply', 'data' => json_encode(['comment' => 5, 'title' => 'Hello', 'link' => 'http://localhost:3000/it/x#comment-5'])];
+        foreach (['1', 'trash'] as $approved) {
+            Functions\when('get_comment')->justReturn(new WP_Comment(['comment_approved' => $approved]));
+            $this->noticeSetup('it', $row);
+            $payloads[] = cdcf_push_notice_payload(3, 11);
+        }
+        $this->assertSame('notice-comment_reply-77-5', $payloads[0]['tag']);
+        $this->assertSame('http://localhost:3000/it/x#comment-5', $payloads[0]['url']);
+        $this->assertNull($payloads[1]);
+        unset($GLOBALS['wpdb']);
+    }
+
     public function test_notice_labels_cover_every_kind_and_language(): void
     {
         $labels = cdcf_push_notice_labels();
         foreach (['en', 'it', 'es', 'fr', 'pt', 'de'] as $lang) {
-            foreach (['new_article', 'translation_complete', 'translation_failed'] as $kind) {
+            foreach (['new_article', 'translation_complete', 'translation_failed', ...CDCF_COMMENT_NOTICES] as $kind) {
+                $this->assertContains($kind, cdcf_push_notice_kinds());
                 $this->assertNotEmpty($labels[$lang][$kind] ?? '', "$kind/$lang");
             }
         }
