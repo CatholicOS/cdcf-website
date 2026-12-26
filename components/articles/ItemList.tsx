@@ -36,12 +36,7 @@ export function ItemList<Item extends MyArticle>({
       ) : (
         <ul className="divide-y divide-gray-200 rounded-md border border-gray-200">
           {items.map((item) => (
-            <Row
-              key={item.id}
-              item={item}
-              kind={kind}
-              note={note?.(item)}
-            />
+            <Row key={item.id} item={item} kind={kind} note={note?.(item)} />
           ))}
         </ul>
       )}
