@@ -979,6 +979,7 @@ add_action('transition_post_status', 'cdcf_schedule_publish_job', 20, 3);
 add_action('transition_post_status', 'cdcf_translate_on_publish', 30, 3);
 add_action('transition_post_status', 'cdcf_remember_public_article', 10, 3);
 add_filter('wp_unique_post_slug', 'cdcf_event_slug', 10, 5);
+add_filter('graphql_pre_resolve_field', 'cdcf_hide_unpublished_event_version', 10, 7);
 add_filter('wp_insert_post_empty_content', 'cdcf_allow_empty_draft', 10, 2);
 
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);

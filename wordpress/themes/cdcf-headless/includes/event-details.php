@@ -209,7 +209,7 @@ function cdcf_write_event_detail(string $name, string $field, mixed $value, int 
     if (get_field($field, $id, false) === $stored) {
         return true;
     }
-    update_field('field_event_' . $field, $stored, $id);
+    update_field('field_event_' . $field, wp_slash($stored), $id);
     return cdcf_read_event_detail($name, $field, $id) === cdcf_event_detail_value($name, $value);
 }
 
@@ -285,4 +285,17 @@ function cdcf_link_new_versions($source, array $new_ids, string $source_lang, ca
     return $failed === null
         ? new WP_Error('article_busy', 'The event is being saved by another request.', ['status' => 409])
         : ($failed ?: null);
+}
+
+/**
+ * Filter for `graphql_pre_resolve_field`: a version that is not public is no
+ * version to those who may not read it. GraphQL would answer an error for each
+ * of its details, and the website then shows neither the event nor its list.
+ */
+function cdcf_hide_unpublished_event_version(mixed $nil, mixed $source, mixed $args, mixed $context, mixed $info, string $type, string $field): mixed {
+    if ($field !== 'translation' || !in_array($type, ['Event', 'EventSeries'], true)) {
+        return $nil;
+    }
+    $id = (int) (pll_get_post_translations((int) $source->ID)[$args['language'] ?? ''] ?? 0);
+    return $id > 0 && get_post_status($id) !== 'publish' && !current_user_can('read_post', $id) ? null : $nil;
 }

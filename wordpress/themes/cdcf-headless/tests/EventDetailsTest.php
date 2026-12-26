@@ -48,6 +48,7 @@ final class EventDetailsTest extends TestCase
         Functions\when('__')->returnArg(1);
         Functions\when('is_wp_error')->alias(static fn ($v): bool => $v instanceof WP_Error);
         Functions\when('sanitize_text_field')->alias(static fn ($v): string => trim(strip_tags((string) $v)));
+        Functions\when('wp_slash')->alias(static fn ($v) => is_string($v) ? addslashes($v) : $v);
         Functions\when('absint')->alias(static fn ($v): int => abs((int) $v));
         Functions\when('esc_url_raw')->alias(
             static fn (string $url): string => preg_match('#^https?://#', $url) ? $url : ''
@@ -72,6 +73,8 @@ final class EventDetailsTest extends TestCase
         Functions\when('get_field')->alias(fn (string $name, int $id) => $this->fields[$id][$name] ?? null);
         Functions\when('update_field')->alias(function (string $key, $value, int $id): bool {
             $name = (string) preg_replace('/^field_event_/', '', $key);
+            // As ACF stores it, which removes one level of slashes.
+            $value = is_string($value) ? stripslashes($value) : $value;
             if (in_array($id, $this->broken, true)) {
                 return false;
             }
@@ -146,6 +149,43 @@ final class EventDetailsTest extends TestCase
         $this->assertTrue($this->write());
 
         $this->assertEquals(self::DETAILS, cdcf_event_details(20));
+    }
+
+    public function test_keeps_a_backslash_and_quotes(): void
+    {
+        $this->assertTrue($this->write(['venue_name' => 'Sala "A" \\ B']));
+
+        $this->assertSame('Sala "A" \\ B', cdcf_event_details(20)['venue_name']);
+    }
+
+    // ─── What visitors read ────────────────────────────────────────────
+
+    /** Its details would be errors, and the website would show no event. */
+    public function test_a_translation_not_public_is_none_to_visitors(): void
+    {
+        $nil = new stdClass();
+        $may = false;
+        Functions\when('current_user_can')->alias(static function () use (&$may): bool {
+            return $may;
+        });
+        $read = static fn (string $type = 'Event', string $field = 'translation') => cdcf_hide_unpublished_event_version(
+            $nil,
+            (object) ['ID' => 20],
+            ['language' => 'en'],
+            null,
+            null,
+            $type,
+            $field
+        );
+        $this->assertSame($nil, $read());
+
+        $this->status[10] = 'draft';
+        $this->assertNull($read());
+        $this->assertNull($read('EventSeries'));
+        $this->assertSame($nil, $read('Post'));
+        $this->assertSame($nil, $read('Event', 'title'));
+        $may = true;
+        $this->assertSame($nil, $read(), 'a preview may read it');
     }
 
     // ─── Cleaning a request ────────────────────────────────────────────
