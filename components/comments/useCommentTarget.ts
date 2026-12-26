@@ -24,8 +24,9 @@ export function useCommentTarget(
     if (!id) return
     const target = document.getElementById(id)
     stop.current?.()
-    if (target) stop.current = scrollAndFlash(target)
-    else onGone()
+    if (!target) return onGone()
+    target.focus({ preventScroll: true })
+    stop.current = scrollAndFlash(target)
   }, [ready, followed, onGone])
 
   useEffect(() => {

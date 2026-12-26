@@ -538,7 +538,7 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
 - Create comments with `wp_insert_comment()` only. Every other way is refused
   (`includes/comments/lockdown.php`, `403 comments_on_website`): the form, REST
   and GraphQL mutations, XML-RPC, pingbacks and replies on wp-admin's Comments
-  screen. WordPress's own comment lists are for users with `moderate_comments`,
+  screen. A comment's text is changed by moderators in wp-admin only. WordPress's own comment lists are for users with `moderate_comments`,
   and there are no comment feeds.
 - Decisions on wp-admin's Comments screen have the same effects, as notices hang
   on `transition_comment_status` (`includes/comments/notices.php`). A decision

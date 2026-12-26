@@ -28,12 +28,22 @@ const kept = {
   },
 }
 
+/** The text of this form, and after it that of one whose place is gone. */
+function keptText(key: string, orphan?: string): string {
+  if (!orphan) return kept.read(key)
+  const text = [kept.read(key), kept.read(orphan)].filter(Boolean).join('\n\n')
+  kept.write(key, text)
+  kept.write(orphan, '')
+  return text
+}
+
 export type PostResult =
   { ok: true } | { ok: false; status: number; code?: string }
 
 /** Write a comment, or an answer when `onCancel` is given. */
 export function CommentForm({
   storageKey,
+  orphanKey,
   textId,
   label,
   hint,
@@ -42,6 +52,8 @@ export function CommentForm({
   onCancel,
 }: {
   storageKey: string
+  /** Where the text of an answer is kept whose comment is gone. */
+  orphanKey?: string
   textId: string
   label: string
   hint?: string
@@ -52,7 +64,7 @@ export function CommentForm({
   const t = useTranslations('Comments')
   const hintId = useId()
   // Rendered only in the browser, once the conversation is loaded.
-  const [text, setText] = useState(() => kept.read(storageKey))
+  const [text, setText] = useState(() => keptText(storageKey, orphanKey))
   const [error, setError] = useState<CommentErrorKey | null>(null)
   const [posting, setPosting] = useState(false)
   const busy = useRef(false)

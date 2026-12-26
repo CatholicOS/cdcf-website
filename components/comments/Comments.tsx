@@ -28,8 +28,15 @@ const replyId = (id: number) => `answer-comment-${id}`
 export default function Comments({ postId }: { postId: number }) {
   const t = useTranslations('Comments')
   const { data, failed, load, run } = useConversation(postId)
-  /** The comment being answered; 0 while none is. */
-  const [replyTo, setReplyTo] = useState(0)
+  /** The comment chosen to be answered; 0 while none is. */
+  const [chosen, setReplyTo] = useState(0)
+  // One that has gone meanwhile can't be answered: its text moves to the form
+  // for a new comment.
+  const replyTo = data?.comments.some(
+    (c) => c.id === chosen && !c.deleted && !c.waiting
+  )
+    ? chosen
+    : 0
   const [message, setMessage] = useState('')
   const [problem, setProblem] = useState<{
     id: number
@@ -44,9 +51,15 @@ export default function Comments({ postId }: { postId: number }) {
   useEffect(() => {
     if (focus) (document.getElementById(focus.id) ?? heading.current)?.focus()
   }, [focus])
-  const onGone = useCallback(() => setMessage(t('gone')), [t])
+  // A visitor isn't shown what waits for approval.
+  const visitor = data !== null && !data.can.write
+  const onGone = useCallback(
+    () => setMessage(visitor ? t('notPublic') : t('gone')),
+    [t, visitor]
+  )
   useCommentTarget(data !== null, load, onGone)
 
+  const storageKey = (id: number) => `cdcf_comment_${postId}_${id}`
   const answer = (id: number) => {
     setMessage('')
     setReplyTo(id)
@@ -70,11 +83,11 @@ export default function Comments({ postId }: { postId: number }) {
       setReplyTo(0)
     } else if (
       result.code === 'comments_closed' ||
+      result.code === 'comment_not_found' ||
       result.code === 'name_needed'
     ) {
       // The form gives way to what is now the case; its text is kept.
-      if (result.code === 'comments_closed')
-        setMessage(t('errors.comments_closed'))
+      if (result.code !== 'name_needed') setMessage(t(`errors.${result.code}`))
       await load()
     }
     return result
@@ -101,7 +114,6 @@ export default function Comments({ postId }: { postId: number }) {
       setMessage(t(`errors.${error}`))
       await load()
     }
-    if (replyTo === comment.id) setReplyTo(0)
     setFocus(`comment-${comment.id}`)
   }
 
@@ -117,7 +129,8 @@ export default function Comments({ postId }: { postId: number }) {
     ) : (
       <CommentForm
         key={replyTo}
-        storageKey={`cdcf_comment_${postId}_${replyTo}`}
+        storageKey={storageKey(replyTo)}
+        orphanKey={chosen === replyTo ? undefined : storageKey(chosen)}
         textId={textId(replyTo)}
         label={label}
         hint={data?.can.moderate ? undefined : t('hint')}

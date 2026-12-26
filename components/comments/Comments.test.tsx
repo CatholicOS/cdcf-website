@@ -341,6 +341,46 @@ describe('writing', () => {
   })
 })
 
+describe('an answer whose comment is gone', () => {
+  const area = (root: ParentNode) => root.querySelector('textarea')
+  const answering = async (root: ParentNode, text: string) => {
+    click(
+      root.querySelector('[aria-label="Reply to Rita"]') as HTMLButtonElement
+    )
+    await settle()
+    typeInto(area(root) as HTMLTextAreaElement, text)
+  }
+
+  it('moves to the main form with its text', async () => {
+    says(talk([comment({ id: 1 }), comment({ id: 2, name: 'Me', mine: true })]))
+    says(talk([]))
+    const root = await show()
+    await answering(root, 'My answer')
+    await press(root, 'Delete')
+    await press(root, 'Delete')
+    expect(root.querySelector('#comment-1')).toBeNull()
+    expect(area(root)?.value).toBe('My answer')
+
+    await press(root, 'Post')
+    expect(requests().at(-1)).toEqual([
+      'POST',
+      '/api/article-comments/5',
+      { text: 'My answer', reply_to: 0 },
+    ])
+  })
+
+  it('does so when the answer is refused for that reason', async () => {
+    says(talk([comment({ id: 1 })]))
+    says({ error: 'comment_not_found' }, 404)
+    says(talk([]))
+    const root = await show()
+    await answering(root, 'My answer')
+    await press(root, 'Post')
+    expect(status(root)).toBe('The comment is no longer there.')
+    expect(area(root)?.value).toBe('My answer')
+  })
+})
+
 describe('moderating', () => {
   const buttons = (root: ParentNode, id: number) =>
     [...root.querySelectorAll(`#comment-${id} button`)].map(
@@ -449,6 +489,7 @@ describe('arriving from a notice', () => {
     says(talk([comment({ id: 1 }), comment({ id: 2 })]))
     await show()
     expect(scrolled()).toEqual(['comment-2'])
+    expect(document.activeElement?.id).toBe('comment-2')
   })
 
   it('loads again for a newer comment on the same page', async () => {
@@ -467,6 +508,13 @@ describe('arriving from a notice', () => {
     says(talk([comment({ id: 1 })]))
     const root = await show()
     expect(status(root)).toBe('This comment is no longer there.')
+  })
+
+  it('asks a visitor to sign in, for it may wait for approval', async () => {
+    window.location.hash = '#comment-9'
+    says(talk([comment({ id: 1 })], { can: { write: false, moderate: false } }))
+    const root = await show()
+    expect(status(root)).toBe('This comment isn’t public. Sign in to see it.')
   })
 
   it('leaves other addresses alone', async () => {
