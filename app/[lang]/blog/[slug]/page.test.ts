@@ -19,7 +19,6 @@ vi.mock('next-intl/server', () => ({
 vi.mock('next/navigation', () => ({ notFound: vi.fn() }))
 vi.mock('@/src/i18n/navigation', () => ({ Link: () => null }))
 vi.mock('@/components/blog/ShareButtons', () => ({ default: () => null }))
-vi.mock('@/components/blog/DisqusComments', () => ({ default: () => null }))
 
 import { isValidElement, type ReactNode } from 'react'
 import TagLinks from '@/components/blog/TagLinks'

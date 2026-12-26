@@ -17,7 +17,6 @@ import { activePreviewId } from '@/lib/wordpress/preview'
 import { stripHtml } from '@/lib/strip-html'
 import { Link } from '@/src/i18n/navigation'
 import ShareButtons from '@/components/blog/ShareButtons'
-import DisqusComments from '@/components/blog/DisqusComments'
 import TranslationNote from '@/components/blog/TranslationNote'
 import SubstackNote from '@/components/blog/SubstackNote'
 import TagLinks from '@/components/blog/TagLinks'
@@ -236,8 +235,11 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         {/* Share buttons */}
         <ShareButtons title={post.title} />
 
-        {/* Disqus comments */}
-        <DisqusComments slug={slug} title={post.title} />
+        <div className="mt-12">
+          <h3 className="cdcf-heading text-xl">{t('comments')}</h3>
+          <div className="cdcf-divider" />
+          <p className="text-gray-500">{t('commentsComingSoon')}</p>
+        </div>
       </div>
     </article>
   )
