@@ -174,16 +174,19 @@ function cdcf_comment_notice_still_true(string $kind, array $data, int $user_id)
 }
 
 /**
- * Add the writer's present name to a list of notices.
+ * Add the writer's present name to a list of notices: of a comment that is not
+ * public only for its moderators, as the reader may no longer be one.
  *
  * @param list<array<string, mixed>> $items
  * @return list<array<string, mixed>>
  */
-function cdcf_comment_notice_names(array $items): array {
+function cdcf_comment_notice_names(array $items, int $reader): array {
     foreach ($items as &$item) {
         if (in_array($item['kind'], CDCF_COMMENT_NOTICES, true)) {
             $comment = get_comment((int) ($item['data']['comment'] ?? 0));
-            $item['data']['name'] = $comment ? cdcf_public_name((int) $comment->user_id) : '';
+            $shown   = $comment && ($item['kind'] !== 'comment_waiting' || (string) $comment->comment_approved === '1'
+                || cdcf_can_moderate_comments($reader, (int) $comment->comment_post_ID));
+            $item['data']['name'] = $shown ? cdcf_public_name((int) $comment->user_id) : '';
         }
     }
     return $items;

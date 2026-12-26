@@ -147,6 +147,18 @@ final class CommentDecisionsTest extends CommentsTestCase
         $this->assertContains("get:cdcf_comment_decision_{$gone}", $this->db->locks);
     }
 
+    public function test_an_erasure_that_failed_is_tried_again_the_same_day(): void
+    {
+        $this->keepOptions();
+        $id = $this->comments->add(self::RITA, self::ARTICLE, 'spam', ['_wp_trash_meta_time' => '1']);
+        $this->comments->failDelete = true;
+        cdcf_erase_old_comments();
+        $this->assertSame('spam', $this->state($id));
+        $this->comments->failDelete = false;
+        cdcf_erase_old_comments();
+        $this->assertNull($this->state($id));
+    }
+
     public function test_one_without_a_time_is_erased_30_days_from_now(): void
     {
         $this->keepOptions();

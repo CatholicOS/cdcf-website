@@ -320,4 +320,13 @@ final class CommentsTest extends CommentsTestCase
         $this->assertSame([$sams], array_keys($this->comments->rows));
         $this->assertSame([], $this->userMeta[self::ANN]['_cdcf_comment_times'] ?? []);
     }
+
+    public function test_one_sent_while_an_earlier_one_became_spam_waits(): void
+    {
+        $this->comments->add(self::RITA, self::ARTICLE);
+        $this->comments->onInsert = fn() => $this->userMeta[self::RITA]['_cdcf_comments_distrusted'] = '1';
+        $this->assertSame('0', $this->write(self::RITA)->comment_approved);
+        $this->comments->onInsert = null;
+        $this->assertSame('1', $this->write(self::ANN)->comment_approved);
+    }
 }

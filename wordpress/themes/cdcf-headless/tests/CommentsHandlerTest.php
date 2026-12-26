@@ -114,6 +114,24 @@ final class CommentsHandlerTest extends CommentsTestCase
         $this->assertRefused(404, 'comment_not_found', cdcf_rest_comments_moderate($this->request(['id' => 99, 'action' => 'spam'])));
     }
 
+    /** The answer to a deletion is no way around a password or a withdrawal. */
+    #[TestWith(['secret', 'publish', 'publish', 0])]
+    #[TestWith(['', 'draft', 'draft', 0])]
+    #[TestWith(['', 'draft', 'publish', 1])]
+    public function test_deleting_shows_only_a_public_conversation(string $password, string $original, string $translation, int $seen): void
+    {
+        $this->comments->add(self::SAM, self::ARTICLE);
+        [$first, $second] = [$this->comments->add(self::RITA, self::ARTICLE), $this->comments->add(self::ANN, self::ARTICLE)];
+        $this->posts[self::ARTICLE]->post_password = $password;
+        $this->posts[self::ARTICLE]->post_status = $original;
+        $this->posts[self::ITALIAN]->post_status = $translation;
+        $this->me = self::RITA;
+        $this->assertCount($seen * 2, cdcf_rest_comments_delete($this->request(['id' => $first]))->get_data()['comments']);
+        $this->assertArrayNotHasKey($first, $this->comments->rows);
+        $this->me = self::ANN;
+        $this->assertCount(1, cdcf_rest_comments_delete($this->request(['id' => $second]))->get_data()['comments'], 'its author moderates it');
+    }
+
     public function test_the_public_name(): void
     {
         Functions\when('wp_update_user')->justReturn(9);

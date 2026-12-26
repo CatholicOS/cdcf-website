@@ -31,6 +31,20 @@ function cdcf_commented_article(int $post_id): int {
     return (get_post($original_id)->post_password ?? '') === '' ? $original_id : 0;
 }
 
+/** Whether a conversation is public by any version of its article, or this person moderates it. */
+function cdcf_may_read_conversation(int $user_id, int $original_id): bool {
+    if (cdcf_can_moderate_comments($user_id, $original_id)) {
+        return true;
+    }
+    $versions = function_exists('pll_get_post_translations') ? (array) pll_get_post_translations($original_id) : [];
+    foreach ([$original_id, ...array_values($versions)] as $post_id) {
+        if (cdcf_commented_article((int) $post_id) === $original_id) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** WordPress's "Allow comments" box on the original. */
 function cdcf_comments_open(int $original_id): bool {
     return (get_post($original_id)->comment_status ?? '') === 'open';
@@ -200,9 +214,9 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
         }
     }
 
-    $thread = $answered ? cdcf_comment_thread($answered) : 0;
-    $meta   = ['_cdcf_comment_lang' => $lang] + ($thread ? ['_cdcf_thread' => $thread, '_cdcf_answers' => $reply_to] : []);
-    $id     = wp_insert_comment([
+    $thread  = $answered ? cdcf_comment_thread($answered) : 0;
+    $meta    = ['_cdcf_comment_lang' => $lang] + ($thread ? ['_cdcf_thread' => $thread, '_cdcf_answers' => $reply_to] : []);
+    $comment = cdcf_insert_whole_comment([
         'comment_post_ID'      => $original_id,
         'comment_content'      => wp_slash($stored),
         'comment_approved'     => cdcf_comment_must_wait($user_id, $original_id, $text) ? 0 : 1,
@@ -217,19 +231,34 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
         'comment_agent'        => '',
         'comment_meta'         => $meta,
     ]);
-    $comment = $id ? get_comment($id) : null;
     if (!$comment) {
         return cdcf_comment_not_saved(500);
     }
-    // WordPress does not say when it could not store these.
-    foreach ($meta as $key => $value) {
-        if ((string) get_comment_meta((int) $id, $key, true) !== (string) $value) {
-            wp_delete_comment((int) $id, true);
-            return cdcf_comment_not_saved(500);
+    update_user_meta($user_id, '_cdcf_comment_times', [...$times, time()]);
+    return cdcf_hold_if_distrusted($comment, $text);
+}
+
+/** wp_insert_comment(), which does not say when it could not store the meta. */
+function cdcf_insert_whole_comment(array $data): ?WP_Comment {
+    $id = (int) wp_insert_comment($data);
+    foreach ($id ? $data['comment_meta'] : [] as $key => $value) {
+        if ((string) get_comment_meta($id, $key, true) !== (string) $value) {
+            wp_delete_comment($id, true);
+            return null;
         }
     }
-    update_user_meta($user_id, '_cdcf_comment_times', [...$times, time()]);
-    return $comment;
+    return $id ? get_comment($id) : null;
+}
+
+/** An earlier comment may have been marked as spam while this one was being stored. */
+function cdcf_hold_if_distrusted(WP_Comment $comment, string $text): WP_Comment {
+    wp_cache_delete((int) $comment->user_id, 'user_meta');
+    if ((string) $comment->comment_approved !== '1'
+        || !cdcf_comment_must_wait((int) $comment->user_id, (int) $comment->comment_post_ID, $text)) {
+        return $comment;
+    }
+    wp_set_comment_status((int) $comment->comment_ID, 'hold');
+    return cdcf_fresh_comment((int) $comment->comment_ID) ?? $comment;
 }
 
 /**
@@ -379,21 +408,24 @@ function cdcf_erase_old_comments(): void {
     if ((int) get_option('cdcf_old_comments_erased') > time() - DAY_IN_SECONDS) {
         return;
     }
-    update_option('cdcf_old_comments_erased', time());
+    $done = true;
     foreach (get_comments(['status' => ['spam', 'trash'], 'type' => 'comment', 'lang' => '', 'fields' => 'ids']) as $id) {
-        cdcf_with_comment_lock("cdcf_comment_decision_{$id}", static function () use ($id): void {
+        $done = cdcf_with_comment_lock("cdcf_comment_decision_{$id}", static function () use ($id): bool {
             // It may have been restored since the list was read.
             $comment = cdcf_fresh_comment((int) $id);
             if (!$comment || !in_array((string) $comment->comment_approved, ['spam', 'trash'], true)) {
-                return;
+                return true;
             }
             $decided = (int) get_comment_meta((int) $id, '_wp_trash_meta_time', true);
             if ($decided <= 0) {
-                update_comment_meta((int) $id, '_wp_trash_meta_time', (string) time());
-            } elseif ($decided < time() - 30 * DAY_IN_SECONDS) {
-                wp_delete_comment((int) $id, true);
+                return (bool) update_comment_meta((int) $id, '_wp_trash_meta_time', (string) time());
             }
-        });
+            return $decided >= time() - 30 * DAY_IN_SECONDS || wp_delete_comment((int) $id, true);
+        }) && $done;
+    }
+    // Last, so that one that failed or was interrupted is tried again soon.
+    if ($done) {
+        update_option('cdcf_old_comments_erased', time());
     }
 }
 
