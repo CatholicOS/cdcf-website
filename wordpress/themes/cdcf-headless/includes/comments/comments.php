@@ -201,11 +201,8 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
         $waiting += (string) $own->comment_approved === '0' ? 1 : 0;
         if ((int) $own->comment_post_ID === $original_id
             && $own->comment_content === $stored
-            // Else it is one that was stored in part and could not be taken back.
-            && (string) get_comment_meta((int) $own->comment_ID, '_cdcf_comment_lang', true) !== ''
             && strtotime($own->comment_date_gmt . ' UTC') >= $since
-            && (int) get_comment_meta((int) $own->comment_ID, '_cdcf_thread', true) === $thread
-            && (int) get_comment_meta((int) $own->comment_ID, '_cdcf_answers', true) === $reply_to) {
+            && cdcf_comment_is_in_place($own, $thread, $reply_to)) {
             $repeated = true;
             return $own;
         }
@@ -252,6 +249,15 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
         cdcf_publish_comment($comment, cdcf_can_moderate_comments($user_id, $original_id) ? 0 : $user_id);
     }
     return cdcf_fresh_comment((int) $comment->comment_ID) ?? $comment;
+}
+
+/** Whether a comment was stored whole, in this thread, as an answer to this one. */
+function cdcf_comment_is_in_place(WP_Comment $comment, int $thread, int $reply_to): bool {
+    $id = (int) $comment->comment_ID;
+    // Without a language it was stored in part and could not be taken back.
+    return (string) get_comment_meta($id, '_cdcf_comment_lang', true) !== ''
+        && (int) get_comment_meta($id, '_cdcf_thread', true) === $thread
+        && (int) get_comment_meta($id, '_cdcf_answers', true) === $reply_to;
 }
 
 /** wp_insert_comment(), which does not say when it could not store the meta. */

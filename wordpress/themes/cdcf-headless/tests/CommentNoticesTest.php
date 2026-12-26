@@ -315,5 +315,45 @@ final class CommentNoticesTest extends CommentsTestCase
         $this->actor = self::ED;
         cdcf_comment_on_transition('approved', 'unapproved', $approved);
         $this->assertSame([], $this->told());
+
+        // One that stands is still announced.
+        $this->decide(self::ED, $id, '1');
+        $this->assertSame(['3 comment_approved'], $this->told());
+    }
+
+    /** The other decision marked the notices read before there were any. */
+    #[TestWith(['0'])]
+    #[TestWith(['1'])]
+    public function test_notices_of_a_comment_put_aside_while_they_are_written_are_read(string $first): void
+    {
+        $id = 0;
+        Functions\when('get_permalink')->alias(function () use (&$id): string {
+            $id = $id ?: (int) array_key_last($this->comments->rows);
+            if ($this->comments->rows[$id]->comment_approved === '1') {
+                $this->comments->setStatus($id, 'spam');
+            }
+            return 'https://example.org/blog/a';
+        });
+        $written = $this->writes(self::RITA, $first);
+        if ($first === '0') {
+            $this->decide(self::ED, $written, '1');
+        }
+        $this->assertNotSame([], $this->told());
+        $kinds = array_map(static fn(string $q): string => match (true) {
+            str_starts_with($q, 'INSERT') => 'written',
+            str_contains($q, 'SET read_at') && !str_contains($q, 'kind =') => 'all read',
+            default => '',
+        }, $this->db->queries);
+        $this->assertSame('all read', array_values(array_filter($kinds))[count(array_filter($kinds)) - 1]);
+    }
+
+    /** Its title may be new, and is no longer for everyone. */
+    public function test_a_notice_does_not_name_an_article_its_reader_cannot_open(): void
+    {
+        $id = $this->writes(self::RITA, '0');
+        $this->told();
+        $this->posts[self::ARTICLE]->post_password = 'secret';
+        $this->decide(self::ED, $id, '1');
+        $this->assertSame([], $this->told());
     }
 }
