@@ -36,7 +36,6 @@ vi.mock('@/src/i18n/navigation', () => ({ Link: () => null }))
 for (const path of [
   '@/components/sections/PageRenderer',
   '@/components/blog/ShareButtons',
-  '@/components/blog/DisqusComments',
   '@/components/blog/AuthorBio',
   '@/components/JsonLd',
   '@/components/projects/RepoLanguages',
