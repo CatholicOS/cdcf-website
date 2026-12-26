@@ -625,6 +625,50 @@ final class ProcessTranslationTest extends TestCase
         $this->assertSame('RM', $fieldWrites['event_region']);
     }
 
+    /** An older job may have put the removed text back. */
+    public function test_what_an_event_no_longer_says_is_removed_from_its_translation(): void
+    {
+        $this->stubCommonFunctions();
+        $removed = [];
+        $run = function (string $type) use (&$removed): void {
+            $removed = [];
+            $posts = [
+                100 => $this->fakePost(['post_type' => $type, 'post_excerpt' => '']),
+                99  => $this->fakePost(['post_type' => $type, 'post_excerpt' => 'Old']),
+            ];
+            Functions\when('get_post')->alias(static fn(int $id) => $posts[$id]);
+            Functions\when('get_field')->alias(static fn(string $name, $id = 0) => match (true) {
+                $name === 'event_venue_name' => $id === 100 ? '' : 'Old hall',
+                $name === 'event_city'       => $id === 100 ? 'Roma' : 'Rome',
+                $name === 'translated_from'  => $id === 99 ? 'en' : '',
+                default                      => '',
+            });
+            Functions\when('update_field')->alias(static function (string $key, $value, int $id) use (&$removed): bool {
+                if ($value === '') {
+                    $removed[] = [$key, $id];
+                }
+                return true;
+            });
+            Functions\when('wp_update_post')->alias(static function (array $data) use (&$removed): int {
+                if (($data['post_excerpt'] ?? null) === '') {
+                    $removed[] = ['excerpt', $data['ID']];
+                }
+                return $data['ID'];
+            });
+            Functions\when('cdcf_openai_translate')->justReturn(['post_title' => 'T', 'post_content' => 'C']);
+        };
+
+        $run('event');
+        cdcf_remove_emptied_event_texts(100, 99);
+        $this->assertSame([['excerpt', 99], ['field_event_event_venue_name', 99]], $removed);
+
+        foreach (['event' => 2, 'post' => 0] as $type => $times) {
+            $run($type);
+            cdcf_process_translation(99, 100, 'it');
+            $this->assertCount($times, array_filter($removed, static fn(array $r): bool => $r[1] === 99 && !str_contains($r[0], 'translat')), $type);
+        }
+    }
+
     public function test_featured_image_copied_using_translated_media_id(): void
     {
         $this->stubCommonFunctions();

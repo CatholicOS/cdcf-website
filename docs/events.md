@@ -55,8 +55,8 @@ original, and the others are translated from it.
   city needs one: tick the box when saving.
 - When one of the language versions belongs to somebody else, the event can only
   be read there; an editor can change it.
-- Status, press coverage, the highlights line and the write-up are edited in
-  wp-admin, on the English event.
+- Status and press coverage are edited in wp-admin, on the English event; the
+  highlights line and the write-up, on the original.
 
 ## Adding an event in wp-admin
 
@@ -115,8 +115,9 @@ go in two optional places instead:
    State only what the Foundation has confirmed or the coverage reports, and
    attribute figures to their source.
 
-Write both on the English event, then run **Translate All** again; it is not
-automatic, and until you do the other languages show no write-up. Translate
+Write both on the event's original (the English one, unless it was written in
+another language on the website), then run **Translate All** there again; it is
+not automatic, and until you do the other languages show no write-up. Translate
 All re-translates the whole event, so check the translations afterwards and
 re-apply any corrections made by hand (a venue name or title, say).
 

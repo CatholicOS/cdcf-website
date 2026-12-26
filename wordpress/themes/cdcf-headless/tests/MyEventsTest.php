@@ -84,6 +84,7 @@ final class MyEventsTest extends TestCase
             Functions\when($strip)->alias('strip_tags');
         }
         Functions\when('wp_slash')->returnArg(1);
+        Functions\when('metadata_exists')->justReturn(true);
         Functions\when('clean_post_cache')->justReturn(null);
         Functions\when('get_post_modified_time')->justReturn('2026-12-25T00:00:00+00:00');
         Functions\when('get_edit_post_link')->justReturn('https://cms.example.org/edit');
@@ -271,11 +272,12 @@ final class MyEventsTest extends TestCase
         $before = cdcf_event_details(5);
         Functions\when('wp_update_post')->justReturn(new WP_Error('db', 'Down'));
 
-        $refused = $this->save(['cover_id' => 95], ['start' => '2027-06-01 10:00:00']);
+        $refused = $this->save(['cover_id' => 95], ['start' => '2027-06-01 10:00:00', 'city' => 'Milano']);
 
         $this->assertSame(['article_not_saved', 500], $this->refusal($refused));
         $this->assertSame($before, cdcf_event_details(5));
         $this->assertSame([5 => 90, 10 => 91, 60 => 90], $this->covers);
+        $this->assertSame([5 => 'Roma', 10 => 'Rome', 60 => 'Rom'], array_map(static fn(array $f) => $f['event_city'], $this->fields));
     }
 
     public function test_says_when_a_version_could_not_be_written(): void
@@ -283,7 +285,8 @@ final class MyEventsTest extends TestCase
         $this->translatedEvent();
         $this->broken = [60];
 
-        $this->assertSame(['event_copies_failed', 500], $this->refusal($this->save(['title' => 'New'], ['price' => 5.0])));
+        $this->assertSame(['event_copies_failed', 500], $this->refusal($this->save(['title' => 'New'], ['price' => 5.0, 'city' => 'Milano'])));
+        $this->assertSame(['Roma', 'Rome'], [$this->fields[5]['event_city'], $this->fields[10]['event_city']]);
         $this->assertSame('T', $this->posts[5]->post_title);
         // As before in the others, so that the same save can be tried again.
         $this->assertSame(0.0, cdcf_event_details(5)['price']);
@@ -348,6 +351,16 @@ final class MyEventsTest extends TestCase
 
         $this->assertSame($again, $saved['requeued']);
         $this->assertSame($again ? [5] : [], $this->translated);
+    }
+
+    /** The browser's time zone is only for an event nobody has saved. */
+    public function test_says_whether_an_event_was_ever_saved(): void
+    {
+        Functions\when('metadata_exists')->alias(fn(string $type, int $id, string $key): bool => isset($this->fields[$id][$key]));
+        $this->event([], []);
+        $this->assertFalse($this->read()['begun']);
+        $this->save();
+        $this->assertTrue($this->read()['begun']);
     }
 
     // ─── From first draft to the trash ─────────────────────────────────

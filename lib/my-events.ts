@@ -82,6 +82,8 @@ export interface MyEventFull extends MyArticleFull {
   details: EventDetails
   /** The series and organizers it has, which may no longer be offered. */
   linked: EventChoice[]
+  /** Whether it was ever saved. */
+  begun: boolean
   /** Whether a language version belongs to somebody else. */
   locked: boolean
 }
@@ -155,8 +157,8 @@ export function missingForPublishing(
 ): MissingPart[] {
   const missing: MissingPart[] = []
   if (!title.trim()) missing.push('title')
-  // Something besides spaces, at the beginning or after a tag.
-  if (!/(^|>)[^<]*[^<\s]/.test(content)) missing.push('text')
+  // An image, or something besides spaces at the beginning or after a tag.
+  if (!/<img\s|(^|>)[^<]*[^<\s]/.test(content)) missing.push('text')
   if (!details.start) missing.push('start')
   if (!details.country && details.attendance !== 'online') {
     missing.push('country')
@@ -166,7 +168,11 @@ export function missingForPublishing(
 
 /** A price as typed, also with a comma; 0 for none, null when it is no price. */
 export function parsePrice(typed: string | number): number | null {
-  const text = String(typed).trim().replace(',', '.')
+  // As stored: a very small one would read 1e-7 as text.
+  if (typeof typed === 'number') {
+    return Number.isFinite(typed) && typed >= 0 ? typed : null
+  }
+  const text = typed.trim().replace(',', '.')
   if (text === '') return 0
   return /^\d+(\.\d+)?$/.test(text) ? Number(text) : null
 }

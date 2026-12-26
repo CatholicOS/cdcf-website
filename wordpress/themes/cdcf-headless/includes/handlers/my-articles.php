@@ -473,8 +473,9 @@ function cdcf_save_my_article(WP_REST_Request $request, string $type = 'post') {
     if ($request['translate'] && in_array($status, ['future', 'pending'], true)) {
         $translate = '1';
     }
+    $versions_before = $event ? cdcf_event_snapshot($post->ID) : [];
     if ($event && !cdcf_write_event_details($post->ID, $event['new'], $event['old'])) {
-        cdcf_write_event_details($post->ID, $event['old'], $event['new']);
+        cdcf_restore_event($versions_before);
         return new WP_Error('event_copies_failed', 'The details could not be saved in every language.', ['status' => 500]);
     }
     // Before publishing, whose hooks may already read them.
@@ -493,9 +494,7 @@ function cdcf_save_my_article(WP_REST_Request $request, string $type = 'post') {
     remove_filter('wp_insert_post_empty_content', '__return_false', 99);
     if (is_wp_error($id)) {
         cdcf_store_article_extras($post->ID, $cover_before, $translate_before);
-        if ($event) {
-            cdcf_write_event_details($post->ID, $event['old'], $event['new']);
-        }
+        cdcf_restore_event($versions_before);
         return new WP_Error('article_not_saved', 'The article could not be saved.', ['status' => 500]);
     }
     $saved = get_post($post->ID);

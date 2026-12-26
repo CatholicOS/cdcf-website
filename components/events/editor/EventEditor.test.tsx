@@ -66,9 +66,10 @@ const event: MyEventFull = {
   can: { publish: true, upload: true },
   details: full,
   linked: [],
+  begun: true,
   locked: false,
 }
-const blank = { title: '', content: '', details: none }
+const blank = { title: '', content: '', details: none, begun: false }
 const options: EventOptions = {
   series: [{ id: 70, title: 'Hackathons' }],
   organizers: [
@@ -161,7 +162,7 @@ describe('EventEditor', () => {
     view.unmount()
 
     zoneIs('America/New_York')
-    root = await mount()
+    root = await mount({ ...blank, begun: true })
     expect(field(root, 'Time zone')?.value).toBe('Europe/Rome')
   })
 
@@ -240,12 +241,20 @@ describe('EventEditor', () => {
     expect(problem(root, 'Start')).toContain('starts')
     expect(problem(root, 'Country')).toContain('country')
     expect(root.textContent).toContain('Describe the event.')
+    const text = root.querySelector('.ProseMirror')
+    expect(text?.getAttribute('aria-invalid')).toBe('true')
+    const why = text?.getAttribute('aria-describedby')
+    expect(root.querySelector(`[id="${why}"]`)?.textContent).toContain(
+      'Describe the event.'
+    )
     click(field(root, 'Online'))
     expect(root.textContent).not.toContain('Choose a country')
     // A draft may still be saved.
     reviewFetch.mockResolvedValue(answer(blank))
     await press(root, 'Save draft')
     expect(reviewFetch).toHaveBeenCalledTimes(1)
+    expect(text?.hasAttribute('aria-invalid')).toBe(false)
+    expect(text?.hasAttribute('aria-describedby')).toBe(false)
   })
 
   it('previews only with a start, and says why', async () => {
@@ -287,6 +296,18 @@ describe('EventEditor', () => {
 
     root = await mount({}, { series: [], organizers: [] })
     expect(root.textContent).not.toContain('co-organizers')
+  })
+
+  it('lets a restored choice that is no longer offered be taken off', async () => {
+    const root = await mount()
+    click(field(root, 'Partner'))
+    view.unmount()
+    const again = await mount({}, { organizers: [] })
+    expect(field(again, '#72')?.checked).toBe(true)
+    click(field(again, '#72'))
+    reviewFetch.mockResolvedValue(answer())
+    await press(again, 'Save draft')
+    expect(sent().details.organizers).toEqual([])
   })
 
   describe('unsaved changes', () => {

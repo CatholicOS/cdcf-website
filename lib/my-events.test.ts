@@ -76,6 +76,7 @@ describe('missingForPublishing', () => {
     ['<p></p><p> \n</p>', true],
     ['<p>x</p>', false],
     ['plain', false],
+    ['<img src="x.jpg">', false],
     ['<ul><li> <strong> x</strong></li></ul>', false],
   ])('says whether %j is no text', (content, isMissing) => {
     expect(missing('T', content).includes('text')).toBe(isMissing)
@@ -93,6 +94,9 @@ it.each([
   [' 12,50 ', 12.5],
   ['12.5', 12.5],
   [7, 7],
+  [1e-7, 1e-7],
+  [-1, null],
+  [NaN, null],
   ['abc', null],
   ['-1', null],
   ['1.250,00', null],

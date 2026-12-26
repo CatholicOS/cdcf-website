@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { EditorContent } from '@tiptap/react'
 import { PhotoIcon } from '@heroicons/react/24/outline'
 import { EditorToolbar, ToolbarButton } from '@/components/EditorToolbar'
@@ -19,6 +20,18 @@ export function TextField({
   problem?: string
 }) {
   const t = useEditorTexts()
+  const problemId = problem && `${labelId}-problem`
+  // The textbox is the editor's own element, not one drawn here.
+  useEffect(() => {
+    if (!editor || !problemId) return
+    const { dom } = editor.view
+    dom.setAttribute('aria-invalid', 'true')
+    dom.setAttribute('aria-describedby', problemId)
+    return () => {
+      dom.removeAttribute('aria-invalid')
+      dom.removeAttribute('aria-describedby')
+    }
+  }, [editor, problemId])
   return (
     <div>
       <span id={labelId} className="mb-1 block text-sm font-medium">
@@ -51,7 +64,11 @@ export function TextField({
         />
       )}
       <EditorContent editor={editor} />
-      {problem && <p className="mt-1 text-sm text-red-700">{problem}</p>}
+      {problem && (
+        <p id={problemId} className="mt-1 text-sm text-red-700">
+          {problem}
+        </p>
+      )}
     </div>
   )
 }

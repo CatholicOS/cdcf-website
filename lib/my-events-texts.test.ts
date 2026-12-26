@@ -37,7 +37,7 @@ describe.each(locales)('the event texts in %s', (locale) => {
 
   it('do not call an event an article', () => {
     const texts = JSON.stringify([messages.EventEditor, messages.MyEvents])
-    expect(texts).not.toMatch(/arti[ck]el|articol|art[ií]cul|artigo/i)
+    expect(texts).not.toMatch(/article|arti[ck]el|articol|art[ií]cul|artigo/i)
   })
 
   it('have the same keys as in English', () => {

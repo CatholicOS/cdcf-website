@@ -474,6 +474,9 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     if ($source->post_type === 'post') {
         cdcf_copy_tags_to_translation((int) $post_id, (int) $source_id, $source_lang, $target_lang);
     }
+    if ($source->post_type === 'event') {
+        cdcf_remove_emptied_event_texts((int) $source_id, (int) $post_id);
+    }
 
     // Auto-publish if source is published.
     if ($source->post_type !== 'attachment' && $source->post_status === 'publish' && get_post_status($post_id) !== 'publish') {

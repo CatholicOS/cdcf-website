@@ -54,13 +54,16 @@ final class EventDetailsTest extends TestCase
             static fn (string $url): string => preg_match('#^https?://#', $url) ? $url : ''
         );
         $this->status = array_fill_keys(self::GROUP, 'publish');
-        Functions\when('pll_get_post_translations')->justReturn(self::GROUP);
-        Functions\when('pll_get_post_language')->alias(static fn (int $id) => array_search($id, self::GROUP, true));
         // Series 7 has an Italian version, 17.
-        Functions\when('pll_get_post')->alias(static fn (int $id, string $lang): int => $id === 17 && $lang === 'en' ? 7 : 0);
+        Functions\when('pll_get_post_translations')->alias(static fn (int $id): array => match (true) {
+            in_array($id, [7, 17], true) => ['en' => 7, 'it' => 17],
+            in_array($id, self::GROUP, true) => self::GROUP,
+            default => [],
+        });
+        Functions\when('pll_get_post_language')->alias(static fn (int $id) => array_search($id, self::GROUP, true));
         Functions\when('get_post_status')->alias(fn (int $id) => $this->status[$id] ?? false);
         Functions\when('get_post_type')->alias(static fn (int $id) => match ($id) {
-            7, 77 => 'event_series',
+            7, 17, 77 => 'event_series',
             8 => 'partner',
             9 => 'acad_collab',
             5 => 'page',
@@ -142,6 +145,16 @@ final class EventDetailsTest extends TestCase
         $this->fields[10] = ['event_series' => ['17']];
 
         $this->assertSame(7, cdcf_event_details(20)['series']);
+    }
+
+    /** As it is offered in the form. */
+    public function test_a_link_whose_english_version_is_a_draft_is_the_published_one(): void
+    {
+        $this->status[7]  = 'draft';
+        $this->status[17] = 'publish';
+
+        $this->assertSame(['series' => 17], cdcf_sanitize_event_details(['series' => 17]));
+        $this->assertNull($this->refusedField(['series' => 17]));
     }
 
     public function test_reads_back_what_was_written(): void
