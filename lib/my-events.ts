@@ -155,7 +155,8 @@ export function missingForPublishing(
 ): MissingPart[] {
   const missing: MissingPart[] = []
   if (!title.trim()) missing.push('title')
-  if (!content.replace(/<[^>]*>/g, '').trim()) missing.push('text')
+  // Something besides spaces, at the beginning or after a tag.
+  if (!/(^|>)[^<]*[^<\s]/.test(content)) missing.push('text')
   if (!details.start) missing.push('start')
   if (!details.country && details.attendance !== 'online') {
     missing.push('country')

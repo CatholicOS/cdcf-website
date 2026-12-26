@@ -40,7 +40,7 @@ export function ItemList<Item extends MyArticle>({
               key={item.id}
               item={item}
               kind={kind}
-              note={note && note(item)}
+              note={note?.(item)}
             />
           ))}
         </ul>
