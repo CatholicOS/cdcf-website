@@ -1,6 +1,6 @@
 # Comments on articles: design
 
-Date: 2026-12-26. Status: waiting for approval.
+Date: 2026-12-26. Status: approved 2026-12-26.
 
 ## Why
 
