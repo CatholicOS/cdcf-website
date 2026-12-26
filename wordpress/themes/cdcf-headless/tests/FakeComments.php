@@ -33,6 +33,8 @@ final class FakeComments
     public $onInsert = null;
     public bool $failDelete = false;
     public bool $failStatus = false;
+    /** @var ?callable(int): void Runs right before publish(), as another request would. */
+    public $onPublish = null;
     private int $next = 1;
 
     public function __construct()
@@ -60,6 +62,8 @@ final class FakeComments
         Functions\when('wp_delete_comment')->alias($this->delete(...));
         Functions\when('wp_trash_comment')->alias(fn($id) => $this->putAside((int) $id, 'trash'));
         Functions\when('wp_spam_comment')->alias(fn($id) => $this->putAside((int) $id, 'spam'));
+        Functions\when('wp_update_comment_count')->justReturn(true);
+        Functions\when('wp_transition_comment_status')->alias($this->fire(...));
         Functions\when('wp_set_comment_status')->alias(
             fn($id, $status) => $this->setStatus((int) $id, self::QUERY[$status][0])
         );
@@ -123,6 +127,31 @@ final class FakeComments
         return true;
     }
 
+    /**
+     * The statement of cdcf_publish_comment(), which changes nothing else.
+     *
+     * @param callable(int): bool $distrusted
+     */
+    public function publish(string $sql, callable $distrusted): int|false|null
+    {
+        if (!preg_match("/^UPDATE wp_comments SET comment_approved = '1' WHERE comment_ID = (\d+) AND comment_approved = '0'(.*)$/s", $sql, $m)) {
+            return null;
+        }
+        $id = (int) $m[1];
+        if ($this->onPublish) {
+            ($this->onPublish)($id);
+        }
+        if ($this->failStatus) {
+            return false;
+        }
+        $refused = $m[2] !== '' && $distrusted((int) $this->rows[$id]->user_id);
+        if ($refused || $this->rows[$id]->comment_approved !== '0') {
+            return 0;
+        }
+        $this->rows[$id]->comment_approved = '1';
+        return 1;
+    }
+
     private function delete(int|string $id, bool $force = false): bool
     {
         $id = (int) $id;
@@ -158,7 +187,7 @@ final class FakeComments
     /** @param array<string, mixed> $args */
     private function query(array $args): array|int
     {
-        $known = ['post_id', 'user_id', 'status', 'type', 'lang', 'count', 'orderby', 'order', 'date_query', 'fields', 'number'];
+        $known = ['post_id', 'user_id', 'status', 'type', 'lang', 'count', 'orderby', 'order', 'date_query', 'fields', 'number', 'post_type'];
         $unknown = array_diff(array_keys($args), $known);
         if ($unknown) {
             throw new LogicException('FakeComments does not know ' . implode(', ', $unknown));
@@ -169,6 +198,7 @@ final class FakeComments
             in_array($c->comment_approved, $statuses, true)
             && (!isset($args['post_id']) || (int) $c->comment_post_ID === $args['post_id'])
             && (!isset($args['user_id']) || (int) $c->user_id === $args['user_id'])
+            && (!isset($args['post_type']) || (get_post((int) $c->comment_post_ID)->post_type ?? '') === $args['post_type'])
             && ($before === null || $c->comment_date_gmt < $before)));
         usort($found, static fn($a, $b) => (int) $a->comment_ID <=> (int) $b->comment_ID);
         if (($args['order'] ?? 'DESC') === 'DESC') {

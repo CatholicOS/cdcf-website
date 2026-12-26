@@ -132,11 +132,11 @@ function cdcf_comment_notify(WP_Comment $comment, string $kind, array $user_ids,
     }
 }
 
-/** The public version of an article in this language, else its original, else any. */
+/** The version of an article that all can read in this language, else its original, else any. */
 function cdcf_comment_article_version(int $original_id, string $lang): int {
     $versions = function_exists('pll_get_post_translations') ? (array) pll_get_post_translations($original_id) : [];
     foreach ([$versions[$lang] ?? 0, $original_id, ...array_values($versions)] as $post_id) {
-        if ((get_post((int) $post_id)->post_status ?? '') === 'publish') {
+        if (cdcf_commented_article((int) $post_id) === $original_id) {
             return (int) $post_id;
         }
     }

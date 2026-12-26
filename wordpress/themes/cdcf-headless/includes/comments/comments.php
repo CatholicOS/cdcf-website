@@ -192,6 +192,8 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
         $waiting += (string) $own->comment_approved === '0' ? 1 : 0;
         if ((int) $own->comment_post_ID === $original_id
             && $own->comment_content === $stored
+            // Else it is one that was stored in part and could not be taken back.
+            && (string) get_comment_meta((int) $own->comment_ID, '_cdcf_comment_lang', true) !== ''
             && strtotime($own->comment_date_gmt . ' UTC') >= $since
             && (int) get_comment_meta((int) $own->comment_ID, '_cdcf_answers', true) === $reply_to) {
             $repeated = true;
@@ -219,7 +221,8 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
     $comment = cdcf_insert_whole_comment([
         'comment_post_ID'      => $original_id,
         'comment_content'      => wp_slash($stored),
-        'comment_approved'     => cdcf_comment_must_wait($user_id, $original_id, $text) ? 0 : 1,
+        // Published below, so that one that fails half-way is never public.
+        'comment_approved'     => 0,
         'comment_type'         => 'comment',
         // For wp-admin's screen; ours goes by the meta.
         'comment_parent'       => $thread && get_comment($thread) ? $thread : 0,
@@ -234,11 +237,12 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
     if (!$comment) {
         return cdcf_comment_not_saved(500);
     }
-    $comment = cdcf_hold_if_distrusted($comment, $text);
-    if ($comment instanceof WP_Comment) {
-        update_user_meta($user_id, '_cdcf_comment_times', [...$times, time()]);
+    update_user_meta($user_id, '_cdcf_comment_times', [...$times, time()]);
+    if (!cdcf_comment_must_wait($user_id, $original_id, $text)) {
+        // When it cannot be published, it waits for a moderator.
+        cdcf_publish_comment($comment, cdcf_can_moderate_comments($user_id, $original_id) ? 0 : $user_id);
     }
-    return $comment;
+    return cdcf_fresh_comment((int) $comment->comment_ID) ?? $comment;
 }
 
 /** wp_insert_comment(), which does not say when it could not store the meta. */
@@ -254,28 +258,31 @@ function cdcf_insert_whole_comment(array $data): ?WP_Comment {
 }
 
 /**
- * An earlier comment may have been marked as spam while this one was being
- * stored. If this one cannot be held then, it is taken back.
+ * Make a waiting comment public, in one statement, because wp-admin's Comments
+ * screen does not take turns with the website: a decision made there stands.
+ *
+ * @param int $trusted When given, only if none of this person's comments has
+ *                     become spam since the last approval.
+ * @return ?bool Null when it no longer waits, or may not be published; false on an error.
  */
-function cdcf_hold_if_distrusted(WP_Comment $comment, string $text): WP_Comment|WP_Error {
-    wp_cache_delete((int) $comment->user_id, 'user_meta');
-    if ((string) $comment->comment_approved !== '1'
-        || !cdcf_comment_must_wait((int) $comment->user_id, (int) $comment->comment_post_ID, $text)) {
-        return $comment;
+function cdcf_publish_comment(WP_Comment $comment, int $trusted = 0): ?bool {
+    global $wpdb;
+    $id  = (int) $comment->comment_ID;
+    $sql = $wpdb->prepare("UPDATE {$wpdb->comments} SET comment_approved = '1' WHERE comment_ID = %d AND comment_approved = '0'", $id);
+    if ($trusted > 0) {
+        $sql .= $wpdb->prepare(
+            " AND NOT EXISTS (SELECT 1 FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s)",
+            $trusted,
+            '_cdcf_comments_distrusted'
+        );
     }
-    $id = (int) $comment->comment_ID;
-    cdcf_with_comment_lock("cdcf_comment_decision_{$id}", static function () use ($id): void {
-        // A moderator may have decided about this one, too.
-        if ((string) (cdcf_fresh_comment($id)->comment_approved ?? '') === '1') {
-            wp_set_comment_status($id, 'hold');
-        }
-    });
-    $comment = cdcf_fresh_comment($id);
-    if ($comment && (string) $comment->comment_approved !== '1') {
-        return $comment;
+    $done = $wpdb->query($sql);
+    clean_comment_cache($id);
+    if (!$done) {
+        return $done === false ? false : null;
     }
-    wp_delete_comment($id, true);
-    return cdcf_comment_not_saved(503);
+    wp_update_comment_count((int) $comment->comment_post_ID);
+    return true;
 }
 
 /** A comment as it is now, if it is on an article: others are WordPress's own business. */
@@ -361,6 +368,10 @@ function cdcf_comment_forbidden(): WP_Error {
     return new WP_Error('comment_forbidden', 'You may not do that with this comment.', ['status' => 403]);
 }
 
+function cdcf_comment_already_decided(): WP_Error {
+    return new WP_Error('already_decided', 'Somebody else has already decided about this comment.', ['status' => 409]);
+}
+
 /**
  * Decide about a comment. Two moderators deciding at once take turns, and the
  * second is told that it was already decided.
@@ -379,16 +390,30 @@ function cdcf_moderate_comment(int $user_id, int $comment_id, string $action): t
         }
         $status = (string) $comment->comment_approved;
         if ($status !== '0' && !($status === '1' && $action === 'spam')) {
-            return new WP_Error('already_decided', 'Somebody else has already decided about this comment.', ['status' => 409]);
+            return cdcf_comment_already_decided();
         }
         $done = match ($action) {
-            'approve' => wp_set_comment_status($comment_id, 'approve', true),
+            'approve' => cdcf_approve_comment($comment),
             'reject'  => wp_trash_comment($comment_id),
             'spam'    => wp_spam_comment($comment_id),
             default   => false,
         };
-        return $done === true ? true : cdcf_comment_not_saved(500);
+        return $done === false ? cdcf_comment_not_saved(500) : $done;
     }) ?? cdcf_comment_not_saved(503);
+}
+
+/** wp_set_comment_status() for an approval, but only of a comment that still waits. */
+function cdcf_approve_comment(WP_Comment $comment): bool|WP_Error {
+    $done = cdcf_publish_comment($comment);
+    if ($done === null) {
+        return cdcf_comment_already_decided();
+    }
+    if ($done) {
+        $approved = get_comment((int) $comment->comment_ID) ?? $comment;
+        do_action('wp_set_comment_status', $approved->comment_ID, 'approve');
+        wp_transition_comment_status('approved', 'unapproved', $approved);
+    }
+    return $done;
 }
 
 /** One's own comment is erased; a moderator puts another's in the trash. */
@@ -422,7 +447,7 @@ function cdcf_set_public_name(int $user_id, string $name): string|WP_Error {
 }
 
 /**
- * Erase spam and rejected comments 30 days after the decision. Once a day, on
+ * Erase spam and rejected comments on articles 30 days after the decision. Once a day, on
  * `cdcf_daily` and `admin_init`, because WordPress keeps spam for good and its
  * own clean-up of the trash depends on WP-Cron, which hardly runs here. One
  * whose time is not known counts from now.
@@ -432,7 +457,8 @@ function cdcf_erase_old_comments(): void {
         return;
     }
     $done = true;
-    foreach (get_comments(['status' => ['spam', 'trash'], 'type' => 'comment', 'lang' => '', 'fields' => 'ids']) as $id) {
+    $found = get_comments(['status' => ['spam', 'trash'], 'type' => 'comment', 'post_type' => 'post', 'lang' => '', 'fields' => 'ids']);
+    foreach ($found as $id) {
         $done = cdcf_with_comment_lock("cdcf_comment_decision_{$id}", static function () use ($id): bool {
             // It may have been restored since the list was read.
             $comment = cdcf_fresh_comment((int) $id);
