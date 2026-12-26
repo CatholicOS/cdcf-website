@@ -4,10 +4,10 @@ import { deleteComment } from '@/lib/comments-api'
 import { badRequest, parseId } from '@/lib/review-route'
 
 export function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  return signedIn(async (session) => {
+  return signedIn(request, async (session) => {
     const id = parseId((await params).id)
     if (id === null) return badRequest('invalid_id')
     return answer(deleteComment(session, id))

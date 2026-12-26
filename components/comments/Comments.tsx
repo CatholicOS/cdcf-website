@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 import { gatherDrafts, readDraft, writeDraft } from '@/lib/comment-drafts'
-import { type ArticleComment, threadsOf } from '@/lib/comments'
+import { type ArticleComment, asAccount, threadsOf } from '@/lib/comments'
 import { jsonInit } from '@/lib/review-client'
 import { CommentActions, type CommentChange } from './CommentActions'
 import {
@@ -31,12 +31,13 @@ export default function Comments({ postId }: { postId: number }) {
   const { data, failed, load, run } = useConversation(postId)
   /** The comment chosen to be answered; 0 while none is. */
   const [chosen, setReplyTo] = useState(0)
+  const [posting, setPosting] = useState(false)
   // One that has gone meanwhile can't be answered: its text moves to the form
-  // for a new comment.
+  // for a new comment, unless it is being sent.
   const answerable = (data?.comments ?? [])
     .filter((c) => !c.deleted && !c.waiting)
     .map((c) => c.id)
-  const replyTo = answerable.includes(chosen) ? chosen : 0
+  const replyTo = posting || answerable.includes(chosen) ? chosen : 0
   const [message, setMessage] = useState('')
   const [problem, setProblem] = useState<{
     id: number
@@ -59,28 +60,45 @@ export default function Comments({ postId }: { postId: number }) {
   )
   useCommentTarget(data !== null && !failed, load, onGone)
 
-  const drafts = { account: data?.account ?? '', post: postId }
+  const account = data?.account ?? ''
+  const drafts = { account, post: postId }
+  const send = (url: string, init: RequestInit) =>
+    run(url, asAccount(account, init))
   const answer = (id: number) => {
     setMessage('')
     setReplyTo(id)
     setFocus(textId(id))
   }
   const stopAnswering = () => {
+    if (posting) return
     setReplyTo(0)
     setFocus(replyId(replyTo))
   }
 
+  /** Nothing was done; what the other account wrote is kept for it. */
+  const accountChanged = async () => {
+    setReplyTo(0)
+    setMessage(t('errors.account_changed'))
+    await load()
+    setFocus(HEADING)
+  }
+
   const post = async (text: string): Promise<PostResult> => {
     setMessage('')
-    const result = await run(
+    setPosting(true)
+    const result = await send(
       `/api/article-comments/${postId}`,
       jsonInit('POST', { text, reply_to: replyTo })
     )
+    setPosting(false)
     if (result.ok) {
+      writeDraft(drafts, replyTo, '')
       const added = result.data.comments.find((c) => c.id === result.data.added)
       setMessage(added?.waiting ? t('sentForApproval') : t('published'))
       setFocus(`comment-${result.data.added}`)
       setReplyTo(0)
+    } else if (result.code === 'account_changed') {
+      await accountChanged()
     } else if (
       result.code === 'comments_closed' ||
       result.code === 'comment_not_found' ||
@@ -98,13 +116,15 @@ export default function Comments({ postId }: { postId: number }) {
     setProblem(null)
     const result =
       what === 'delete'
-        ? await run(`/api/comments/${comment.id}`, { method: 'DELETE' })
-        : await run(
+        ? await send(`/api/comments/${comment.id}`, { method: 'DELETE' })
+        : await send(
             `/api/comments/${comment.id}/moderation`,
             jsonInit('POST', { action: what })
           )
     if (result.ok) {
       setMessage(t(`done.${what}`))
+    } else if (result.code === 'account_changed') {
+      return accountChanged()
     } else {
       const error = commentErrorKey(result.status, result.code)
       if (error !== 'already_decided' && error !== 'comment_not_found') {
@@ -125,10 +145,15 @@ export default function Comments({ postId }: { postId: number }) {
 
   const form = (label: string) =>
     data?.name_needed ? (
-      <NameForm onSaved={() => void nameSaved()} />
+      <NameForm
+        key={account}
+        account={account}
+        onSaved={() => void nameSaved()}
+        onAccountChanged={() => void accountChanged()}
+      />
     ) : (
       <CommentForm
-        key={`${drafts.account}-${replyTo}`}
+        key={`${account}-${replyTo}`}
         startText={() =>
           replyTo
             ? readDraft(drafts, replyTo)
@@ -139,6 +164,7 @@ export default function Comments({ postId }: { postId: number }) {
         label={label}
         hint={data?.can.moderate ? undefined : t('hint')}
         waitingMax={data?.waiting_max ?? 0}
+        posting={posting}
         onPost={post}
         onCancel={replyTo ? stopAnswering : undefined}
       />
@@ -156,6 +182,7 @@ export default function Comments({ postId }: { postId: number }) {
               type="button"
               aria-expanded={replyTo === comment.id}
               aria-label={t('replyTo', { name })}
+              disabled={posting}
               onClick={() => answer(comment.id)}
               className="underline"
             >

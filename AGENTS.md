@@ -557,6 +557,9 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
   typed, never as HTML; its links are `ugc nofollow`.
 - A text not posted yet is kept in the browser tab per account
   (`lib/comment-drafts.ts`), so that the next person to sign in does not find it.
+- Every change names the account whose view it was made from (`X-CDCF-Account`,
+  `asAccount()`). `signedIn()` refuses it with `409 account_changed` when another
+  account has signed in since, or it would be done in that one's name.
 - A notice links to `#comment-{id}`, which `useCommentTarget.ts` brings into
   view, also on the page that is already open.
 

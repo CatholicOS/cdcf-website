@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NextRequest } from 'next/server'
+import type { Session } from 'next-auth'
 
 const auth = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/auth', () => ({ auth }))
@@ -7,6 +8,7 @@ vi.mock('@/lib/auth-utils', () => ({
   getAccessToken: (s: { accessToken?: string } | null) => s?.accessToken,
 }))
 
+import { accountOf } from '@/lib/comments-api'
 import { GET, POST } from './[id]/route'
 import { DELETE } from '../comments/[id]/route'
 import { POST as MODERATE } from '../comments/[id]/moderation/route'
@@ -14,8 +16,10 @@ import { PUT } from '../me/public-name/route'
 
 const wp = vi.fn()
 const at = (id: string) => ({ params: Promise.resolve({ id }) })
-const request = (body?: unknown) =>
+const me = { user: {}, accessToken: 'token' } as unknown as Session
+const request = (body?: unknown, account = accountOf(me)) =>
   new Request('https://x.org/api', {
+    headers: { 'X-CDCF-Account': account },
     method: body === undefined ? 'GET' : 'POST',
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }) as NextRequest
@@ -33,7 +37,7 @@ beforeEach(() => {
   vi.stubEnv('WP_REST_URL', 'https://cms.example.org/wp-json')
   vi.stubGlobal('fetch', wp)
   wp.mockReset().mockImplementation(async () => Response.json({ comments: [] }))
-  auth.mockReset().mockResolvedValue({ user: {}, accessToken: 'token' })
+  auth.mockReset().mockResolvedValue(me)
 })
 
 describe('reading', () => {
@@ -68,7 +72,48 @@ describe('reading', () => {
   })
 })
 
+describe('the account', () => {
+  const token = (claims: object) =>
+    ['h', Buffer.from(JSON.stringify(claims)).toString('base64url'), 's'].join(
+      '.'
+    )
+  const as = (sub: string, email: string, more = {}) =>
+    accountOf({
+      user: { email },
+      accessToken: token({ sub, ...more }),
+    } as unknown as Session)
+
+  it('stays the same when its email address or its token changes', () => {
+    const before = as('42', 'rita@example.org')
+    expect(before).toMatch(/^[\w-]{16}$/)
+    expect(as('42', 'rita@example.com', { exp: 9 })).toBe(before)
+    expect(as('43', 'rita@example.org')).not.toBe(before)
+  })
+})
+
 describe('writing', () => {
+  it('is refused when it was written by another account', async () => {
+    const others = ['', 'ann', accountOf(null)]
+    for (const account of others) {
+      const answers = [
+        await POST(request({ text: 'x' }, account), at('5')),
+        await MODERATE(request({ action: 'spam' }, account), at('5')),
+        await DELETE(request(undefined, account), at('5')),
+        await PUT(request({ name: 'Rita' }, account)),
+      ]
+      for (const response of answers) {
+        expect(response.status).toBe(409)
+        expect((await response.json()).error).toBe('account_changed')
+      }
+    }
+    expect(wp).not.toHaveBeenCalled()
+  })
+
+  it('asks for a new session when this one could not be renewed', async () => {
+    auth.mockResolvedValue({ user: {} })
+    expect((await POST(request({ text: 'x' }), at('5'))).status).toBe(401)
+  })
+
   it('sends the text and the comment answered', async () => {
     const text = 'Ciao <b> & 😀\n'
     const response = await POST(request({ text, reply_to: 7 }), at('5'))

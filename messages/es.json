@@ -799,7 +799,8 @@
       "too_many_waiting": "Ya tienes {max} comentarios pendientes de aprobación. Espera a que se lean.",
       "too_fast": "Has escrito varios comentarios en poco tiempo. Espera unos minutos.",
       "already_decided": "Otra persona ya ha decidido sobre este comentario.",
-      "invalid_name": "Elige un nombre de 2 a 60 caracteres, no una dirección de correo o web."
+      "invalid_name": "Elige un nombre de 2 a 60 caracteres, no una dirección de correo o web.",
+      "account_changed": "Ahora has iniciado sesión con otra cuenta, por lo que no se ha hecho."
     }
   },
   "NotificationSettings": {

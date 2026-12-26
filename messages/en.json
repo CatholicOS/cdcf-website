@@ -799,7 +799,8 @@
       "too_many_waiting": "You already have {max} comments waiting for approval. Wait until they have been read.",
       "too_fast": "You have written several comments in a short time. Wait a few minutes.",
       "already_decided": "Someone else has already decided about this comment.",
-      "invalid_name": "Choose a name of 2 to 60 characters, not an email or web address."
+      "invalid_name": "Choose a name of 2 to 60 characters, not an email or web address.",
+      "account_changed": "You are now signed in with another account, so this was not done."
     }
   },
   "NotificationSettings": {

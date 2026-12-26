@@ -35,6 +35,18 @@ export interface Conversation {
   added?: number
 }
 
+/**
+ * Whose view a request was made from. Another account may have signed in since,
+ * in another tab, and nothing must be done in its name.
+ */
+export const ACCOUNT_HEADER = 'X-CDCF-Account'
+
+export function asAccount(account: string, init: RequestInit): RequestInit {
+  const headers = new Headers(init.headers)
+  headers.set(ACCOUNT_HEADER, account)
+  return { ...init, headers }
+}
+
 export const COMMENT_ACTIONS = ['approve', 'reject', 'spam'] as const
 export type CommentAction = (typeof COMMENT_ACTIONS)[number]
 

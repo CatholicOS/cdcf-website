@@ -20,6 +20,7 @@ export function CommentForm({
   label,
   hint,
   waitingMax,
+  posting,
   onPost,
   onCancel,
 }: {
@@ -30,6 +31,9 @@ export function CommentForm({
   label: string
   hint?: string
   waitingMax: number
+  /** While a comment is sent, nothing is changed or closed. */
+  posting: boolean
+  /** Once posted, the text is no longer kept. */
   onPost: (text: string) => Promise<PostResult>
   onCancel?: () => void
 }) {
@@ -38,7 +42,6 @@ export function CommentForm({
   // Rendered only in the browser, once the conversation is loaded.
   const [text, setText] = useState(startText)
   const [error, setError] = useState<CommentErrorKey | null>(null)
-  const [posting, setPosting] = useState(false)
   const busy = useRef(false)
   const length = commentLength(text)
 
@@ -49,16 +52,14 @@ export function CommentForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (busy.current) return
+    if (busy.current || posting) return
     if (length === 0) return setError('empty_comment')
     if (length > COMMENT_MAX) return setError('comment_too_long')
     busy.current = true
-    setPosting(true)
     setError(null)
     const result = await onPost(text)
     busy.current = false
-    setPosting(false)
-    if (result.ok) change('')
+    if (result.ok) setText('')
     else setError(commentErrorKey(result.status, result.code))
   }
 
@@ -77,7 +78,6 @@ export function CommentForm({
         id={textId}
         rows={4}
         value={text}
-        // What is typed now would be lost with the text that was sent.
         readOnly={posting}
         onChange={(event) => change(event.target.value)}
         aria-describedby={hint ? hintId : undefined}
@@ -99,7 +99,12 @@ export function CommentForm({
           {posting ? t('posting') : t('post')}
         </button>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="underline">
+          <button
+            type="button"
+            disabled={posting}
+            onClick={onCancel}
+            className="underline"
+          >
             {t('cancel')}
           </button>
         )}

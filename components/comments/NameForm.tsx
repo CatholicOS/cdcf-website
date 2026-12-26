@@ -2,6 +2,7 @@
 
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { asAccount } from '@/lib/comments'
 import { jsonInit, reviewFetch } from '@/lib/review-client'
 import {
   CommentError,
@@ -10,7 +11,15 @@ import {
 } from './CommentError'
 
 /** For an account still named by its email address: the name to show instead. */
-export function NameForm({ onSaved }: { onSaved: () => void }) {
+export function NameForm({
+  account,
+  onSaved,
+  onAccountChanged,
+}: {
+  account: string
+  onSaved: () => void
+  onAccountChanged: () => void
+}) {
   const t = useTranslations('Comments')
   const id = useId()
   const [name, setName] = useState('')
@@ -24,11 +33,12 @@ export function NameForm({ onSaved }: { onSaved: () => void }) {
     setError(null)
     const result = await reviewFetch(
       '/api/me/public-name',
-      jsonInit('PUT', { name })
+      asAccount(account, jsonInit('PUT', { name }))
     )
     busy.current = false
     // Named meanwhile, as in another tab: that will do.
     if (result.ok || result.code === 'name_already_set') onSaved()
+    else if (result.code === 'account_changed') onAccountChanged()
     else setError(commentErrorKey(result.status, result.code))
   }
 

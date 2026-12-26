@@ -9,11 +9,26 @@ import { getAccessToken } from '@/lib/auth-utils'
 import type { CommentAction, Conversation } from '@/lib/comments'
 import { wpRequest } from '@/lib/review-api'
 
-/** One value per account, by which the browser keeps their drafts apart. */
-function accountOf(session: Session | null): string {
-  if (!getAccessToken(session)) return ''
+/**
+ * The token's own name for the account, which stays when its email address
+ * changes. Read without checking the token: WordPress does that.
+ */
+function subjectOf(token: string): string | undefined {
+  try {
+    const claims = Buffer.from(token.split('.')[1] ?? '', 'base64url')
+    const { sub } = JSON.parse(claims.toString('utf8'))
+    return typeof sub === 'string' && sub ? sub : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** One value per account, by which the browser tells them apart. */
+export function accountOf(session: Session | null): string {
+  const token = getAccessToken(session)
+  if (!token) return ''
   return createHash('sha256')
-    .update(session?.user?.email ?? '')
+    .update(subjectOf(token) ?? session?.user?.email ?? '')
     .digest('base64url')
     .slice(0, 16)
 }

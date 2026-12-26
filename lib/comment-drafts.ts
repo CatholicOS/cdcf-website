@@ -20,19 +20,26 @@ export function readDraft(owner: DraftOwner, replyTo: number): string {
   }
 }
 
-export function writeDraft(owner: DraftOwner, replyTo: number, text: string) {
+/** @returns Whether it is kept; if not, only while the page is open. */
+export function writeDraft(
+  owner: DraftOwner,
+  replyTo: number,
+  text: string
+): boolean {
   const key = prefix(owner) + replyTo
   try {
     if (text) sessionStorage.setItem(key, text)
     else sessionStorage.removeItem(key)
+    return true
   } catch {
-    /* the text is then kept only while the page is open */
+    return false
   }
 }
 
 /**
  * The text for a new comment, and after it those of answers to comments that
- * can't be answered any more, which are kept with it from now on.
+ * can't be answered any more, which are kept with it from now on. Where there is
+ * no room for that, they stay where they are.
  */
 export function gatherDrafts(owner: DraftOwner, answerable: number[]): string {
   const start = prefix(owner)
@@ -50,7 +57,7 @@ export function gatherDrafts(owner: DraftOwner, answerable: number[]): string {
     .map((id) => readDraft(owner, id))
     .filter(Boolean)
     .join('\n\n')
-  writeDraft(owner, 0, text)
-  for (const id of orphans) writeDraft(owner, id, '')
+  if (writeDraft(owner, 0, text))
+    for (const id of orphans) writeDraft(owner, id, '')
   return text
 }

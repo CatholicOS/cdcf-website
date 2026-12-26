@@ -11,6 +11,8 @@ export function useConversation(postId: number) {
   const [failed, setFailed] = useState(false)
   const asked = useRef(0)
   const shown = useRef(0)
+  /** The latest request that told whether loading works. */
+  const judged = useRef(0)
   const underWay = useRef({ all: 0, changes: 0 })
   /** Whether a change was under way together with another request. */
   const mixed = useRef(false)
@@ -37,12 +39,15 @@ export function useConversation(postId: number) {
       if (result.ok && number > shown.current) {
         shown.current = number
         setData(result.data)
-        setFailed(false)
+      }
+      // A change that is refused says nothing about loading.
+      if ((result.ok || !init) && number > judged.current) {
+        judged.current = number
+        setFailed(!result.ok)
       }
       if (mixed.current && now.all === 0) {
         mixed.current = false
-        const latest = await ask(`/api/article-comments/${postId}`)
-        if (!latest.ok) setFailed(true)
+        await ask(`/api/article-comments/${postId}`)
       }
       return result
     },
@@ -51,8 +56,7 @@ export function useConversation(postId: number) {
 
   /** What is already shown stays when loading it again fails. */
   const load = useCallback(async () => {
-    const result = await run(`/api/article-comments/${postId}`)
-    if (!result.ok) setFailed(true)
+    await run(`/api/article-comments/${postId}`)
   }, [postId, run])
 
   return { data, failed, load, run }

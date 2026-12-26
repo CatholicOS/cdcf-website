@@ -799,7 +799,8 @@
       "too_many_waiting": "Es warten schon {max} Ihrer Kommentare auf Freigabe. Bitte warten Sie, bis sie gelesen wurden.",
       "too_fast": "Sie haben in kurzer Zeit mehrere Kommentare geschrieben. Warten Sie einige Minuten.",
       "already_decided": "Jemand anders hat über diesen Kommentar bereits entschieden.",
-      "invalid_name": "Wählen Sie einen Namen mit 2 bis 60 Zeichen, keine E-Mail- oder Webadresse."
+      "invalid_name": "Wählen Sie einen Namen mit 2 bis 60 Zeichen, keine E-Mail- oder Webadresse.",
+      "account_changed": "Sie sind jetzt mit einem anderen Konto angemeldet, daher wurde das nicht ausgeführt."
     }
   },
   "NotificationSettings": {

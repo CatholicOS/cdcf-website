@@ -15,7 +15,7 @@ export async function GET(_request: NextRequest, { params }: Context) {
 }
 
 export function POST(request: NextRequest, { params }: Context) {
-  return signedIn(async (session) => {
+  return signedIn(request, async (session) => {
     const id = parseId((await params).id)
     if (id === null) return badRequest('invalid_id')
     const read = await readLimitedJsonObject(request, 32 * 1024)
