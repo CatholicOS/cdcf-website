@@ -20,7 +20,8 @@ function cdcf_comments_answer(int $original_id, int $status = 200, array $more =
     $user_id  = get_current_user_id();
     $open     = cdcf_comments_open($original_id);
     $response = new WP_REST_Response([
-        'comments'    => cdcf_conversation($original_id, $user_id),
+        // After a deletion the article itself may no longer be public.
+        'comments'    => cdcf_may_read_conversation($user_id, $original_id) ? cdcf_conversation($original_id, $user_id) : [],
         'open'        => $open,
         'can'         => ['write' => $open && $user_id > 0, 'moderate' => cdcf_can_moderate_comments($user_id, $original_id)],
         'name_needed' => $user_id > 0 && cdcf_public_name($user_id) === '',

@@ -246,8 +246,18 @@ final class CommentNoticesTest extends CommentsTestCase
         $id = $this->comments->add(self::RITA, self::ARTICLE);
         $former = $this->comments->add(0, self::ARTICLE);
         $item = static fn(string $kind, int $c): array => ['kind' => $kind, 'data' => ['comment' => $c, 'title' => 'T']];
-        $items = cdcf_comment_notice_names([$item('comment_posted', $id), $item('comment_reply', $former), $item('comment_reply', 99), ['kind' => 'new_article', 'data' => ['title' => 'T']]]);
+        $items = cdcf_comment_notice_names([$item('comment_posted', $id), $item('comment_reply', $former), $item('comment_reply', 99), ['kind' => 'new_article', 'data' => ['title' => 'T']]], self::ANN);
         $this->assertSame(['Rita', '', '', null], array_map(static fn(array $i) => $i['data']['name'] ?? null, $items));
+    }
+
+    /** A comment that waits is for moderators; the list may be of one who was. */
+    public function test_a_waiting_writer_is_named_to_present_moderators_only(): void
+    {
+        $name = function (string $status, int $reader): string {
+            $id = $this->comments->add(self::RITA, self::ARTICLE, $status);
+            return cdcf_comment_notice_names([['kind' => 'comment_waiting', 'data' => ['comment' => $id]]], $reader)[0]['data']['name'];
+        };
+        $this->assertSame(['Rita', '', 'Rita', ''], [$name('0', self::ED), $name('0', self::SAM), $name('1', self::SAM), $name('spam', self::SAM)]);
     }
 
     public function test_a_failure_does_not_reach_the_comment(): void

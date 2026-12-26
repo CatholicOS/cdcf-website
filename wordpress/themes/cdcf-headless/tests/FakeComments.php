@@ -29,6 +29,9 @@ final class FakeComments
     public string $loseMeta = '';
     /** @var ?callable(int): void Runs before a comment is read from the database again. */
     public $onFresh = null;
+    /** @var ?callable(): mixed Runs right after an insert, as another request would. */
+    public $onInsert = null;
+    public bool $failDelete = false;
     private int $next = 1;
 
     public function __construct()
@@ -90,6 +93,9 @@ final class FakeComments
         unset($row['comment_meta']);
         $this->rows[$id] = new WP_Comment($row + ['comment_ID' => (string) $id, 'comment_date_gmt' => gmdate('Y-m-d H:i:s')]);
         $this->meta[$id] = array_diff_key($data['comment_meta'] ?? [], [$this->loseMeta => 1]);
+        if ($this->onInsert) {
+            ($this->onInsert)();
+        }
         return $id;
     }
 
@@ -119,7 +125,7 @@ final class FakeComments
     private function delete(int|string $id, bool $force = false): bool
     {
         $id = (int) $id;
-        if (!isset($this->rows[$id])) {
+        if ($this->failDelete || !isset($this->rows[$id])) {
             return false;
         }
         if (!$force && !in_array($this->rows[$id]->comment_approved, ['trash', 'spam'], true)) {
