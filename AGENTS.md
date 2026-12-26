@@ -514,6 +514,16 @@ events, in any language. Design:
   be an error, and the website would show neither the event nor the list.
 - ACF removes slashes when it stores: pass texts through `wp_slash()`.
 
+### Comments
+
+WordPress accepts no comments itself: its form, REST and GraphQL mutations,
+XML-RPC, pingbacks and replies on wp-admin's Comments screen are refused
+(`includes/comments/lockdown.php`, `403 comments_on_website`), because they store
+the writer's email and network addresses. Its REST and GraphQL comment lists are
+for users with `moderate_comments`, and there are no comment feeds. Comments
+written on the website are planned
+(`docs/superpowers/specs/2026-12-26-article-comments-design.md`).
+
 ### Translation activity
 
 Signed-in authors, bio owners, editors and administrators see their

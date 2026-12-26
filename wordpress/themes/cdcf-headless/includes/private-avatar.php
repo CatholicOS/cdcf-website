@@ -15,7 +15,7 @@ defined('ABSPATH') || exit;
  * An empty address means no avatar: GraphQL answers null, REST empty strings.
  *
  * @param array<string,mixed> $args
- * @param mixed               $who A user, user id or email address.
+ * @param mixed               $who A user, user id, email address or comment.
  * @return array<string,mixed>
  */
 function cdcf_withhold_avatar(array $args, $who): array {
@@ -27,8 +27,9 @@ function cdcf_withhold_avatar(array $args, $who): array {
     } elseif (is_string($who)) {
         $who = get_user_by('email', $who);
     }
-    // Website sign-in makes the login from the email address.
-    if (is_object($who) && str_contains((string) ($who->user_login ?? ''), '@')) {
+    // Website sign-in makes the login from the email address. Writing a comment
+    // makes nobody's picture public.
+    if (is_object($who) && (isset($who->comment_ID) || str_contains((string) ($who->user_login ?? ''), '@'))) {
         $args['url'] = '';
     }
     return $args;
