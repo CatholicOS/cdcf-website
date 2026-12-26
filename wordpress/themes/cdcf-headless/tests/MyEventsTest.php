@@ -84,6 +84,7 @@ final class MyEventsTest extends TestCase
             Functions\when($strip)->alias('strip_tags');
         }
         Functions\when('wp_slash')->returnArg(1);
+        Functions\when('wpautop')->returnArg(1);
         Functions\when('clean_post_cache')->justReturn(null);
         Functions\when('get_post_modified_time')->justReturn('2026-12-25T00:00:00+00:00');
         Functions\when('get_edit_post_link')->justReturn('https://cms.example.org/edit');
