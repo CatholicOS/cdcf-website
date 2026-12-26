@@ -2519,6 +2519,7 @@ add_action('acf/init', function () {
 // ─── Events ──────────────────────────────────────────────────────────
 // Callbacks live in includes/events.php so they can be unit-tested.
 require_once __DIR__ . '/includes/events.php';
+require_once __DIR__ . '/includes/event-details.php';
 
 add_action('init', 'cdcf_register_event_post_types');
 add_action('acf/init', 'cdcf_register_event_field_groups');

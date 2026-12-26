@@ -1,0 +1,236 @@
+<?php
+/**
+ * An event's details, for the website's editor (/my-events).
+ *
+ * The website shows the shared details (time, place, price, links) of the
+ * published English version, and without one, each version's own
+ * (lib/events/model.ts). So they are written to every version, and are right
+ * in all languages whether or not English is published. Which copy counts when
+ * they differ: English when it is published, otherwise the original.
+ *
+ * The venue and the city are text that each language translates. When they
+ * change, every version gets the new wording as written, until translated.
+ */
+
+defined('ABSPATH') || exit;
+
+/** Shared details: the name in requests => the ACF field. */
+const CDCF_EVENT_SHARED = [
+    'start'            => 'event_start',
+    'end'              => 'event_end',
+    'timezone'         => 'event_timezone',
+    'attendance'       => 'event_attendance',
+    'street_address'   => 'event_street_address',
+    'postal_code'      => 'event_postal_code',
+    'region'           => 'event_region',
+    'country'          => 'event_country',
+    'registration_url' => 'event_registration_url',
+    'price'            => 'event_price',
+    'currency'         => 'event_price_currency',
+    'series'           => 'event_series',
+    'organizers'       => 'event_organizers',
+];
+
+/** Details that are text, translated in each language. */
+const CDCF_EVENT_TEXTS = ['venue_name' => 'event_venue_name', 'city' => 'event_city'];
+
+/** What an event without a value has, as in WordPress's own form. */
+const CDCF_EVENT_DEFAULTS = ['timezone' => 'Europe/Rome', 'attendance' => 'in_person', 'currency' => 'USD'];
+
+/** What an online event does not have. */
+const CDCF_EVENT_PLACE = ['venue_name', 'street_address', 'postal_code', 'city', 'region', 'country'];
+
+/**
+ * Every version of an event that is not in the trash, itself included.
+ *
+ * @return array<string, int> Language => post id.
+ */
+function cdcf_event_versions(int $id): array {
+    $group = function_exists('pll_get_post_translations') ? (array) pll_get_post_translations($id) : [];
+    $group = array_map('intval', $group);
+    if (!in_array($id, $group, true)) {
+        $group[(string) pll_get_post_language($id)] = $id;
+    }
+    return array_filter($group, static fn (int $version): bool => !in_array(get_post_status($version), [false, 'trash'], true));
+}
+
+/** A detail as requests have it: text, a price, an id or a list of ids. */
+function cdcf_event_detail_value(string $name, mixed $value): string|float|int|array {
+    $ids = static fn (): array => array_values(array_unique(array_filter(array_map('absint', (array) $value))));
+    return match ($name) {
+        'price'      => (float) $value,
+        'organizers' => $ids(),
+        'series'     => $ids()[0] ?? 0,
+        default      => is_scalar($value) && (string) $value !== '' ? (string) $value : (CDCF_EVENT_DEFAULTS[$name] ?? ''),
+    };
+}
+
+/** A detail as ACF stores it. */
+function cdcf_event_detail_stored(string $name, mixed $value): mixed {
+    return match ($name) {
+        'price'  => (string) $value,
+        'series' => $value > 0 ? [$value] : [],
+        default  => $value,
+    };
+}
+
+function cdcf_read_event_detail(string $name, string $field, int $id): string|float|int|array {
+    return cdcf_event_detail_value($name, get_field($field, $id, false));
+}
+
+/** The version whose shared details count: English when public, else the original. */
+function cdcf_event_details_source(int $original_id): int {
+    $english = cdcf_event_versions($original_id)['en'] ?? 0;
+    return $english > 0 && get_post_status($english) === 'publish' ? $english : $original_id;
+}
+
+/** @return array<string, string|float|int|list<int>> An event's details, as requests have them. */
+function cdcf_event_details(int $original_id): array {
+    $source  = cdcf_event_details_source($original_id);
+    $details = [];
+    foreach (CDCF_EVENT_SHARED as $name => $field) {
+        $details[$name] = cdcf_read_event_detail($name, $field, $source);
+    }
+    foreach (CDCF_EVENT_TEXTS as $name => $field) {
+        $details[$name] = cdcf_read_event_detail($name, $field, $original_id);
+    }
+    return $details;
+}
+
+/**
+ * `sanitize_callback` of a request's `details`: the known ones, cleaned. What
+ * cannot be read is left for cdcf_event_details_error() to refuse.
+ */
+function cdcf_sanitize_event_details(mixed $sent): array {
+    $sent  = is_array($sent) || is_object($sent) ? (array) $sent : [];
+    $clean = [];
+    foreach (CDCF_EVENT_SHARED + CDCF_EVENT_TEXTS as $name => $field) {
+        if (!array_key_exists($name, $sent)) {
+            continue;
+        }
+        $value = $sent[$name];
+        $clean[$name] = match ($name) {
+            'price'                => is_numeric($value) ? (float) $value : -1.0,
+            'series', 'organizers' => cdcf_event_detail_value($name, $value),
+            // sanitize_text_field() would drop the escapes of a link.
+            'registration_url'     => cdcf_clean_event_link(is_scalar($value) ? trim((string) $value) : ''),
+            default                => sanitize_text_field(is_scalar($value) ? (string) $value : ''),
+        };
+    }
+    return $clean;
+}
+
+/** An http(s) link, cleaned; any other as it is, to be refused. */
+function cdcf_clean_event_link(string $url): string {
+    return esc_url_raw($url, ['http', 'https']) ?: $url;
+}
+
+function cdcf_event_field_error(string $code, string $field, string $message): WP_Error {
+    return new WP_Error($code, $message, ['status' => 400, 'field' => $field]);
+}
+
+/** Whether these posts may be chosen: published, and of these types. */
+function cdcf_event_may_link(array $ids, array $types, array $stored): bool {
+    foreach (array_diff($ids, $stored) as $id) {
+        if (!in_array(get_post_type($id), $types, true) || get_post_status($id) !== 'publish') {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** The first detail with a value that is never allowed, or null. */
+function cdcf_event_invalid_field(array $details, array $stored): ?string {
+    $checks = [
+        'start'            => $details['start'] === '' || cdcf_event_is_wall_time($details['start']),
+        'end'              => ($details['end'] === '' || cdcf_event_is_wall_time($details['end']))
+            && cdcf_event_end_error($details['start'], $details['end']) === null,
+        'timezone'         => isset(cdcf_event_timezone_choices()[$details['timezone']]),
+        'attendance'       => in_array($details['attendance'], ['in_person', 'online', 'hybrid'], true),
+        'country'          => $details['country'] === '' || isset(cdcf_event_country_choices()[$details['country']]),
+        'registration_url' => $details['registration_url'] === ''
+            || preg_match('#^https?://[^\s/]#i', $details['registration_url']) === 1,
+        'price'            => $details['price'] >= 0,
+        'currency'         => isset(cdcf_event_currency_choices()[$details['currency']]),
+        'series'           => cdcf_event_may_link(array_filter([$details['series']]), ['event_series'], [$stored['series']]),
+        'organizers'       => cdcf_event_may_link($details['organizers'], CDCF_EVENT_ORGANIZER_TYPES, $stored['organizers']),
+    ];
+    foreach ($checks as $name => $valid) {
+        // A choice made before stays, though it is no longer offered.
+        $kept = in_array($name, ['timezone', 'country', 'currency'], true) && $details[$name] === $stored[$name];
+        if (!$valid && !$kept) {
+            return $name;
+        }
+    }
+    return null;
+}
+
+/**
+ * Why these details cannot be saved, or null.
+ *
+ * @param array $stored   The details as they are now.
+ * @param bool  $complete Whether the event is to be public, now or later.
+ */
+function cdcf_event_details_error(array $details, array $stored, bool $complete): ?WP_Error {
+    $invalid = cdcf_event_invalid_field($details, $stored);
+    if ($invalid !== null) {
+        return cdcf_event_field_error('invalid_event', $invalid, "This event has an invalid detail: {$invalid}.");
+    }
+    if ($complete && $details['start'] === '') {
+        return cdcf_event_field_error('event_incomplete', 'start', 'A published event needs a start.');
+    }
+    if ($complete && $details['country'] === '' && $details['attendance'] !== 'online') {
+        return cdcf_event_field_error('event_incomplete', 'country', 'Choose a country, or set the attendance to online.');
+    }
+    return null;
+}
+
+/**
+ * Write one detail to one version, if it holds something else.
+ *
+ * @return bool Whether it now holds the value; update_field() answers false
+ *              for a failed write and an unchanged value alike.
+ */
+function cdcf_write_event_detail(string $name, string $field, mixed $value, int $id): bool {
+    $stored = cdcf_event_detail_stored($name, $value);
+    if (get_field($field, $id, false) === $stored) {
+        return true;
+    }
+    update_field('field_event_' . $field, $stored, $id);
+    return cdcf_read_event_detail($name, $field, $id) === cdcf_event_detail_value($name, $value);
+}
+
+/**
+ * Write an event's details: the shared ones to every version, its texts to the
+ * original, and to the others when they changed or are empty.
+ *
+ * @param array $before The details as they were.
+ * @return bool Whether every version holds them.
+ */
+function cdcf_write_event_details(int $original_id, array $details, array $before): bool {
+    if ($details['attendance'] === 'online') {
+        $details = array_replace($details, array_fill_keys(CDCF_EVENT_PLACE, ''));
+    }
+    $written = true;
+    foreach (cdcf_event_versions($original_id) as $id) {
+        foreach (CDCF_EVENT_SHARED as $name => $field) {
+            $written = cdcf_write_event_detail($name, $field, $details[$name], $id) && $written;
+        }
+        foreach (CDCF_EVENT_TEXTS as $name => $field) {
+            if ($id === $original_id || $details[$name] === '' || $details[$name] !== $before[$name]) {
+                $written = cdcf_write_event_detail($name, $field, $details[$name], $id) && $written;
+            }
+        }
+    }
+    return $written;
+}
+
+/** Give a new version the shared details that count; its texts are translated. */
+function cdcf_copy_event_shared(int $from, int $to): bool {
+    $details = cdcf_event_details($from);
+    $copied  = true;
+    foreach (CDCF_EVENT_SHARED as $name => $field) {
+        $copied = cdcf_write_event_detail($name, $field, $details[$name], $to) && $copied;
+    }
+    return $copied;
+}

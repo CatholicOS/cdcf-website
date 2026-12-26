@@ -325,6 +325,7 @@ require_once __DIR__ . '/../includes/admin/ai-translate.php';
 require_once __DIR__ . '/../includes/admin/submission-lifecycle.php';
 require_once __DIR__ . '/../includes/admin/term-propagation.php';
 require_once __DIR__ . '/../includes/events.php';
+require_once __DIR__ . '/../includes/event-details.php';
 require_once __DIR__ . '/../includes/substack/source.php';
 require_once __DIR__ . '/../includes/substack/import.php';
 require_once __DIR__ . '/../includes/handlers/import-substack.php';
