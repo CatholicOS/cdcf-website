@@ -65,6 +65,18 @@ final class CommentDecisionsTest extends CommentsTestCase
         $this->assertSame('1', $this->userMeta[self::RITA]['_cdcf_comments_distrusted'], 'their next one waits');
     }
 
+    /** Its effects come after the approval itself, and must not undo those of the later decision. */
+    public function test_spam_marked_right_after_an_approval_keeps_its_effect(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE, '0');
+        Functions\when('wp_update_comment_count')->alias(function () use ($id): void {
+            $this->comments->setStatus($id, 'spam');
+        });
+        $this->assertTrue(cdcf_moderate_comment(self::ED, $id, 'approve'));
+        $this->assertSame('spam', $this->state($id));
+        $this->assertSame('1', $this->userMeta[self::RITA]['_cdcf_comments_distrusted'] ?? '');
+    }
+
     #[TestWith(['0'])]
     #[TestWith(['1'])]
     public function test_a_writer_erases_their_own(string $status): void

@@ -368,4 +368,13 @@ final class CommentsTest extends CommentsTestCase
         $again = $this->write(self::ANN);
         $this->assertSame(['1', 2], [$again->comment_approved, (int) $again->comment_ID], 'nor given back for the same text');
     }
+
+    public function test_an_answer_left_without_its_thread_is_not_given_back(): void
+    {
+        $sams = $this->comments->add(self::SAM, self::ARTICLE);
+        $id = $this->comments->add(self::ANN, self::ARTICLE, '0', ['_cdcf_comment_lang' => 'en', '_cdcf_answers' => $sams], 5, 'Hello');
+        $again = $this->write(self::ANN, 'Hello', $sams);
+        $this->assertNotSame($id, (int) $again->comment_ID);
+        $this->assertSame($again->comment_ID, $this->write(self::ANN, 'Hello', $sams)->comment_ID, 'a whole one is');
+    }
 }

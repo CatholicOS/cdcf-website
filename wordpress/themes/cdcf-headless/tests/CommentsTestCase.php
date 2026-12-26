@@ -40,7 +40,7 @@ abstract class CommentsTestCase extends TestCase
         $this->comments = new FakeComments();
         $this->comments->onTransition[] = 'cdcf_comment_trust_on_transition';
         $this->comments->onTransition[] = 'cdcf_comment_note_decision';
-        $this->db->onQuery = fn(string $sql) => $this->comments->publish(
+        $this->db->onQuery = fn(string $sql) => $this->trustAgain($sql) ?? $this->comments->publish(
             $sql,
             fn(int $user): bool => isset($this->userMeta[$user]['_cdcf_comments_distrusted'])
         );
@@ -72,6 +72,19 @@ abstract class CommentsTestCase extends TestCase
         Functions\when('wp_cache_delete')->justReturn(true);
         Functions\when('wp_check_invalid_utf8')->alias(static fn(string $t) => mb_check_encoding($t, 'UTF-8') ? $t : '');
         Functions\when('wp_slash')->alias(static fn(string $t) => addslashes($t));
+    }
+
+    /** The statement of cdcf_comment_trust_on_transition() after an approval. */
+    private function trustAgain(string $sql): ?int
+    {
+        if (!preg_match("/^DELETE FROM wp_usermeta WHERE user_id = (\d+) AND meta_key = '_cdcf_comments_distrusted' AND EXISTS \(SELECT 1 FROM wp_comments WHERE comment_ID = (\d+) AND comment_approved = '1'\)$/", $sql, $m)) {
+            return null;
+        }
+        if (($this->comments->rows[(int) $m[2]]->comment_approved ?? '') !== '1') {
+            return 0;
+        }
+        unset($this->userMeta[(int) $m[1]]['_cdcf_comments_distrusted']);
+        return 1;
     }
 
     protected function tearDown(): void
