@@ -502,7 +502,7 @@ function cdcf_save_my_article(WP_REST_Request $request, string $type = 'post') {
     $saved = get_post($post->ID);
     update_post_meta($post->ID, CDCF_WEB_EDITOR_META, cdcf_article_hash($saved->post_content));
     if ($event) {
-        cdcf_event_follow_save($saved, $cover !== $cover_before);
+        cdcf_event_follow_save($saved, $cover !== $cover_before, array_key_exists('writeup', (array) $request['details']));
     }
     return $saved;
 }

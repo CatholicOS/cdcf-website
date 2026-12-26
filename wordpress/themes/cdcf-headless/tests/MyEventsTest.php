@@ -371,6 +371,26 @@ final class MyEventsTest extends TestCase
         $this->assertSame([$before, 'T'], [$this->fields, $this->posts[5]->post_title]);
     }
 
+    /** Its original may be a draft again while the others are still public. */
+    #[TestWith([10])]
+    #[TestWith([60])]
+    public function test_an_event_is_public_when_any_version_is(int $public): void
+    {
+        $this->translatedEvent();
+        foreach ($this->posts as $id => $post) {
+            $post->post_status = $id === $public ? 'publish' : 'draft';
+        }
+        $this->assertTrue($this->read()['public']);
+
+        $refused = $this->save([], ['start' => '2027-06-01 10:00:00']);
+        $this->assertSame(['event_change_needed', 400], $this->refusal($refused));
+        $this->save(['change' => 'rescheduled'], ['start' => '2027-06-01 10:00:00']);
+        $this->assertSame(['rescheduled', '2027-06-01 10:00:00', '2027-05-03 18:30:00'], $this->shown());
+
+        $this->posts[$public]->post_status = 'draft';
+        $this->assertFalse($this->read()['public']);
+    }
+
     /** @return array{string, string, string} Status, start and previous start, the same in every version. */
     private function shown(): array
     {
@@ -447,6 +467,9 @@ final class MyEventsTest extends TestCase
         $this->assertFalse($this->read()['writeup_web_edited']);
         $this->assertSame(['edit_in_wordpress', 409], $this->refusal($this->save(['lossless' => false])));
 
+        $this->save();
+        $this->assertFalse($this->read()['writeup_web_edited'], 'saved without a write-up');
+
         $this->save([], ['writeup' => '<p>new</p>']);
         $this->assertTrue($this->read()['writeup_web_edited']);
         $this->assertSame('<p>new</p>', $this->save(['lossless' => false])['details']['writeup']);
@@ -459,7 +482,9 @@ final class MyEventsTest extends TestCase
         $this->event([], ['event_writeup' => 'Plain.'] + self::COMPLETE);
         $this->assertSame('<p>Plain.</p>', $this->read()['details']['writeup']);
         $this->save();
-        $this->assertSame('Plain.', $this->read()['details']['writeup']);
+        $this->assertSame('<p>Plain.</p>', $this->read()['details']['writeup'], 'saved without a write-up');
+        $this->save([], ['writeup' => '<p>Plain.</p>']);
+        $this->assertSame('<p>Plain.</p>', $this->read()['details']['writeup']);
     }
 
     /** The browser's time zone is only for an event nobody has saved. */

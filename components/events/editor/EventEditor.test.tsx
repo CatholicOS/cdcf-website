@@ -74,6 +74,7 @@ const event: MyEventFull = {
   linked: [],
   writeup_web_edited: true,
   begun: true,
+  public: false,
   locked: false,
 }
 const blank = { title: '', content: '', details: none, begun: false }
@@ -378,7 +379,11 @@ describe('EventEditor', () => {
   })
 
   describe('translating a published event again', () => {
-    const published = { status: 'publish' as const, deletable: false }
+    const published = {
+      status: 'publish' as const,
+      public: true,
+      deletable: false,
+    }
     const again = (root: HTMLElement) =>
       root.querySelector<HTMLInputElement>('label [type=checkbox][data-again]')
 
@@ -409,7 +414,11 @@ describe('EventEditor', () => {
 })
 
 describe('changing a published event', () => {
-  const published = { status: 'publish' as const, deletable: false }
+  const published = {
+    status: 'publish' as const,
+    public: true,
+    deletable: false,
+  }
   const asks = (root: HTMLElement) =>
     root.textContent?.includes('Why does the start change?')
 
@@ -489,6 +498,15 @@ describe('changing a published event', () => {
     reviewFetch.mockResolvedValue(answer(published))
     await press(root, 'Save changes')
     expect(sent(1).details).toEqual({ ...moved, venue_name: 'Teatro' })
+  })
+
+  it('asks for a draft that is public in another language', async () => {
+    const root = await mount({ public: true, deletable: false })
+    expect(root.textContent).toContain('Changes and follow-up')
+    typeInto(field(root, 'Start'), '2099-06-01T10:00')
+    await press(root, 'Save draft')
+    expect(root.textContent).toContain('Say whether')
+    expect(reviewFetch).not.toHaveBeenCalled()
   })
 
   it('does not ask for a draft', async () => {

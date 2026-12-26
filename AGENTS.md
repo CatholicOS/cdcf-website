@@ -502,9 +502,9 @@ events, in any language. Design:
   at once and is translated again.
 - Text changed while an older one is being translated is always translated again
   (`requeued`), or the old text would come back.
-- When the start of a public event changes, `change` says why: `correction`, or
-  `rescheduled`, for which WordPress sets the status and the previous start (the
-  one shown until now). Without it the save is refused (`event_change_needed`).
+- When the start of an event that is public in any language changes, `change`
+  says why: `correction`, or `rescheduled`, for which WordPress sets the status
+  and the previous start (the one shown until now). Without it the save is refused (`event_change_needed`).
 - Highlights and write-up are stored in the original alone and reach the other
   versions by translation; emptied, they are emptied in all. The write-up has its
   own hash (`_cdcf_web_writeup`) for whether the editor keeps it whole, and one

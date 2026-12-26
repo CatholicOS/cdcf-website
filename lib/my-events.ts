@@ -105,6 +105,8 @@ export interface MyEventFull extends MyArticleFull {
   writeup_web_edited: boolean
   /** Whether it was ever saved. */
   begun: boolean
+  /** Whether visitors see it in any language, though the original be a draft. */
+  public: boolean
   /** Whether a language version belongs to somebody else. */
   locked: boolean
 }

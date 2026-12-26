@@ -44,6 +44,14 @@ function cdcf_event_writeup_is_web_edited(int $id): bool {
         || hash_equals(cdcf_article_hash($writeup), (string) get_post_meta($id, CDCF_WEB_WRITEUP_META, true));
 }
 
+/**
+ * Whether visitors see it in any language: the other versions stay public when
+ * the original is a draft again.
+ */
+function cdcf_event_is_public(int $original_id): bool {
+    return in_array('publish', array_map('get_post_status', cdcf_event_versions($original_id)), true);
+}
+
 function cdcf_present_my_event(WP_Post $post): array {
     $source = cdcf_event_details_source($post->ID);
     return cdcf_present_my_article($post) + [
@@ -74,6 +82,7 @@ function cdcf_present_my_event_full(WP_Post $post): array {
         'linked'             => cdcf_event_links(array_filter([$details['series'], ...$details['organizers'], ...$details['press']])),
         'writeup_web_edited' => $ours,
         'locked'             => cdcf_event_is_locked($post->ID),
+        'public'             => cdcf_event_is_public($post->ID),
         // Whether it was ever saved: a save writes every detail.
         'begun'              => metadata_exists('post', $post->ID, 'event_start') || metadata_exists('post', $post->ID, 'event_timezone'),
         'can'                => cdcf_my_events_can(),
@@ -94,7 +103,7 @@ function cdcf_present_my_event_full(WP_Post $post): array {
 function cdcf_event_changes(WP_Post $post, array $sent, string $change): array {
     $old   = cdcf_event_details($post->ID);
     $new   = array_replace($old, $sent);
-    $moved = $post->post_status === 'publish' && $old['start'] !== '' && $new['start'] !== $old['start'];
+    $moved = cdcf_event_is_public($post->ID) && $old['start'] !== '' && $new['start'] !== $old['start'];
     if ($moved && $change === 'rescheduled') {
         $new['previous_start'] = $old['start'];
         $called_off = $new['status'] !== $old['status'] && in_array($new['status'], ['cancelled', 'postponed'], true);
@@ -118,13 +127,16 @@ function cdcf_event_refusal(int $original_id, array $changes, string $status): ?
 }
 
 /**
- * After the original is saved: its write-up is one of this editor, and what the
- * other versions share with it reaches them: a new cover, by its version for their language, and a summary that was removed,
- * which the translation job would leave as it was.
+ * After the original is saved: a write-up that was sent is one of this editor,
+ * and what the other versions share with it reaches them: a new cover, by its
+ * version for their language, and a summary that was removed, which the
+ * translation job would leave as it was.
  */
-function cdcf_event_follow_save(WP_Post $saved, bool $new_cover): void {
-    $writeup = (string) cdcf_read_event_detail('writeup', 'event_writeup', $saved->ID);
-    update_post_meta($saved->ID, CDCF_WEB_WRITEUP_META, cdcf_article_hash($writeup));
+function cdcf_event_follow_save(WP_Post $saved, bool $new_cover, bool $sent_writeup): void {
+    if ($sent_writeup) {
+        $writeup = (string) cdcf_read_event_detail('writeup', 'event_writeup', $saved->ID);
+        update_post_meta($saved->ID, CDCF_WEB_WRITEUP_META, cdcf_article_hash($writeup));
+    }
     $cover = (int) get_post_thumbnail_id($saved->ID);
     foreach (cdcf_event_versions($saved->ID) as $lang => $id) {
         if ($id === $saved->ID) {

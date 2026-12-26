@@ -55,9 +55,7 @@ function textChanged(event: MyEventFull, form: EventForm): boolean {
 /** Whether a start that visitors have seen is being changed. */
 function startChanged(event: MyEventFull, form: EventForm): boolean {
   const { start } = event.details
-  return (
-    event.status === 'publish' && start !== '' && form.details.start !== start
-  )
+  return event.public && start !== '' && form.details.start !== start
 }
 
 /** What the author last tried to do, until it is saved. */
@@ -161,7 +159,7 @@ export function EventEditor({
         labelId={`${id}-text`}
         problem={problem('text')}
       />
-      {event.status === 'publish' && <FollowUp {...section} event={event} />}
+      {event.public && <FollowUp {...section} event={event} />}
     </EditorFrame>
   )
 }
