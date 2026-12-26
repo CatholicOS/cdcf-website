@@ -535,6 +535,8 @@ add_filter('pre_get_avatar_data', 'cdcf_withhold_avatar', 10, 2);
 
 // Comments are written on the website only.
 require_once __DIR__ . '/includes/comments/lockdown.php';
+require_once __DIR__ . '/includes/comments/comments.php';
+add_action('transition_comment_status', 'cdcf_comment_trust_on_transition', 10, 3);
 add_filter('pre_comment_approved', 'cdcf_refuse_wp_comment', PHP_INT_MAX);
 add_filter('rest_pre_dispatch', 'cdcf_guard_comment_reads', 10, 3);
 add_filter('graphql_data_is_private', 'cdcf_hide_graphql_comment', 10, 2);
