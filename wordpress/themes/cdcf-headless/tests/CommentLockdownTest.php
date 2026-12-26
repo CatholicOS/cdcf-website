@@ -19,6 +19,10 @@ final class CommentLockdownTest extends TestCase
         Monkey\setUp();
         Functions\when('current_user_can')->alias(fn(string $cap): bool => $cap === 'moderate_comments' && $this->moderator);
         Functions\when('is_user_logged_in')->alias(fn(): bool => $this->signed_in);
+        Functions\when('rest_convert_error_to_response')->alias(static fn(WP_Error $error): WP_REST_Response => new WP_REST_Response(
+            ['code' => $error->get_error_code(), 'message' => $error->get_error_message()],
+            $error->get_error_data()['status']
+        ));
     }
 
     protected function tearDown(): void
@@ -59,6 +63,13 @@ final class CommentLockdownTest extends TestCase
         );
     }
 
+    /** A batch request can only handle an answer, not an error. */
+    private function assertRefused(string $code, int $status, mixed $answer): void
+    {
+        $this->assertInstanceOf(WP_REST_Response::class, $answer);
+        $this->assertSame([$code, $status], [$answer->get_data()['code'], $answer->get_status()]);
+    }
+
     private function ask(string $route, string $method = 'GET'): mixed
     {
         $request = new WP_REST_Request();
@@ -76,9 +87,7 @@ final class CommentLockdownTest extends TestCase
     public function test_the_comment_list_is_for_moderators(string $route, bool $signed_in, int $status): void
     {
         $this->signed_in = $signed_in;
-        $error = $this->ask($route);
-        $this->assertInstanceOf(WP_Error::class, $error);
-        $this->assertSame(['rest_forbidden', $status], [$error->get_error_code(), $error->get_error_data()['status']]);
+        $this->assertRefused('rest_forbidden', $status, $this->ask($route));
 
         $this->moderator = true;
         $this->assertNull($this->ask($route));
@@ -93,9 +102,7 @@ final class CommentLockdownTest extends TestCase
     {
         $this->signed_in = $this->moderator = true;
         foreach (['/wp/v2/comments', '/wp/v2/Comments/5'] as $route) {
-            $error = $this->ask($route, $method);
-            $this->assertInstanceOf(WP_Error::class, $error);
-            $this->assertSame(['comments_on_website', 403], [$error->get_error_code(), $error->get_error_data()['status']]);
+            $this->assertRefused('comments_on_website', 403, $this->ask($route, $method));
         }
         $this->assertNull($this->ask('/wp/v2/posts/5', $method));
     }
@@ -121,6 +128,10 @@ final class CommentLockdownTest extends TestCase
         $request = new WP_REST_Request();
         $request->set_route('/wp/v2/comments');
         $this->assertSame('earlier', cdcf_guard_comment_routes('earlier', null, $request));
+        // WordPress takes an empty one for none, and goes on.
+        foreach ([false, 0, '', []] as $empty) {
+            $this->assertRefused('rest_forbidden', 401, cdcf_guard_comment_routes($empty, null, $request));
+        }
     }
 
     /** wp.getComments would list the approved ones to any account. */

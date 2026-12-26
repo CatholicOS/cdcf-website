@@ -50,20 +50,23 @@ function cdcf_exclude_comment_mutations(array $names): array {
 
 /**
  * `rest_pre_dispatch`: WordPress's comment routes write nothing, and only
- * moderators read them. WordPress finds a route in any letter case.
+ * moderators read them. WordPress finds a route in any letter case, takes an
+ * empty earlier result for none, and in a batch needs a response, not an error.
  */
 function cdcf_guard_comment_routes($result, $server, WP_REST_Request $request) {
     unset($server);
-    if ($result !== null || !preg_match('~^/wp/v2/comments(/|$)~i', $request->get_route())) {
+    if (!empty($result) || !preg_match('~^/wp/v2/comments(/|$)~i', $request->get_route())) {
         return $result;
     }
     if (!in_array($request->get_method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
-        return cdcf_refuse_wp_comment();
+        return rest_convert_error_to_response(cdcf_refuse_wp_comment());
     }
     if (current_user_can('moderate_comments')) {
         return $result;
     }
-    return new WP_Error('rest_forbidden', 'Sorry, you are not allowed to do that.', ['status' => is_user_logged_in() ? 403 : 401]);
+    return rest_convert_error_to_response(
+        new WP_Error('rest_forbidden', 'Sorry, you are not allowed to do that.', ['status' => is_user_logged_in() ? 403 : 401])
+    );
 }
 
 /** `graphql_data_is_private`. */

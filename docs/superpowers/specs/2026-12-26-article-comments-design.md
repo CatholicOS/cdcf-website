@@ -146,7 +146,10 @@ it works with, so it can be added if spam becomes a burden.
 - No profile pictures: their address is made from the email address.
 - When an account is deleted, its comments stay without the name ("Former
   member"), so that conversations keep their sense. Anyone who wants them gone
-  deletes them first. Notices naming the person lose the name too.
+  deletes them first. Notices naming the person lose the name too. This comes
+  with the comments themselves (PR B), not with closing WordPress's own ways:
+  the account's number is removed directly in the database, so that it does not
+  depend on who deletes the account.
 - The privacy policy (foundation-docs #107) needs a section on comments before
   this goes live.
 
@@ -155,9 +158,7 @@ it works with, so it can be added if spam becomes a burden.
 Today every article is open to comments in WordPress itself. Only the new
 routes will create comments. WordPress's comment form, its REST and GraphQL
 comment writes, XML-RPC's comment methods and pingbacks are refused, for
-moderators too: they change a comment's text in wp-admin only. The website's own
-code removes the account from the comments of a deleted user directly in the
-database, so that it does not depend on who deletes it. The public REST and
+moderators too: they change a comment's text in wp-admin only. The public REST and
 GraphQL comment lists are limited to people who may moderate, since they show
 addresses derived from the email.
 
