@@ -24,8 +24,8 @@ An event has two kinds of field.
 
 - **Translated fields** are edited in each language: title, content, excerpt,
   venue name, city, the highlights line and the write-up.
-- **Shared fields** are edited only on the **English** event, and every
-  language reads them from there: start, end, time zone, attendance, street
+- **Shared fields** are edited in wp-admin only on the **English** event, and
+  every language reads them from there: start, end, time zone, attendance, street
   address, postal code, region, country, status, previous start, registration
   URL, price, currency, series, co-organizers and press coverage.
 
@@ -34,7 +34,31 @@ edit, and it shows in all six languages within a minute. The shared fields on
 a non-English event are ignored; a notice on those edit screens says so
 ("Dates, links, organizers and press are edited on the English event.").
 
-## Adding an event
+While the English version is not public, or there is none yet, each language
+shows its own copy of the shared fields. The website's editor keeps the copies
+equal; wp-admin does not.
+
+## Writing an event on the website
+
+Anyone who may write articles finds **My events** in the account menu. An event
+can be written in any of the six languages; the language it is written in is the
+original, and the others are translated from it.
+
+- A new event is a draft, seen only by its author and the site's editors.
+  Editors also see everyone's events.
+- To publish or schedule it, it needs a title, a description, a start and,
+  unless it is online, a country. Times are those of the venue.
+- With "Translate it into the other languages" ticked, the translations start
+  when it is published, and each appears when it is ready.
+- A saved change of the date, place, price, link, series or co-organizers shows
+  in every language at once, without a new translation. Changed text, venue or
+  city needs one: tick the box when saving.
+- When one of the language versions belongs to somebody else, the event can only
+  be read there; an editor can change it.
+- Status, press coverage, the highlights line and the write-up are edited in
+  wp-admin, on the English event.
+
+## Adding an event in wp-admin
 
 1. Create the event in English. Fill in the title, description, excerpt, a
    cover image and the fields in **Event Fields**. Do not give an event the
