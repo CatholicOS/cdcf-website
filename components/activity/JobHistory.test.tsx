@@ -69,6 +69,11 @@ describe('JobHistory', () => {
     expect(c.textContent).toContain('2m 5s')
   })
 
+  it('names an event as such', () => {
+    const c = show(page({ entries: [batch({ postType: 'event' })] }))
+    expect(c.textContent).toContain('Event')
+  })
+
   it('names a deleted original without a link', () => {
     const c = show(page({ entries: [batch({ exists: false })] }))
     expect(c.querySelector('a[href="https://example.org/open-source"]')).toBe(

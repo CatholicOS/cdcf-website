@@ -547,7 +547,7 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame([1], $this->noticeEvents()[1]['recipient_ids']);
     }
 
-    public function test_editors_get_success_for_articles_and_pages_only(): void
+    public function test_editors_get_success_for_articles_events_and_pages_only(): void
     {
         $this->postType = 'project';
         $this->assertSame([1], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_complete'));
@@ -557,9 +557,11 @@ final class TranslationRoundsTest extends TestCase
         $this->assertSame([1, 3], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_complete'));
         $this->assertSame([1], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_failed'));
 
-        $this->postType = 'post';
-        $this->assertSame([1, 3, 9], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_complete'));
-        $this->assertSame([1, 9], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_failed'));
+        foreach (['post', 'event'] as $type) {
+            $this->postType = $type;
+            $this->assertSame([1, 3, 9], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_complete'));
+            $this->assertSame([1, 9], cdcf_translation_notice_recipients(self::ORIGINAL, 'translation_failed'));
+        }
     }
 
     public function test_bio_owner_gets_no_notice(): void

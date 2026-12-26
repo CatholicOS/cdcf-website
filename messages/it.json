@@ -708,6 +708,7 @@
       "duration": "{minutes, plural, =0 {} other {#m }}{seconds}s",
       "types": {
         "post": "Articolo",
+        "event": "Evento",
         "page": "Pagina",
         "team_member": "Biografia",
         "project": "Progetto",

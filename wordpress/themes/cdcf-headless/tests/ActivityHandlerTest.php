@@ -243,6 +243,25 @@ final class ActivityHandlerTest extends TestCase
         $this->assertStringNotContainsString('OpenAI timed out', $json);
     }
 
+    public function test_events_are_followed_like_articles(): void
+    {
+        $this->posts[90] = ['type' => 'event', 'author' => self::AUTHOR, 'title' => 'Hackathon',
+            'group' => ['it' => 90, 'en' => 91],
+            'round' => ['id' => 'h', 'started_at' => $this->now - 30, 'languages' => ['en' => 'queued']]];
+        foreach ([[self::AUTHOR, true], [self::EDITOR, true], [self::OTHER, false], [self::BIO_OWNER, false]] as [$user, $sees]) {
+            $this->scriptRounds();
+            $this->assertSame($sees, in_array(90, $this->originalIds(cdcf_activity_snapshot($user)), true), "user $user");
+        }
+    }
+
+    public function test_the_author_of_an_event_alone_is_an_owner(): void
+    {
+        Functions\when('get_posts')->alias(static fn (array $args): array =>
+            in_array('event', (array) $args['post_type'], true) && $args['author'] === self::SUBSCRIBER ? [90] : []);
+
+        $this->assertSame('owner', cdcf_activity_role(self::SUBSCRIBER));
+    }
+
     public function test_bio_owner_snapshot_holds_only_their_bio(): void
     {
         $this->scriptRounds();

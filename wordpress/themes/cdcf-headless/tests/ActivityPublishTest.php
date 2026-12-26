@@ -105,9 +105,11 @@ final class ActivityPublishTest extends TestCase
         $this->assertFalse(cdcf_activity_publish(['type' => 'translation']));
     }
 
-    public function test_owner_of_an_article_is_its_author(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['post'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['event'])]
+    public function test_owner_of_an_article_or_event_is_its_author(string $type): void
     {
-        Functions\when('get_post_type')->justReturn('post');
+        Functions\when('get_post_type')->justReturn($type);
         Functions\when('get_post_field')->justReturn('7');
 
         $this->assertSame([7], cdcf_activity_owner_ids(10));
