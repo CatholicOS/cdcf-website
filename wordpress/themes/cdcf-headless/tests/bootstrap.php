@@ -58,6 +58,7 @@ if (!class_exists('WP_REST_Request')) {
         private array $params = [];
         private array $files = [];
         private string $route = '';
+        private string $method = 'GET';
         private array $headers = [];
         private string $body = '';
 
@@ -85,6 +86,14 @@ if (!class_exists('WP_REST_Request')) {
 
         public function get_route(): string {
             return $this->route;
+        }
+
+        public function set_method(string $method): void {
+            $this->method = strtoupper($method);
+        }
+
+        public function get_method(): string {
+            return $this->method;
         }
 
         public function set_file_params(array $files): void {
