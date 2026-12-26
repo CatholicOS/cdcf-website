@@ -11,6 +11,7 @@ vi.mock('@/src/i18n/navigation', () => ({
 import ShareButtons from './ShareButtons'
 import { buttonByText, click, renderDom } from '@/components/testing/renderDom'
 
+const TITLE = 'Uno & due'
 const ITALIAN = 'https://catholicdigitalcommons.org/it/blog/un-articolo'
 let unmount = () => {}
 afterEach(() => {
@@ -21,7 +22,7 @@ afterEach(() => {
 function show(locale: string) {
   const view = renderDom(
     <NextIntlClientProvider locale={locale} messages={en}>
-      <ShareButtons title="Uno & due" />
+      <ShareButtons title={TITLE} />
     </NextIntlClientProvider>
   )
   unmount = view.unmount
@@ -52,7 +53,7 @@ describe('ShareButtons', () => {
       'a[href^="https://wa.me/"]'
     )
     expect(new URL(link?.href ?? '').searchParams.get('text')).toBe(
-      `Uno & due ${ITALIAN}`
+      `${TITLE} ${ITALIAN}`
     )
   })
 

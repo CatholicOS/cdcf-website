@@ -79,10 +79,8 @@ export default function ShareButtons({
           <a
             key={name}
             href={href}
-            {...(!href.startsWith('mailto:') && {
-              target: '_blank',
-              rel: 'noopener noreferrer',
-            })}
+            target={href.startsWith('mailto:') ? undefined : '_blank'}
+            rel="noopener noreferrer"
             className={BUTTON}
           >
             {name}
