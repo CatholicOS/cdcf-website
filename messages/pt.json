@@ -254,8 +254,6 @@
     "publishedOnSubstack": "Publicado originalmente no <link>Substack</link>.",
     "share": "Partilhar este artigo",
     "shareNative": "Partilhar",
-    "comments": "Comentários",
-    "commentsComingSoon": "Os comentários estarão disponíveis em breve.",
     "substackBadge": "Substack",
     "inEnglish": "Em inglês",
     "newsletterHeading": "Receba o nosso boletim",
@@ -724,7 +722,7 @@
   },
   "Notices": {
     "title": "Notificações",
-    "intro": "Os novos artigos no seu idioma, as traduções do seu conteúdo e, para os membros dos conselhos, a atividade das propostas em revisão.",
+    "intro": "Os novos artigos no seu idioma, os comentários, as traduções do seu conteúdo e, para os membros dos conselhos, a atividade das propostas em revisão.",
     "newArticle": "Novo artigo: «{title}»",
     "failed": "Não foi possível traduzir «{title}» para o {language}",
     "complete": "{count, plural, one {«{title}» agora está traduzido para {count} idioma} other {«{title}» agora está traduzido para todos os {count} idiomas}}",
@@ -737,7 +735,68 @@
     "removeHint": "Remover uma notificação apenas a retira da sua lista. A revisão, a discussão ou o artigo não são afetados, e os outros membros continuam a ver as suas.",
     "pagination": "Páginas",
     "newer": "Mais recentes",
-    "older": "Mais antigas"
+    "older": "Mais antigas",
+    "commentWaiting": "{name} comentou \"{title}\". O comentário aguarda a sua aprovação.",
+    "commentPosted": "{name} comentou o seu artigo \"{title}\"",
+    "commentReply": "{name} respondeu ao seu comentário a \"{title}\"",
+    "commentApproved": "O seu comentário a \"{title}\" foi aprovado e já é público",
+    "someone": "Alguém"
+  },
+  "Comments": {
+    "title": "Comentários",
+    "titleCount": "Comentários ({count})",
+    "loading": "A carregar os comentários…",
+    "loadFailed": "Não foi possível carregar os comentários.",
+    "tryAgain": "Tentar novamente",
+    "empty": "Ainda não há comentários.",
+    "closed": "Os comentários a este artigo estão fechados.",
+    "signIn": "Inicie sessão para comentar",
+    "author": "Autor",
+    "formerMember": "Antigo membro",
+    "deletedComment": "Comentário eliminado",
+    "waiting": "A aguardar aprovação",
+    "answering": "Em resposta a {name}",
+    "reply": "Responder",
+    "replyTo": "Responder a {name}",
+    "write": "Escreva um comentário",
+    "hint": "O primeiro comentário é publicado depois de aprovado.",
+    "post": "Publicar",
+    "posting": "A publicar…",
+    "cancel": "Cancelar",
+    "length": "{count} de {max} caracteres",
+    "published": "O seu comentário foi publicado.",
+    "sentForApproval": "Obrigado. O seu comentário será público depois de aprovado.",
+    "gone": "Este comentário já não existe.",
+    "notPublic": "Este comentário não é público. Inicie sessão para o ver.",
+    "nameTitle": "Escolha o nome mostrado com os seus comentários",
+    "nameHint": "Todos o podem ver. O seu endereço de email nunca é mostrado.",
+    "name": "Nome público",
+    "saveName": "Guardar nome",
+    "nameSaved": "O seu nome foi guardado. Já pode escrever o seu comentário.",
+    "approve": "Aprovar",
+    "reject": "Rejeitar",
+    "spam": "Spam",
+    "delete": "Eliminar",
+    "confirmDelete": "Eliminar este comentário?",
+    "actionFor": "{action}: comentário de {name}",
+    "done": {
+      "approve": "O comentário já é público.",
+      "reject": "O comentário foi rejeitado.",
+      "spam": "O comentário foi marcado como spam.",
+      "delete": "O comentário foi eliminado."
+    },
+    "errors": {
+      "generic": "Não funcionou. Tente novamente.",
+      "expired": "A sua sessão expirou. O que escreveu foi guardado.",
+      "empty_comment": "Escreva primeiro alguma coisa.",
+      "comment_too_long": "O comentário é demasiado longo: no máximo {max} caracteres.",
+      "comments_closed": "Os comentários a este artigo foram fechados.",
+      "comment_not_found": "O comentário já não existe.",
+      "too_many_waiting": "Já tem {max} comentários a aguardar aprovação. Espere até serem lidos.",
+      "too_fast": "Escreveu vários comentários em pouco tempo. Aguarde alguns minutos.",
+      "already_decided": "Outra pessoa já decidiu sobre este comentário.",
+      "invalid_name": "Escolha um nome de 2 a 60 caracteres, não um endereço de email ou web."
+    }
   },
   "NotificationSettings": {
     "title": "Definições de notificações",
@@ -758,6 +817,18 @@
       "email": "Email"
     },
     "kinds": {
+      "comments_waiting": {
+        "label": "Comentários por aprovar",
+        "hint": "Um comentário aguarda a sua aprovação"
+      },
+      "comments": {
+        "label": "Comentários aos meus artigos",
+        "hint": "Um novo comentário a um artigo seu"
+      },
+      "comment_replies": {
+        "label": "Respostas aos meus comentários",
+        "hint": "Alguém responde ao seu comentário, ou este é aprovado"
+      },
       "decisions": {
         "label": "Propostas e decisões",
         "hint": "Novas propostas e indicações, decisões registadas, projetos publicados por um administrador"

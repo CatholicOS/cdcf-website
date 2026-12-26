@@ -22,6 +22,18 @@ export function useNoticeText(): (notice: Notification) => string {
         ? data.title
         : t('untitled')
     if (notice.kind === 'new_article') return t('newArticle', { title })
+    const name =
+      typeof data.name === 'string' && data.name !== ''
+        ? data.name
+        : t('someone')
+    if (notice.kind === 'comment_waiting')
+      return t('commentWaiting', { name, title })
+    if (notice.kind === 'comment_posted')
+      return t('commentPosted', { name, title })
+    if (notice.kind === 'comment_reply')
+      return t('commentReply', { name, title })
+    if (notice.kind === 'comment_approved')
+      return t('commentApproved', { title })
     if (notice.kind === 'translation_complete') {
       return t('complete', { title, count: noticeCount(data) })
     }
@@ -34,7 +46,7 @@ export function useNoticeText(): (notice: Notification) => string {
 }
 
 /**
- * One general notice (a translation that failed or completed, or a new article): its
+ * One general notice (about a translation, a new article or a comment): its
  * sentence and age, linking to the item on the site. Following it marks it
  * read; the request outlives the navigation (`keepalive`) and its failure
  * is not shown. A notice without a web address renders without a link.

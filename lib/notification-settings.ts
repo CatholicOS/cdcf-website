@@ -5,6 +5,9 @@
  * (server), the form (client) and the route.
  */
 export const NOTIFICATION_KINDS = [
+  'comments_waiting',
+  'comments',
+  'comment_replies',
   'decisions',
   'answers',
   'replies_to_me',

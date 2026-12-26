@@ -538,13 +538,19 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
 - Create comments with `wp_insert_comment()` only. Every other way is refused
   (`includes/comments/lockdown.php`, `403 comments_on_website`): the form, REST
   and GraphQL mutations, XML-RPC, pingbacks and replies on wp-admin's Comments
-  screen. WordPress's own comment lists are for users with `moderate_comments`,
+  screen. A comment's text is changed by moderators in wp-admin only. WordPress's own comment lists are for users with `moderate_comments`,
   and there are no comment feeds.
 - Decisions on wp-admin's Comments screen have the same effects, as notices hang
   on `transition_comment_status` (`includes/comments/notices.php`). A decision
   marks the notice read for the other moderators. Notices hold the comment's
   number, never a name or its text.
 - Spam and rejected comments are erased 30 days after the decision.
+- The article page renders `components/comments/Comments.tsx`, which loads the
+  conversation in the browser (`/api/article-comments/{id}`), so the page itself
+  is the same for everyone. A preview has none. The text is shown as
+  typed, never as HTML; its links are `ugc nofollow`.
+- A notice links to `#comment-{id}`, which `useCommentTarget.ts` brings into
+  view, also on the page that is already open.
 
 ### Translation activity
 

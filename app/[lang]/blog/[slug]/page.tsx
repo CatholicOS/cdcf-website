@@ -16,6 +16,7 @@ import { authorHref } from '@/lib/author-profile'
 import { activePreviewId } from '@/lib/wordpress/preview'
 import { stripHtml } from '@/lib/strip-html'
 import { Link } from '@/src/i18n/navigation'
+import Comments from '@/components/comments/Comments'
 import ShareButtons from '@/components/blog/ShareButtons'
 import TranslationNote from '@/components/blog/TranslationNote'
 import SubstackNote from '@/components/blog/SubstackNote'
@@ -235,11 +236,8 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         {/* Share buttons */}
         <ShareButtons title={post.title} />
 
-        <div className="mt-12">
-          <h3 className="cdcf-heading text-xl">{t('comments')}</h3>
-          <div className="cdcf-divider" />
-          <p className="text-gray-500">{t('commentsComingSoon')}</p>
-        </div>
+        {/* Not under a draft, which has no readers yet */}
+        {!previewId && post.databaseId && <Comments postId={post.databaseId} />}
       </div>
     </article>
   )

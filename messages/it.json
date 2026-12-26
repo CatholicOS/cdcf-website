@@ -254,8 +254,6 @@
     "publishedOnSubstack": "Pubblicato originariamente su <link>Substack</link>.",
     "share": "Condividi questo articolo",
     "shareNative": "Condividi",
-    "comments": "Commenti",
-    "commentsComingSoon": "I commenti arriveranno presto.",
     "substackBadge": "Substack",
     "inEnglish": "In inglese",
     "newsletterHeading": "Ricevi la nostra newsletter",
@@ -724,7 +722,7 @@
   },
   "Notices": {
     "title": "Notifiche",
-    "intro": "I nuovi articoli nella tua lingua, le traduzioni dei tuoi contenuti e, per i membri dei consigli, l’attività sulle proposte in revisione.",
+    "intro": "I nuovi articoli nella tua lingua, i commenti, le traduzioni dei tuoi contenuti e, per i membri dei consigli, l’attività sulle proposte in revisione.",
     "newArticle": "Nuovo articolo: «{title}»",
     "failed": "Non è stato possibile tradurre «{title}» in {language}",
     "complete": "{count, plural, one {«{title}» è ora tradotto in {count} lingua} other {«{title}» è ora tradotto in tutte le {count} lingue}}",
@@ -737,7 +735,68 @@
     "removeHint": "Rimuovere una notifica la toglie solo dal tuo elenco. La revisione, la discussione o l'articolo non cambiano, e gli altri membri continuano a vedere le proprie notifiche.",
     "pagination": "Pagine",
     "newer": "Più recenti",
-    "older": "Meno recenti"
+    "older": "Meno recenti",
+    "commentWaiting": "{name} ha commentato \"{title}\". Il commento attende la tua approvazione.",
+    "commentPosted": "{name} ha commentato il tuo articolo \"{title}\"",
+    "commentReply": "{name} ha risposto al tuo commento a \"{title}\"",
+    "commentApproved": "Il tuo commento a \"{title}\" è stato approvato e ora è pubblico",
+    "someone": "Qualcuno"
+  },
+  "Comments": {
+    "title": "Commenti",
+    "titleCount": "Commenti ({count})",
+    "loading": "Caricamento dei commenti…",
+    "loadFailed": "Non è stato possibile caricare i commenti.",
+    "tryAgain": "Riprova",
+    "empty": "Ancora nessun commento.",
+    "closed": "I commenti a questo articolo sono chiusi.",
+    "signIn": "Accedi per commentare",
+    "author": "Autore",
+    "formerMember": "Ex membro",
+    "deletedComment": "Commento eliminato",
+    "waiting": "In attesa di approvazione",
+    "answering": "In risposta a {name}",
+    "reply": "Rispondi",
+    "replyTo": "Rispondi a {name}",
+    "write": "Scrivi un commento",
+    "hint": "Il primo commento viene pubblicato dopo l’approvazione.",
+    "post": "Pubblica",
+    "posting": "Pubblicazione…",
+    "cancel": "Annulla",
+    "length": "{count} caratteri su {max}",
+    "published": "Il tuo commento è stato pubblicato.",
+    "sentForApproval": "Grazie. Il tuo commento sarà pubblico una volta approvato.",
+    "gone": "Questo commento non c’è più.",
+    "notPublic": "Questo commento non è pubblico. Accedi per vederlo.",
+    "nameTitle": "Scegli il nome mostrato con i tuoi commenti",
+    "nameHint": "Tutti possono vederlo. Il tuo indirizzo email non viene mai mostrato.",
+    "name": "Nome pubblico",
+    "saveName": "Salva il nome",
+    "nameSaved": "Il tuo nome è stato salvato. Ora puoi scrivere il tuo commento.",
+    "approve": "Approva",
+    "reject": "Rifiuta",
+    "spam": "Spam",
+    "delete": "Elimina",
+    "confirmDelete": "Eliminare questo commento?",
+    "actionFor": "{action}: commento di {name}",
+    "done": {
+      "approve": "Il commento ora è pubblico.",
+      "reject": "Il commento è stato rifiutato.",
+      "spam": "Il commento è stato segnato come spam.",
+      "delete": "Il commento è stato eliminato."
+    },
+    "errors": {
+      "generic": "Qualcosa non ha funzionato. Riprova.",
+      "expired": "La sessione è scaduta. Ciò che hai scritto è conservato.",
+      "empty_comment": "Scrivi prima qualcosa.",
+      "comment_too_long": "Il commento è troppo lungo: al massimo {max} caratteri.",
+      "comments_closed": "I commenti a questo articolo sono stati chiusi.",
+      "comment_not_found": "Il commento non c’è più.",
+      "too_many_waiting": "Hai già {max} commenti in attesa di approvazione. Aspetta che vengano letti.",
+      "too_fast": "Hai scritto diversi commenti in poco tempo. Aspetta qualche minuto.",
+      "already_decided": "Qualcun altro ha già deciso su questo commento.",
+      "invalid_name": "Scegli un nome da 2 a 60 caratteri, non un indirizzo email o web."
+    }
   },
   "NotificationSettings": {
     "title": "Impostazioni delle notifiche",
@@ -758,6 +817,18 @@
       "email": "Email"
     },
     "kinds": {
+      "comments_waiting": {
+        "label": "Commenti da approvare",
+        "hint": "Un commento attende la tua approvazione"
+      },
+      "comments": {
+        "label": "Commenti ai miei articoli",
+        "hint": "Un nuovo commento a un articolo scritto da te"
+      },
+      "comment_replies": {
+        "label": "Risposte ai miei commenti",
+        "hint": "Qualcuno risponde a un tuo commento, o viene approvato"
+      },
       "decisions": {
         "label": "Proposte e decisioni",
         "hint": "Nuove proposte e segnalazioni, decisioni registrate, progetti pubblicati da un amministratore"
