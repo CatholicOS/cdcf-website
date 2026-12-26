@@ -88,7 +88,8 @@ function cdcf_notification_wants(int $user_id, string $kind, string $channel): b
 function cdcf_notification_visible_kinds(int $user_id): array {
     $member     = cdcf_review_can($user_id, 'view');
     $translates = cdcf_activity_role($user_id) !== 'none';
-    $writes     = user_can($user_id, 'edit_posts');
+    // Comments on their articles reach authors who may no longer write, too.
+    $writes     = user_can($user_id, 'edit_posts') || (int) count_user_posts($user_id, 'post', true) > 0;
     return array_values(array_filter(
         array_keys(cdcf_notification_defaults()),
         static fn(string $kind): bool => match ($kind) {

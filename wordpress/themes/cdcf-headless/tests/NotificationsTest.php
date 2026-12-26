@@ -279,6 +279,7 @@ final class NotificationsTest extends TestCase
 
     public function test_the_list_names_the_writer_of_a_comment(): void
     {
+        Functions\when('user_can')->justReturn(true);
         Functions\when('get_comment')->justReturn(new WP_Comment(['user_id' => '4']));
         Functions\when('get_userdata')->justReturn((object) ['display_name' => 'Rita']);
         $this->wpdb->results = [[[

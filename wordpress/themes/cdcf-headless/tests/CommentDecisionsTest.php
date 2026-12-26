@@ -71,6 +71,19 @@ final class CommentDecisionsTest extends CommentsTestCase
         $this->assertSame('trash', $this->state($id));
     }
 
+    /** These routes are for the comments of articles; others are WordPress's. */
+    public function test_a_comment_on_something_else_is_left_alone(): void
+    {
+        $this->posts[8] = $this->post(8, 'publish', 'page');
+        $id = $this->comments->add(self::RITA, 8, '0');
+        foreach ([self::ANN, self::ED] as $who) {
+            $this->assertRefused(404, 'comment_not_found', cdcf_moderate_comment($who, $id, 'approve'));
+            $this->assertRefused(404, 'comment_not_found', cdcf_remove_comment($who, $id));
+        }
+        $this->assertRefused(404, 'comment_not_found', cdcf_remove_comment(self::RITA, $id));
+        $this->assertSame('0', $this->state($id));
+    }
+
     public function test_others_remove_nothing(): void
     {
         $id = $this->comments->add(self::RITA, self::ARTICLE);
