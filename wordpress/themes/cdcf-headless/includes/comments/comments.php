@@ -41,7 +41,8 @@ function cdcf_can_moderate_comments(int $user_id, int $original_id): bool {
 /** The name shown with a comment: empty for a deleted account, or one still named by its email address. */
 function cdcf_public_name(int $user_id): string {
     $user = $user_id > 0 ? get_userdata($user_id) : false;
-    $name = $user ? trim((string) $user->display_name) : '';
+    // WordPress stores it escaped.
+    $name = $user ? trim(html_entity_decode((string) $user->display_name, ENT_QUOTES | ENT_HTML5, 'UTF-8')) : '';
     return str_contains($name, '@') ? '' : $name;
 }
 
