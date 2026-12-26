@@ -236,6 +236,16 @@ final class CommentNoticesTest extends CommentsTestCase
         $this->assertSame([true, true, false], array_map($true, [self::ANN, self::ED, self::SAM]));
     }
 
+    /** Its title and address are no longer everybody's to know. */
+    public function test_a_notice_about_a_closed_article_is_for_its_moderators(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE);
+        $true = fn(int $user): bool => cdcf_comment_notice_still_true('comment_reply', ['comment' => $id], $user);
+        $this->assertSame([true, true], array_map($true, [self::SAM, self::ED]));
+        $this->posts[self::ARTICLE]->post_password = 'secret';
+        $this->assertSame([false, true], array_map($true, [self::SAM, self::ED]));
+    }
+
     public function test_an_erased_comments_notice_is_no_longer_true(): void
     {
         $this->assertFalse(cdcf_comment_notice_still_true('comment_posted', ['comment' => 99], self::ED));
@@ -250,12 +260,15 @@ final class CommentNoticesTest extends CommentsTestCase
         $this->assertSame(['Rita', '', '', null], array_map(static fn(array $i) => $i['data']['name'] ?? null, $items));
     }
 
-    /** A comment that waits is for moderators; the list may be of one who was. */
-    public function test_a_waiting_writer_is_named_to_present_moderators_only(): void
+    /** The list may be of one who was a moderator, or of a comment put aside since. */
+    #[TestWith(['comment_waiting'])]
+    #[TestWith(['comment_posted'])]
+    #[TestWith(['comment_reply'])]
+    public function test_the_writer_of_a_comment_not_public_is_named_to_moderators_only(string $kind): void
     {
-        $name = function (string $status, int $reader): string {
+        $name = function (string $status, int $reader) use ($kind): string {
             $id = $this->comments->add(self::RITA, self::ARTICLE, $status);
-            return cdcf_comment_notice_names([['kind' => 'comment_waiting', 'data' => ['comment' => $id]]], $reader)[0]['data']['name'];
+            return cdcf_comment_notice_names([['kind' => $kind, 'data' => ['comment' => $id]]], $reader)[0]['data']['name'];
         };
         $this->assertSame(['Rita', '', 'Rita', ''], [$name('0', self::ED), $name('0', self::SAM), $name('1', self::SAM), $name('spam', self::SAM)]);
     }

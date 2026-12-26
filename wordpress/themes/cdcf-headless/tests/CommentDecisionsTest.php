@@ -154,6 +154,7 @@ final class CommentDecisionsTest extends CommentsTestCase
         $this->comments->failDelete = true;
         cdcf_erase_old_comments();
         $this->assertSame('spam', $this->state($id));
+        $this->assertSame('1', $this->comments->meta[$id]['_wp_trash_meta_time'], 'the 30 days do not start again');
         $this->comments->failDelete = false;
         cdcf_erase_old_comments();
         $this->assertNull($this->state($id));

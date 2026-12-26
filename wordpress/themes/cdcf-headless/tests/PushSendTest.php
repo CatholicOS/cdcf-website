@@ -443,6 +443,8 @@ final class PushSendTest extends TestCase
     public function test_a_comment_push_has_its_own_tag_and_is_sent_only_while_true(): void
     {
         $row = ['kind' => 'comment_reply', 'data' => json_encode(['comment' => 5, 'title' => 'Hello', 'link' => 'http://localhost:3000/it/x#comment-5'])];
+        // Its reader can see the conversation; whether they can is for CommentNoticesTest.
+        Functions\when('user_can')->justReturn(true);
         foreach (['1', 'trash'] as $approved) {
             Functions\when('get_comment')->justReturn(new WP_Comment(['comment_approved' => $approved]));
             $this->noticeSetup('it', $row);

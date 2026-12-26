@@ -168,9 +168,10 @@ function cdcf_comment_notice_still_true(string $kind, array $data, int $user_id)
     if ($comment === null) {
         return false;
     }
+    $original_id = (int) $comment->comment_post_ID;
     return $kind === 'comment_waiting'
-        ? (string) $comment->comment_approved === '0' && cdcf_can_moderate_comments($user_id, (int) $comment->comment_post_ID)
-        : (string) $comment->comment_approved === '1';
+        ? (string) $comment->comment_approved === '0' && cdcf_can_moderate_comments($user_id, $original_id)
+        : (string) $comment->comment_approved === '1' && cdcf_may_read_conversation($user_id, $original_id);
 }
 
 /**
@@ -184,7 +185,7 @@ function cdcf_comment_notice_names(array $items, int $reader): array {
     foreach ($items as &$item) {
         if (in_array($item['kind'], CDCF_COMMENT_NOTICES, true)) {
             $comment = get_comment((int) ($item['data']['comment'] ?? 0));
-            $shown   = $comment && ($item['kind'] !== 'comment_waiting' || (string) $comment->comment_approved === '1'
+            $shown   = $comment && ((string) $comment->comment_approved === '1'
                 || cdcf_can_moderate_comments($reader, (int) $comment->comment_post_ID));
             $item['data']['name'] = $shown ? cdcf_public_name((int) $comment->user_id) : '';
         }
