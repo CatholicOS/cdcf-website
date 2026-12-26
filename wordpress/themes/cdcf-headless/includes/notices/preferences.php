@@ -18,14 +18,17 @@ const CDCF_NOTIFICATION_PREFS_META = 'cdcf_notification_prefs';
 /** @return array<string, array{push: bool, email: bool}> kind => default, in display order */
 function cdcf_notification_defaults(): array {
     return [
-        'decisions'     => ['push' => true, 'email' => true],
-        'answers'       => ['push' => true, 'email' => true],
-        'replies_to_me' => ['push' => true, 'email' => true],
-        'discussion'    => ['push' => true, 'email' => false],
-        'reviews'       => ['push' => true, 'email' => false],
-        'attachments'   => ['push' => true, 'email' => false],
-        'articles'      => ['push' => true, 'email' => false],
-        'translations'  => ['push' => true, 'email' => false],
+        'comments_waiting' => ['push' => true, 'email' => true],
+        'comments'         => ['push' => true, 'email' => false],
+        'comment_replies'  => ['push' => true, 'email' => true],
+        'decisions'        => ['push' => true, 'email' => true],
+        'answers'          => ['push' => true, 'email' => true],
+        'replies_to_me'    => ['push' => true, 'email' => true],
+        'discussion'       => ['push' => true, 'email' => false],
+        'reviews'          => ['push' => true, 'email' => false],
+        'attachments'      => ['push' => true, 'email' => false],
+        'articles'         => ['push' => true, 'email' => false],
+        'translations'     => ['push' => true, 'email' => false],
     ];
 }
 
@@ -43,6 +46,9 @@ function cdcf_notification_kind(string $type, bool $to_me = false): ?string {
         'discussion_posted'                                          => 'discussion',
         'review_posted', 'review_edited', 'vote_changed'             => 'reviews',
         'attachment_added', 'question_sent'                          => 'attachments',
+        'comment_waiting'                                            => 'comments_waiting',
+        'comment_posted'                                             => 'comments',
+        'comment_reply', 'comment_approved'                          => 'comment_replies',
         'new_article'                                                => 'articles',
         'translation_complete', 'translation_failed'                 => 'translations',
         default                                                      => null,
@@ -82,12 +88,14 @@ function cdcf_notification_wants(int $user_id, string $kind, string $channel): b
 function cdcf_notification_visible_kinds(int $user_id): array {
     $member     = cdcf_review_can($user_id, 'view');
     $translates = cdcf_activity_role($user_id) !== 'none';
+    $writes     = user_can($user_id, 'edit_posts');
     return array_values(array_filter(
         array_keys(cdcf_notification_defaults()),
         static fn(string $kind): bool => match ($kind) {
-            'articles'     => true,
-            'translations' => $translates,
-            default        => $member,
+            'articles', 'comment_replies'  => true,
+            'comments_waiting', 'comments' => $writes,
+            'translations'                 => $translates,
+            default                        => $member,
         }
     ));
 }

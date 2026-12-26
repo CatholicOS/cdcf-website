@@ -213,7 +213,7 @@ function cdcf_push_send_review(int $user_id, int $event_id, ?CDCF_Push_Inline_Bu
 
 /** Notice kinds that are pushed here, in every language. */
 function cdcf_push_notice_kinds(): array {
-    return ['new_article', 'translation_complete', 'translation_failed'];
+    return ['new_article', 'translation_complete', 'translation_failed', ...CDCF_COMMENT_NOTICES];
 }
 
 /**
@@ -224,7 +224,8 @@ function cdcf_push_notice_kinds(): array {
 function cdcf_push_notice_payload(int $user_id, int $notice_id): ?array {
     $notice  = cdcf_notification_get($user_id, $notice_id);
     $setting = $notice === null ? null : cdcf_notification_kind($notice['kind']);
-    if ($setting === null || !cdcf_notification_wants($user_id, $setting, 'push')) {
+    if ($setting === null || !cdcf_notification_wants($user_id, $setting, 'push')
+        || !cdcf_comment_notice_still_true($notice['kind'], $notice['data'])) {
         return null;
     }
     $lang   = cdcf_reader_language($user_id);
@@ -250,7 +251,8 @@ function cdcf_push_notice_payload(int $user_id, int $notice_id): ?array {
         'title' => $title,
         'body'  => (string) ($data['title'] ?? ''),
         'url'   => $link,
-        'tag'   => 'notice-' . $kind . '-' . $notice['post_id'],
+        // A new one with the same tag replaces the last: comments each have their own.
+        'tag'   => 'notice-' . $kind . '-' . $notice['post_id'] . (isset($data['comment']) ? '-' . (int) $data['comment'] : ''),
     ];
 }
 

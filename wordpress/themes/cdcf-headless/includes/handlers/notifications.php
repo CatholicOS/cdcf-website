@@ -25,7 +25,7 @@ function cdcf_rest_notifications_list(WP_REST_Request $request) {
         return new WP_Error('list_failed', 'The notifications could not be read.', ['status' => 500]);
     }
     return rest_ensure_response([
-        'items'    => $out['items'],
+        'items'    => cdcf_comment_notice_names($out['items']),
         'page'     => $page,
         'has_more' => $out['has_more'],
         'unread'   => $out['unread'],

@@ -175,6 +175,30 @@ if (!class_exists('WP_Post')) {
         public string $post_type = 'post';
         public int $post_author = 0;
         public string $post_date_gmt = '';
+        public string $comment_status = 'open';
+    }
+}
+if (!class_exists('WP_Comment')) {
+    class WP_Comment {
+        public string $comment_ID = '0';
+        public string $comment_post_ID = '0';
+        public string $comment_author = '';
+        public string $comment_author_email = '';
+        public string $comment_author_url = '';
+        public string $comment_author_IP = '';
+        public string $comment_agent = '';
+        public string $comment_date_gmt = '';
+        public string $comment_content = '';
+        public string $comment_approved = '1';
+        public string $comment_type = 'comment';
+        public string $comment_parent = '0';
+        public string $user_id = '0';
+
+        public function __construct(array $row) {
+            foreach ($row as $key => $value) {
+                $this->$key = (string) $value;
+            }
+        }
     }
 }
 if (!class_exists('WP_Query')) {
@@ -319,6 +343,9 @@ require_once __DIR__ . '/../includes/admin/substack-handle.php';
 require_once __DIR__ . '/../includes/substack-authors.php';
 require_once __DIR__ . '/../includes/private-avatar.php';
 require_once __DIR__ . '/../includes/comments/lockdown.php';
+require_once __DIR__ . '/../includes/comments/comments.php';
+require_once __DIR__ . '/../includes/comments/notices.php';
+require_once __DIR__ . '/../includes/handlers/comments.php';
 // Pin the expected-audience allow-list BEFORE loading zitadel-bearer.php
 // so its `defined() || define(..., '')` default no-ops. Tests reference
 // the prod value via ZitadelBearerTest::TEST_EXPECTED_AUD when minting
@@ -382,4 +409,6 @@ require_once __DIR__ . '/CommunityHandlerTestBase.php';
 require_once __DIR__ . '/SendCodeHandlerTestBase.php';
 require_once __DIR__ . '/SubmissionHandlerTestBase.php';
 require_once __DIR__ . '/FakeWpdb.php';
+require_once __DIR__ . '/FakeComments.php';
+require_once __DIR__ . '/CommentsTestCase.php';
 require_once __DIR__ . '/acf-store.php';

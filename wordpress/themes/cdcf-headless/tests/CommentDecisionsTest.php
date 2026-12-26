@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\Attributes\TestWith;
+
+/** Tests for includes/comments/comments.php: deciding, deleting and names. */
+final class CommentDecisionsTest extends CommentsTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Functions\when('clean_comment_cache')->justReturn(null);
+    }
+
+    private function state(int $id): ?string
+    {
+        return isset($this->comments->rows[$id]) ? $this->comments->rows[$id]->comment_approved : null;
+    }
+
+    #[TestWith(['0', 'approve', '1'])]
+    #[TestWith(['0', 'reject', 'trash'])]
+    #[TestWith(['0', 'spam', 'spam'])]
+    #[TestWith(['1', 'spam', 'spam'])]
+    public function test_decisions(string $from, string $action, string $to): void
+    {
+        foreach ([self::ANN, self::ED] as $moderator) {
+            $id = $this->comments->add(self::RITA, self::ARTICLE, $from);
+            $this->assertTrue(cdcf_moderate_comment($moderator, $id, $action));
+            $this->assertSame($to, $this->state($id));
+        }
+        $this->assertContains('get:cdcf_comment_decision_1', $this->db->locks);
+    }
+
+    #[TestWith(['1', 'approve'])]
+    #[TestWith(['1', 'reject'])]
+    #[TestWith(['trash', 'approve'])]
+    #[TestWith(['spam', 'spam'])]
+    public function test_a_second_decision_is_told_so(string $now, string $action): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE, $now);
+        $this->assertRefused(409, 'already_decided', cdcf_moderate_comment(self::ED, $id, $action));
+        $this->assertSame($now, $this->state($id));
+    }
+
+    public function test_only_moderators_decide(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE, '0');
+        foreach ([self::RITA, self::SAM] as $user) {
+            $this->assertRefused(403, 'comment_forbidden', cdcf_moderate_comment($user, $id, 'approve'));
+        }
+        $this->assertRefused(404, 'comment_not_found', cdcf_moderate_comment(self::ED, 999, 'approve'));
+        $this->assertSame('0', $this->state($id));
+    }
+
+    public function test_a_decision_that_is_not_saved_is_reported(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE, '0');
+        Functions\when('wp_set_comment_status')->justReturn(new WP_Error('db', 'x'));
+        $this->assertRefused(500, 'comment_not_saved', cdcf_moderate_comment(self::ED, $id, 'approve'));
+    }
+
+    #[TestWith(['0'])]
+    #[TestWith(['1'])]
+    public function test_a_writer_erases_their_own(string $status): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE, $status);
+        $this->assertTrue(cdcf_remove_comment(self::RITA, $id));
+        $this->assertNull($this->state($id));
+    }
+
+    public function test_a_moderator_removes_to_the_trash(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE);
+        $this->assertTrue(cdcf_remove_comment(self::ANN, $id));
+        $this->assertSame('trash', $this->state($id));
+    }
+
+    public function test_others_remove_nothing(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE);
+        $this->assertRefused(403, 'comment_forbidden', cdcf_remove_comment(self::SAM, $id));
+        $gone = $this->comments->add(self::RITA, self::ARTICLE, 'spam');
+        $this->assertRefused(404, 'comment_not_found', cdcf_remove_comment(self::RITA, $gone));
+        $this->assertSame(['1', 'spam'], [$this->state($id), $this->state($gone)]);
+    }
+
+    public function test_choosing_a_public_name(): void
+    {
+        $saved = [];
+        Functions\when('wp_update_user')->alias(static function (array $user) use (&$saved): int {
+            $saved[] = $user;
+            return $user['ID'];
+        });
+        $this->assertSame("Nina O'Hara", cdcf_set_public_name(self::UNNAMED, "  Nina   O'Hara "));
+        $this->assertSame([['ID' => self::UNNAMED, 'display_name' => "Nina O\\'Hara"]], $saved);
+    }
+
+    #[TestWith(['N'])]
+    #[TestWith(['nina@example.org'])]
+    #[TestWith(['Buy https://a.org'])]
+    public function test_a_name_that_will_not_do(string $name): void
+    {
+        $this->assertRefused(400, 'invalid_name', cdcf_set_public_name(self::UNNAMED, $name));
+        $this->assertRefused(400, 'invalid_name', cdcf_set_public_name(self::UNNAMED, str_repeat('é', 61)));
+    }
+
+    public function test_a_public_name_is_not_changed_here(): void
+    {
+        $this->assertRefused(409, 'name_already_set', cdcf_set_public_name(self::RITA, 'Somebody'));
+    }
+
+    public function test_spam_and_rejected_comments_are_erased_after_30_days(): void
+    {
+        $options = [];
+        Functions\when('get_option')->alias(static function (string $n) use (&$options) {
+            return $options[$n] ?? false;
+        });
+        Functions\when('update_option')->alias(static function (string $n, $v) use (&$options): bool {
+            $options[$n] = $v;
+            return true;
+        });
+        $ids = [];
+        foreach (['spam', 'trash', '1'] as $status) {
+            foreach ([29, 31] as $days) {
+                $ids[] = $this->comments->add(self::RITA, self::ARTICLE, $status, ['_wp_trash_meta_time' => (string) (time() - $days * 86400)], 90 * 86400);
+            }
+        }
+        cdcf_erase_old_comments();
+        $this->assertSame([$ids[0], $ids[2], $ids[4], $ids[5]], array_keys($this->comments->rows));
+
+        $again = $this->comments->add(self::RITA, self::ARTICLE, 'spam', ['_wp_trash_meta_time' => '1']);
+        cdcf_erase_old_comments();
+        $this->assertSame('spam', $this->state($again), 'once a day is enough');
+    }
+
+    public function test_a_deleted_accounts_comments_stay_without_it(): void
+    {
+        $this->db->results = [['4', '5']];
+        cdcf_anonymise_comments(self::RITA);
+        $update = end($this->db->queries);
+        $this->assertStringStartsWith("UPDATE wp_comments SET user_id = 0, comment_author = ''", $update);
+        $this->assertStringEndsWith('WHERE user_id = 3', $update);
+        $this->assertStringNotContainsString('comment_content', $update);
+    }
+}

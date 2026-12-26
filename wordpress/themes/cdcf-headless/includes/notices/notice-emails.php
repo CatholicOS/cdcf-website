@@ -23,31 +23,55 @@ function cdcf_notice_email_strings(): array {
             'new_article'          => ['New article: {title}', "A new article has been published: \"{title}\".\n\n{link}"],
             'translation_complete' => ['Translation complete: {title}', "\"{title}\" has been translated.\n\n{link}"],
             'translation_failed'   => ['Translation failed: {title}', "\"{title}\" could not be translated. Language: {language}.\n\n{link}"],
+            'comment_waiting'      => ['A comment waits for approval: {title}', "A comment on \"{title}\" waits for your approval.\n\n{link}"],
+            'comment_posted'       => ['New comment: {title}', "There is a new comment on your article \"{title}\".\n\n{link}"],
+            'comment_reply'        => ['New answer to your comment: {title}', "Someone answered your comment on \"{title}\".\n\n{link}"],
+            'comment_approved'     => ['Your comment was published: {title}', "Your comment on \"{title}\" was approved and is now public.\n\n{link}"],
         ],
         'it' => [
             'new_article'          => ['Nuovo articolo: {title}', "È stato pubblicato un nuovo articolo: \"{title}\".\n\n{link}"],
             'translation_complete' => ['Traduzione completata: {title}', "\"{title}\" è stato tradotto.\n\n{link}"],
             'translation_failed'   => ['Traduzione non riuscita: {title}', "Non è stato possibile tradurre \"{title}\". Lingua: {language}.\n\n{link}"],
+            'comment_waiting'      => ['Un commento attende approvazione: {title}', "Un commento a \"{title}\" attende la tua approvazione.\n\n{link}"],
+            'comment_posted'       => ['Nuovo commento: {title}', "C'è un nuovo commento al tuo articolo \"{title}\".\n\n{link}"],
+            'comment_reply'        => ['Nuova risposta al tuo commento: {title}', "Qualcuno ha risposto al tuo commento a \"{title}\".\n\n{link}"],
+            'comment_approved'     => ['Il tuo commento è stato pubblicato: {title}', "Il tuo commento a \"{title}\" è stato approvato e ora è pubblico.\n\n{link}"],
         ],
         'es' => [
             'new_article'          => ['Nuevo artículo: {title}', "Se ha publicado un nuevo artículo: \"{title}\".\n\n{link}"],
             'translation_complete' => ['Traducción completada: {title}', "\"{title}\" se ha traducido.\n\n{link}"],
             'translation_failed'   => ['Traducción fallida: {title}', "No se ha podido traducir \"{title}\". Idioma: {language}.\n\n{link}"],
+            'comment_waiting'      => ['Un comentario espera aprobación: {title}', "Un comentario sobre \"{title}\" espera tu aprobación.\n\n{link}"],
+            'comment_posted'       => ['Nuevo comentario: {title}', "Hay un nuevo comentario sobre tu artículo \"{title}\".\n\n{link}"],
+            'comment_reply'        => ['Nueva respuesta a tu comentario: {title}', "Alguien ha respondido a tu comentario sobre \"{title}\".\n\n{link}"],
+            'comment_approved'     => ['Tu comentario se ha publicado: {title}', "Tu comentario sobre \"{title}\" ha sido aprobado y ya es público.\n\n{link}"],
         ],
         'fr' => [
             'new_article'          => ['Nouvel article : {title}', "Un nouvel article a été publié : « {title} ».\n\n{link}"],
             'translation_complete' => ['Traduction terminée : {title}', "« {title} » a été traduit.\n\n{link}"],
             'translation_failed'   => ['Échec de la traduction : {title}', "« {title} » n'a pas pu être traduit. Langue : {language}.\n\n{link}"],
+            'comment_waiting'      => ['Un commentaire attend votre approbation : {title}', "Un commentaire sur « {title} » attend votre approbation.\n\n{link}"],
+            'comment_posted'       => ['Nouveau commentaire : {title}', "Il y a un nouveau commentaire sur votre article « {title} ».\n\n{link}"],
+            'comment_reply'        => ['Nouvelle réponse à votre commentaire : {title}', "Quelqu'un a répondu à votre commentaire sur « {title} ».\n\n{link}"],
+            'comment_approved'     => ['Votre commentaire a été publié : {title}', "Votre commentaire sur « {title} » a été approuvé et est maintenant public.\n\n{link}"],
         ],
         'pt' => [
             'new_article'          => ['Novo artigo: {title}', "Foi publicado um novo artigo: \"{title}\".\n\n{link}"],
             'translation_complete' => ['Tradução concluída: {title}', "\"{title}\" foi traduzido.\n\n{link}"],
             'translation_failed'   => ['Falha na tradução: {title}', "Não foi possível traduzir \"{title}\". Idioma: {language}.\n\n{link}"],
+            'comment_waiting'      => ['Um comentário aguarda aprovação: {title}', "Um comentário a \"{title}\" aguarda a sua aprovação.\n\n{link}"],
+            'comment_posted'       => ['Novo comentário: {title}', "Há um novo comentário ao seu artigo \"{title}\".\n\n{link}"],
+            'comment_reply'        => ['Nova resposta ao seu comentário: {title}', "Alguém respondeu ao seu comentário a \"{title}\".\n\n{link}"],
+            'comment_approved'     => ['O seu comentário foi publicado: {title}', "O seu comentário a \"{title}\" foi aprovado e já é público.\n\n{link}"],
         ],
         'de' => [
             'new_article'          => ['Neuer Artikel: {title}', "Ein neuer Artikel wurde veröffentlicht: „{title}“.\n\n{link}"],
             'translation_complete' => ['Übersetzung abgeschlossen: {title}', "„{title}“ wurde übersetzt.\n\n{link}"],
             'translation_failed'   => ['Übersetzung fehlgeschlagen: {title}', "„{title}“ konnte nicht übersetzt werden. Sprache: {language}.\n\n{link}"],
+            'comment_waiting'      => ['Ein Kommentar wartet auf Freigabe: {title}', "Ein Kommentar zu „{title}“ wartet auf Ihre Freigabe.\n\n{link}"],
+            'comment_posted'       => ['Neuer Kommentar: {title}', "Es gibt einen neuen Kommentar zu Ihrem Artikel „{title}“.\n\n{link}"],
+            'comment_reply'        => ['Neue Antwort auf Ihren Kommentar: {title}', "Jemand hat auf Ihren Kommentar zu „{title}“ geantwortet.\n\n{link}"],
+            'comment_approved'     => ['Ihr Kommentar wurde veröffentlicht: {title}', "Ihr Kommentar zu „{title}“ wurde freigegeben und ist jetzt öffentlich.\n\n{link}"],
         ],
     ];
     $out = [];
@@ -92,6 +116,9 @@ function cdcf_notice_deliver_email(int $user_id, int $notice_id): string {
     // The item need not be public: ask again who may be told about it.
     if ($setting === 'translations'
         && !in_array($user_id, cdcf_translation_notice_recipients($notice['post_id'], $notice['kind']), true)) {
+        return 'skipped';
+    }
+    if (!cdcf_comment_notice_still_true($notice['kind'], $notice['data'])) {
         return 'skipped';
     }
     $lang     = cdcf_reader_language($user_id);

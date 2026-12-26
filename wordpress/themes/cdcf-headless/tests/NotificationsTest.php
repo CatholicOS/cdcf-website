@@ -277,6 +277,18 @@ final class NotificationsTest extends TestCase
         $this->assertSame(['unread' => 5], cdcf_rest_notifications_count($this->request([])));
     }
 
+    public function test_the_list_names_the_writer_of_a_comment(): void
+    {
+        Functions\when('get_comment')->justReturn(new WP_Comment(['user_id' => '4']));
+        Functions\when('get_userdata')->justReturn((object) ['display_name' => 'Rita']);
+        $this->wpdb->results = [[[
+            'id' => '1', 'kind' => 'comment_posted', 'post_id' => '5', 'data' => '{"comment":8,"title":"T"}',
+            'created_at' => '2026-12-26 10:00:00', 'read_at' => null,
+        ]], '1'];
+        $out = cdcf_rest_notifications_list($this->request(['page' => 1, 'unread' => false]));
+        $this->assertSame(['comment' => 8, 'title' => 'T', 'name' => 'Rita'], $out['items'][0]['data']);
+    }
+
     public function test_removed_notifications_are_left_out_of_the_list(): void
     {
         cdcf_notifications_list(3, 1, false);

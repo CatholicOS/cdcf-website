@@ -535,6 +535,55 @@ add_filter('pre_get_avatar_data', 'cdcf_withhold_avatar', 10, 2);
 
 // Comments are written on the website only.
 require_once __DIR__ . '/includes/comments/lockdown.php';
+require_once __DIR__ . '/includes/comments/comments.php';
+add_action('transition_comment_status', 'cdcf_comment_trust_on_transition', 10, 3);
+require_once __DIR__ . '/includes/comments/notices.php';
+add_action('transition_comment_status', 'cdcf_comment_on_transition', 20, 3);
+require_once __DIR__ . '/includes/handlers/comments.php';
+add_action('rest_api_init', function () {
+    $id = ['required' => true, 'type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'];
+    register_rest_route('cdcf/v1', '/article-comments/(?P<post>\d+)', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_comments_get',
+            'permission_callback' => '__return_true',
+            'args'                => ['post' => $id],
+        ],
+        [
+            'methods'             => 'POST',
+            'callback'            => 'cdcf_rest_comments_add',
+            'permission_callback' => 'is_user_logged_in',
+            'args'                => [
+                'post'     => $id,
+                'text'     => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'cdcf_sanitize_comment_text', 'validate_callback' => 'rest_validate_request_arg'],
+                'reply_to' => ['type' => 'integer', 'default' => 0, 'minimum' => 0, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+            ],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/comments/(?P<id>\d+)/moderation', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_comments_moderate',
+        'permission_callback' => 'is_user_logged_in',
+        'args'                => [
+            'id'     => $id,
+            'action' => ['required' => true, 'type' => 'string', 'enum' => ['approve', 'reject', 'spam'], 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/comments/(?P<id>\d+)', [
+        'methods'             => 'DELETE',
+        'callback'            => 'cdcf_rest_comments_delete',
+        'permission_callback' => 'is_user_logged_in',
+        'args'                => ['id' => $id],
+    ]);
+    register_rest_route('cdcf/v1', '/me/public-name', [
+        'methods'             => 'PUT',
+        'callback'            => 'cdcf_rest_public_name',
+        'permission_callback' => 'is_user_logged_in',
+        'args'                => ['name' => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg']],
+    ]);
+});
+add_action('admin_init', 'cdcf_erase_old_comments', 20);
+add_action('deleted_user', 'cdcf_anonymise_comments');
 add_filter('pre_comment_approved', 'cdcf_refuse_wp_comment', PHP_INT_MAX);
 add_filter('wp_update_comment_data', 'cdcf_guard_comment_change', PHP_INT_MAX);
 add_filter('graphql_excluded_mutations', 'cdcf_exclude_comment_mutations');
