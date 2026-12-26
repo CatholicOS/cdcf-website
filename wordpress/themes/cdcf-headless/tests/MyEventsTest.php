@@ -359,6 +359,9 @@ final class MyEventsTest extends TestCase
         Functions\when('metadata_exists')->alias(fn(string $type, int $id, string $key): bool => isset($this->fields[$id][$key]));
         $this->event([], []);
         $this->assertFalse($this->read()['begun']);
+        $this->fields[5]['event_timezone'] = 'Asia/Tokyo';
+        $this->assertTrue($this->read()['begun']);
+        unset($this->fields[5]['event_timezone']);
         $this->save();
         $this->assertTrue($this->read()['begun']);
     }
@@ -398,6 +401,36 @@ final class MyEventsTest extends TestCase
         $this->translatedEvent();
         $this->wpdb->grantLocks = false;
         $this->assertFalse(cdcf_finish_event_translation(5, 60));
+    }
+
+    /** Otherwise the removed text would be published. */
+    public function test_a_translation_is_not_finished_with_a_text_that_was_removed(): void
+    {
+        $this->translatedEvent();
+        $this->fields[5]['event_venue_name']  = '';
+        $this->fields[10]['event_venue_name'] = '';
+        $this->fields[60]['event_venue_name'] = 'Alter Saal';
+        $this->broken = [60];
+        $this->assertFalse(cdcf_finish_event_translation(5, 60));
+
+        $this->broken = [];
+        $this->assertTrue(cdcf_finish_event_translation(5, 60));
+
+        $this->posts[5]->post_excerpt  = '';
+        $this->posts[60]->post_excerpt = 'Alt';
+        $this->assertTrue(cdcf_finish_event_translation(5, 60));
+        $this->posts[60]->post_excerpt = 'Alt';
+        Functions\when('wp_update_post')->justReturn(0);
+        $this->assertFalse(cdcf_finish_event_translation(5, 60));
+    }
+
+    /** A save writes to it as well. */
+    public function test_a_version_of_someone_else_in_the_trash_locks_the_event_too(): void
+    {
+        $this->translatedEvent();
+        $this->posts[10]->post_status = 'trash';
+        $this->denied[] = 'edit_post:10';
+        $this->assertSame('event_locked', $this->refusal($this->save())[0]);
     }
 
     /** It may be taken out again, and then be the one that counts. */
