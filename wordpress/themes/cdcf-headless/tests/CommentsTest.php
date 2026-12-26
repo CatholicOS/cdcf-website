@@ -329,4 +329,17 @@ final class CommentsTest extends CommentsTestCase
         $this->comments->onInsert = null;
         $this->assertSame('1', $this->write(self::ANN)->comment_approved);
     }
+
+    public function test_a_decision_made_while_it_was_being_stored_stands(): void
+    {
+        $this->comments->add(self::RITA, self::ARTICLE);
+        $this->comments->onInsert = fn() => $this->userMeta[self::RITA]['_cdcf_comments_distrusted'] = '1';
+        $this->comments->onFresh = fn(int $id) => $this->comments->rows[$id]->comment_approved = 'spam';
+        $changes = [];
+        $this->comments->onTransition[] = static function (string $to) use (&$changes): void {
+            $changes[] = $to;
+        };
+        $this->assertSame('spam', $this->write(self::RITA)->comment_approved);
+        $this->assertSame([], $changes, 'it is not put back to wait');
+    }
 }

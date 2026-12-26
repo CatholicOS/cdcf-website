@@ -125,11 +125,16 @@ final class FakeComments
     private function delete(int|string $id, bool $force = false): bool
     {
         $id = (int) $id;
-        if ($this->failDelete || !isset($this->rows[$id])) {
+        if (!isset($this->rows[$id])) {
             return false;
         }
         if (!$force && !in_array($this->rows[$id]->comment_approved, ['trash', 'spam'], true)) {
             return $this->putAside($id, 'trash');
+        }
+        if ($this->failDelete) {
+            // WordPress erases the meta first.
+            $this->meta[$id] = [];
+            return false;
         }
         $row = $this->rows[$id];
         foreach ($this->rows as $other) {

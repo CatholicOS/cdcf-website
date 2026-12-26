@@ -257,8 +257,14 @@ function cdcf_hold_if_distrusted(WP_Comment $comment, string $text): WP_Comment 
         || !cdcf_comment_must_wait((int) $comment->user_id, (int) $comment->comment_post_ID, $text)) {
         return $comment;
     }
-    wp_set_comment_status((int) $comment->comment_ID, 'hold');
-    return cdcf_fresh_comment((int) $comment->comment_ID) ?? $comment;
+    $id = (int) $comment->comment_ID;
+    cdcf_with_comment_lock("cdcf_comment_decision_{$id}", static function () use ($id): void {
+        // A moderator may have decided about this one, too.
+        if ((string) (cdcf_fresh_comment($id)->comment_approved ?? '') === '1') {
+            wp_set_comment_status($id, 'hold');
+        }
+    });
+    return cdcf_fresh_comment($id) ?? $comment;
 }
 
 /**
@@ -420,7 +426,12 @@ function cdcf_erase_old_comments(): void {
             if ($decided <= 0) {
                 return (bool) update_comment_meta((int) $id, '_wp_trash_meta_time', (string) time());
             }
-            return $decided >= time() - 30 * DAY_IN_SECONDS || wp_delete_comment((int) $id, true);
+            if ($decided >= time() - 30 * DAY_IN_SECONDS || wp_delete_comment((int) $id, true)) {
+                return true;
+            }
+            // WordPress erases the meta first; without its time it would stay 30 days more.
+            update_comment_meta((int) $id, '_wp_trash_meta_time', (string) $decided);
+            return false;
         }) && $done;
     }
     // Last, so that one that failed or was interrupted is tried again soon.
