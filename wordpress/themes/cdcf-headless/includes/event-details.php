@@ -63,17 +63,23 @@ function cdcf_event_versions(int $id): array {
 }
 
 /**
- * The posts an event is linked to, each by its English version, which the
- * website's choices are named by too; any version leads to all.
+ * The version a post is chosen and linked by, whichever is given: the English
+ * one if it is published, else another that is. The page finds its own from it.
+ */
+function cdcf_event_link_id(int $id): int {
+    $group     = array_map('intval', (array) pll_get_post_translations($id));
+    $published = array_filter($group, static fn (int $version): bool => get_post_status($version) === 'publish');
+    return $published['en'] ?? (reset($published) ?: $id);
+}
+
+/**
+ * The posts an event is linked to, each once: any version leads to all.
  *
  * @return list<int>
  */
 function cdcf_event_link_ids(mixed $value): array {
     $ids = array_filter(array_map('absint', (array) $value));
-    return array_values(array_unique(array_map(
-        static fn (int $id): int => (int) (function_exists('pll_get_post') ? pll_get_post($id, 'en') : 0) ?: $id,
-        $ids
-    )));
+    return array_values(array_unique(array_map('cdcf_event_link_id', $ids)));
 }
 
 /** A detail as requests have it: text, a price, an id or a list of ids. */
@@ -252,6 +258,46 @@ function cdcf_write_event_details(int $original_id, array $details, array $befor
         }
     }
     return $written;
+}
+
+/**
+ * What every version holds now, to be put back if a save fails: each has its
+ * own wording of the texts.
+ *
+ * @return array<int, array<string, mixed>> Post id => detail => value.
+ */
+function cdcf_event_snapshot(int $original_id): array {
+    $snapshot = [];
+    foreach (cdcf_event_versions($original_id) as $id) {
+        foreach (CDCF_EVENT_SHARED + CDCF_EVENT_TEXTS + CDCF_EVENT_FOLLOW_UP as $name => $field) {
+            $snapshot[$id][$name] = cdcf_read_event_detail($name, $field, $id);
+        }
+    }
+    return $snapshot;
+}
+
+function cdcf_restore_event(array $snapshot): void {
+    foreach ($snapshot as $id => $details) {
+        foreach (CDCF_EVENT_SHARED + CDCF_EVENT_TEXTS + CDCF_EVENT_FOLLOW_UP as $name => $field) {
+            cdcf_write_event_detail($name, $field, $details[$name], $id);
+        }
+    }
+}
+
+/**
+ * Remove from a translation the texts its original no longer has. The save did
+ * so already, but a translation begun before it may have put them back, and
+ * the next one says nothing about a text that is empty.
+ */
+function cdcf_remove_emptied_event_texts(int $original_id, int $translation_id): void {
+    if ((string) get_post($original_id)->post_excerpt === '' && (string) get_post($translation_id)->post_excerpt !== '') {
+        wp_update_post(['ID' => $translation_id, 'post_excerpt' => '']);
+    }
+    foreach (CDCF_EVENT_TEXTS + CDCF_EVENT_FOLLOW_UP as $name => $field) {
+        if (cdcf_read_event_detail($name, $field, $original_id) === '') {
+            cdcf_write_event_detail($name, $field, '', $translation_id);
+        }
+    }
 }
 
 /** Give a new version the shared details that count; its texts are translated. */

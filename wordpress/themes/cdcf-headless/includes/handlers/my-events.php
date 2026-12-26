@@ -74,6 +74,8 @@ function cdcf_present_my_event_full(WP_Post $post): array {
         'linked'             => cdcf_event_links(array_filter([$details['series'], ...$details['organizers'], ...$details['press']])),
         'writeup_web_edited' => $ours,
         'locked'             => cdcf_event_is_locked($post->ID),
+        // Whether it was ever saved: a save writes every detail.
+        'begun'              => metadata_exists('post', $post->ID, 'event_start'),
         'can'                => cdcf_my_events_can(),
     ] + cdcf_present_my_event($post) + cdcf_present_my_article_full($post);
 }
@@ -238,7 +240,7 @@ function cdcf_event_choices(array $types, string $lang): array {
     foreach ($ids as $id) {
         // Published versions only: they are what the query found.
         $group = array_intersect(array_map('intval', (array) pll_get_post_translations($id)), $ids);
-        $named = $group['en'] ?? ($group ? reset($group) : $id);
+        $named = cdcf_event_link_id($id);
         $choices[$named] = cdcf_event_links([$group[$lang] ?? $named])[0]['title'];
     }
     return array_map(

@@ -11,9 +11,12 @@ export function withChosen(
 ): EventChoice[] {
   return [
     ...offered,
-    ...linked.filter(
-      ({ id }) => chosen.includes(id) && !offered.some((it) => it.id === id)
-    ),
+    ...[...new Set(chosen)]
+      .filter((id) => id > 0 && !offered.some((it) => it.id === id))
+      // One restored from the browser may be neither: shown to be taken off.
+      .map(
+        (id) => linked.find((it) => it.id === id) ?? { id, title: `#${id}` }
+      ),
   ]
 }
 
@@ -67,8 +70,14 @@ export function LinkFields({
 }) {
   const t = useTranslations('EventEditor')
   const { details, editDetails } = form
-  const series = withChosen(options.series, linked, [initial.series])
-  const organizers = withChosen(options.organizers, linked, initial.organizers)
+  const series = withChosen(options.series, linked, [
+    initial.series,
+    details.series,
+  ])
+  const organizers = withChosen(options.organizers, linked, [
+    ...initial.organizers,
+    ...details.organizers,
+  ])
   if (series.length === 0 && organizers.length === 0) return null
   return (
     <Section legend={t('links')}>

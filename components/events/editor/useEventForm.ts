@@ -14,10 +14,10 @@ import {
 
 export type EventForm = ReturnType<typeof useEventForm>
 
-/** An event nothing was written in yet starts in the browser's time zone. */
+/** An event never saved starts in the browser's time zone. */
 function startingDetails(event: MyEventFull, zones: string[]): EventDetails {
-  const { title, content, details } = event
-  if (title || content || details.start) return details
+  const { begun, details } = event
+  if (begun) return details
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
   return zones.includes(timeZone) ? { ...details, timezone: timeZone } : details
 }

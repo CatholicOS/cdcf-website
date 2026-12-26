@@ -28,7 +28,10 @@ export function FollowUp({
     'postponed',
     'cancelled',
   ]
-  const press = withChosen(options.press, event.linked, saved.press)
+  const press = withChosen(options.press, event.linked, [
+    ...saved.press,
+    ...details.press,
+  ])
   return (
     <Section legend={t('followUp')}>
       <Field

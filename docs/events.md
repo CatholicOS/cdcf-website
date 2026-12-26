@@ -122,10 +122,10 @@ On the website, write both under **Changes and follow-up**, in the event's own
 language; "Translate this version into the other languages" is then ticked by
 itself. Emptying one empties it in every language.
 
-In wp-admin, write both on the English event (for an event written in another
-language, on that version), then run **Translate All** again; it is not
-automatic. Until they are translated the other languages show no write-up. The
-translation re-translates the whole event, so check the translations afterwards and
+In wp-admin, write both on the event's original (the English one, unless it was
+written in another language on the website), then run **Translate All** there
+again; it is not automatic. Until they are translated the other languages show
+no write-up. The translation re-translates the whole event, so check the translations afterwards and
 re-apply any corrections made by hand (a venue name or title, say).
 
 ## Cancelled, postponed or rescheduled events
