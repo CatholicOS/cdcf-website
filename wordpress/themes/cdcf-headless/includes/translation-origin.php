@@ -8,7 +8,7 @@
  *
  * Only the original may be translated: never a translation, not even a
  * reviewed one, and so never back over the author's own text. This holds for
- * articles. Pages keep the mark for the note alone, which the website shows
+ * articles and events. Pages keep the mark for the note alone, which the website shows
  * on text pages. Other content, such as bios, has no recorded original.
  */
 
@@ -23,13 +23,25 @@ const CDCF_TRANSLATION_REVIEWED_FIELD_KEY = 'field_translation_reviewed';
 /** The same fields on pages: ACF keys belong to one group each. */
 const CDCF_PAGE_TRANSLATED_FROM_FIELD_KEY      = 'field_page_translated_from';
 const CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY = 'field_page_translation_reviewed';
+/** And on events. */
+const CDCF_EVENT_TRANSLATED_FROM_FIELD_KEY      = 'field_event_translated_from';
+const CDCF_EVENT_TRANSLATION_REVIEWED_FIELD_KEY = 'field_event_translation_reviewed';
 
 /** Both fields by name: they belong to one translation, never copied to another. */
 const CDCF_TRANSLATION_ORIGIN_FIELDS = ['translated_from', 'translation_reviewed'];
 
 /** Whether translations of this type of post keep their original's language. */
 function cdcf_records_translation_origin(string $post_type): bool {
-    return in_array($post_type, ['post', 'page'], true) && function_exists('update_field');
+    return in_array($post_type, ['post', 'page', 'event'], true) && function_exists('update_field');
+}
+
+/** What users write in any language, and translate only from the original. */
+const CDCF_AUTHORED_TYPES = ['post', 'event'];
+
+/** The ACF key of `translated_from` or `translation_reviewed` on this type of post. */
+function cdcf_origin_field_key(string $post_type, string $field): string {
+    $prefix = in_array($post_type, ['page', 'event'], true) ? "field_{$post_type}_" : 'field_';
+    return $prefix . $field;
 }
 
 /**
@@ -37,9 +49,9 @@ function cdcf_records_translation_origin(string $post_type): bool {
  * earlier review was of the text now replaced.
  */
 function cdcf_record_translation_origin(int $post_id, string $source_lang): void {
-    $page = get_post_type($post_id) === 'page';
-    update_field($page ? CDCF_PAGE_TRANSLATED_FROM_FIELD_KEY : CDCF_TRANSLATED_FROM_FIELD_KEY, $source_lang, $post_id);
-    update_field($page ? CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY : CDCF_TRANSLATION_REVIEWED_FIELD_KEY, 0, $post_id);
+    $type = (string) get_post_type($post_id);
+    update_field(cdcf_origin_field_key($type, 'translated_from'), $source_lang, $post_id);
+    update_field(cdcf_origin_field_key($type, 'translation_reviewed'), 0, $post_id);
 }
 
 /**
@@ -82,8 +94,7 @@ function cdcf_prepare_translation_origin(int $post_id, string $source_lang): boo
  */
 function cdcf_set_translation_review(int $post_id, bool $reviewed): bool {
     if ((bool) get_field('translation_reviewed', $post_id) !== $reviewed) {
-        $key = get_post_type($post_id) === 'page' ? CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY : CDCF_TRANSLATION_REVIEWED_FIELD_KEY;
-        update_field($key, $reviewed ? 1 : 0, $post_id);
+        update_field(cdcf_origin_field_key((string) get_post_type($post_id), 'translation_reviewed'), $reviewed ? 1 : 0, $post_id);
     }
     return (bool) get_field('translation_reviewed', $post_id) === $reviewed;
 }
@@ -105,7 +116,9 @@ function cdcf_ensure_translation_origin(int $post_id, string $source_lang): bool
 }
 
 /**
- * The language an article was written in, or '' when that is not recorded.
+ * The language an article or event was written in, or '' when that is not
+ * recorded. Events had no marks at first and were written in English: without
+ * any, the English version is the original.
  *
  * The original carries no mark, so it is known by the marks on the others.
  * Those count only while the original exists.
@@ -125,12 +138,12 @@ function cdcf_original_language(int $post_id): string {
             return $mark;
         }
     }
-    return '';
+    return get_post_type($post_id) === 'event' && isset($group['en']) ? 'en' : '';
 }
 
 /** The refusal to translate from this post, or null when it may be a source. */
 function cdcf_refuse_unless_original(int $source_id): ?WP_Error {
-    if (get_post_type($source_id) !== 'post') {
+    if (!in_array(get_post_type($source_id), CDCF_AUTHORED_TYPES, true)) {
         return null;
     }
     $original = cdcf_original_language($source_id);
@@ -140,7 +153,7 @@ function cdcf_refuse_unless_original(int $source_id): ?WP_Error {
     return new WP_Error(
         'not_the_original',
         sprintf(
-            'Only the original of an article can be translated, and this one was written in %s.',
+            'Only the original can be translated, and this one was written in %s.',
             CDCF_LOCALE_NAMES[$original] ?? $original
         ),
         ['status' => 409]
@@ -151,7 +164,7 @@ function cdcf_refuse_unless_original(int $source_id): ?WP_Error {
  * The post that the editor's translation box translates from: the post itself
  * when it is the original, 0 when there is none to translate from.
  *
- * An article whose original is not recorded is taken as a translation of its
+ * An article or event whose original is not recorded is taken as a translation of its
  * English version, or as the original when it has none. Other content is
  * always translated from the default language.
  *
@@ -161,7 +174,7 @@ function cdcf_translation_source_id(int $post_id, string $lang, int $from_post =
     $default  = (string) pll_default_language('slug');
     $original = $default;
 
-    if (get_post_type($post_id) === 'post') {
+    if (in_array(get_post_type($post_id), CDCF_AUTHORED_TYPES, true)) {
         $original = cdcf_original_language($post_id);
         if ($original === '' && $from_post) {
             $original = cdcf_original_language($from_post) ?: (string) pll_get_post_language($from_post);

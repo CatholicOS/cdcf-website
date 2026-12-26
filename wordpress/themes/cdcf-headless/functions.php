@@ -2399,6 +2399,45 @@ add_action('acf/init', function () {
         'menu_order' => 20,
     ]);
 
+    // ── The same two fields on events, for WordPress alone ──
+
+    acf_add_local_field_group([
+        'key'   => 'group_event_translation',
+        'title' => 'Automatic Translation',
+        'fields' => [
+            [
+                'key'           => CDCF_EVENT_TRANSLATED_FROM_FIELD_KEY,
+                'label'         => 'Automatically translated from',
+                'name'          => 'translated_from',
+                'type'          => 'select',
+                'choices'       => CDCF_LOCALE_NAMES,
+                'allow_null'    => 1,
+                'default_value' => '',
+                'instructions'  => 'Filled in by the AI translation. This version is translated from the original, and never the other way round.',
+                'show_in_graphql' => false,
+                'show_in_rest' => true,
+            ],
+            [
+                'key'           => CDCF_EVENT_TRANSLATION_REVIEWED_FIELD_KEY,
+                'label'         => 'Reviewed by a person',
+                'name'          => 'translation_reviewed',
+                'type'          => 'true_false',
+                'instructions'  => 'Tick once a person has reviewed this translation. Translating again unticks it.',
+                'default_value' => 0,
+                'conditional_logic' => [
+                    [['field' => CDCF_EVENT_TRANSLATED_FROM_FIELD_KEY, 'operator' => '!=empty']],
+                ],
+                'show_in_graphql' => false,
+                'show_in_rest' => true,
+            ],
+        ],
+        'location' => [
+            [['param' => 'post_type', 'operator' => '==', 'value' => 'event']],
+        ],
+        'show_in_graphql' => false,
+        'menu_order' => 20,
+    ]);
+
     // ── Contact Page Specific Fields ──
 
     acf_add_local_field_group([
@@ -3052,7 +3091,7 @@ add_action('wp_ajax_cdcf_ai_translate', 'cdcf_ajax_ai_translate');
 require_once __DIR__ . '/includes/translation-status.php';
 require_once __DIR__ . '/includes/translation-origin.php';
 // "Reviewed by a person" cannot be ticked while a translation is in progress.
-foreach ([CDCF_TRANSLATION_REVIEWED_FIELD_KEY, CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY] as $cdcf_key) {
+foreach ([CDCF_TRANSLATION_REVIEWED_FIELD_KEY, CDCF_PAGE_TRANSLATION_REVIEWED_FIELD_KEY, CDCF_EVENT_TRANSLATION_REVIEWED_FIELD_KEY] as $cdcf_key) {
     add_filter("acf/prepare_field/key={$cdcf_key}", 'cdcf_lock_review_while_translating');
     add_filter("acf/validate_value/key={$cdcf_key}", 'cdcf_validate_review_while_translating', 10, 2);
 }
@@ -3060,6 +3099,7 @@ unset($cdcf_key);
 add_filter('update_post_metadata', 'cdcf_refuse_review_while_translating', 10, 4);
 add_filter('rest_pre_insert_post', 'cdcf_rest_refuse_review_while_translating', 10, 2);
 add_filter('rest_pre_insert_page', 'cdcf_rest_refuse_review_while_translating', 10, 2);
+add_filter('rest_pre_insert_event', 'cdcf_rest_refuse_review_while_translating', 10, 2);
 require_once __DIR__ . '/includes/translation.php';
 // Through a wrapper, because WP-Cron runs a job once: its failure is final.
 add_action('cdcf_async_translate', 'cdcf_async_translate_once', 10, 3);
