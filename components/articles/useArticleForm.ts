@@ -1,8 +1,7 @@
 import { useCallback, useState, type RefObject } from 'react'
-import { useEditor } from '@tiptap/react'
-import { articleEditorExtensions } from '@/components/articles/articleEditorExtensions'
+import { textOf, useTextEditor } from '@/components/articles/useTextEditor'
 import type { ArticleBackup } from '@/lib/article-backup'
-import type { EventDetails } from '@/lib/my-events'
+import type { EventDetails, StartChange } from '@/lib/my-events'
 
 /** What an author writes. */
 export type ArticleText = Pick<
@@ -11,7 +10,7 @@ export type ArticleText = Pick<
 >
 export type ArticleForm = ReturnType<typeof useArticleForm> & {
   /** What a save sends besides the texts. */
-  extra?: () => { details: EventDetails }
+  extra?: () => { details: EventDetails; change: StartChange }
 }
 
 /** The fields of an article; `onEdit` runs on every change the author makes. */
@@ -24,28 +23,7 @@ export function useArticleForm(
   const [excerpt, setExcerpt] = useState(initial.excerpt)
   const [cover, setCover] = useState(initial.cover)
 
-  const editor = useEditor({
-    extensions: articleEditorExtensions(),
-    content: initial.content,
-    immediatelyRender: false,
-    onUpdate: () => onEdit.current(),
-    editorProps: {
-      attributes: {
-        role: 'textbox',
-        'aria-multiline': 'true',
-        'aria-labelledby': labelId,
-        class:
-          'prose max-w-none min-h-[24rem] rounded-b-md border border-t-0 border-gray-300 bg-white px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cdcf-navy',
-      },
-      // A click on a link places the cursor; the toolbar opens it.
-      handleClick(_view, _pos, event) {
-        if ((event.target as HTMLElement | null)?.closest('a')) {
-          event.preventDefault()
-        }
-        return false
-      },
-    },
-  })
+  const editor = useTextEditor(initial.content, labelId, onEdit)
 
   /** Replace every field, without counting it as an edit. */
   const fill = useCallback(
@@ -81,7 +59,7 @@ export function useArticleForm(
     },
     read: (): ArticleText => ({
       title,
-      content: !editor || editor.isEmpty ? '' : editor.getHTML(),
+      content: textOf(editor),
       excerpt,
       cover,
     }),

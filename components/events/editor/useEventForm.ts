@@ -1,4 +1,5 @@
 import { useCallback, useState, type RefObject } from 'react'
+import { textOf, useTextEditor } from '@/components/articles/useTextEditor'
 import {
   useArticleForm,
   type ArticleText,
@@ -8,6 +9,7 @@ import {
   type EventDetails,
   type EventDraft,
   type MyEventFull,
+  type StartChange,
 } from '@/lib/my-events'
 
 export type EventForm = ReturnType<typeof useEventForm>
@@ -20,21 +22,41 @@ function startingDetails(event: MyEventFull, zones: string[]): EventDetails {
   return zones.includes(timeZone) ? { ...details, timezone: timeZone } : details
 }
 
-/** The fields of an event: those of an article, and its details. */
+/**
+ * The fields of an event: those of an article, and its details. What is
+ * written about it afterwards has an editor of its own.
+ */
 export function useEventForm(
   initial: MyEventFull,
   zones: string[],
-  labelId: string,
+  labels: { text: string; writeup: string },
   onEdit: RefObject<() => void>
 ) {
-  const form = useArticleForm(initial, labelId, onEdit)
+  const form = useArticleForm(initial, labels.text, onEdit)
   const [details, setDetails] = useState<EventDraft>(() =>
     startingDetails(initial, zones)
   )
+  const writeup = useTextEditor(
+    initial.details.writeup,
+    labels.writeup,
+    onEdit,
+    'short'
+  )
+  const [change, setChange] = useState<StartChange>('')
   const { fill: fillTexts } = form
+  /** The details as written, whichever field they are in. */
+  const written = (): EventDraft => ({
+    ...details,
+    writeup: writeup ? textOf(writeup) : details.writeup,
+  })
   return {
     ...form,
     details,
+    writeup,
+    /** Why the start changes, once the author has said so. */
+    change,
+    setChange,
+    written,
     editDetails: (change: Partial<EventDraft>) => {
       setDetails((prev) => ({ ...prev, ...change }))
       onEdit.current()
@@ -42,20 +64,26 @@ export function useEventForm(
     fill: useCallback(
       (from: ArticleText) => {
         fillTexts(from)
-        if (from.details) setDetails(from.details)
+        if (!from.details) return
+        setDetails(from.details)
+        writeup?.commands.setContent(from.details.writeup, {
+          emitUpdate: false,
+        })
       },
-      [fillTexts]
+      [fillTexts, writeup]
     ),
     settle: (stored: ArticleText) => {
       form.settle(stored)
       if (stored.details) setDetails(stored.details)
     },
-    read: (): ArticleText => ({ ...form.read(), details }),
+    read: (): ArticleText => ({ ...form.read(), details: written() }),
     extra: () => ({
+      change,
       details: {
-        ...details,
+        ...written(),
         registration_url: details.registration_url.trim(),
         price: parsePrice(details.price) ?? 0,
+        highlights: details.highlights.trim(),
       },
     }),
   }

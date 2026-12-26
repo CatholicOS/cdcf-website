@@ -62,14 +62,17 @@ function cdcf_event_links(array $ids): array {
 }
 
 function cdcf_present_my_event_full(WP_Post $post): array {
-    $details = cdcf_event_details($post->ID);
+    $details     = cdcf_event_details($post->ID);
+    $ours        = cdcf_event_writeup_is_web_edited($post->ID);
+    // wp-admin stores it without its paragraphs, which the page adds.
+    $details['writeup'] = $ours ? $details['writeup'] : wpautop($details['writeup']);
     return [
         // Whoever is writing: the browser keeps unsaved changes under this.
         'author'             => get_current_user_id(),
         'details'            => $details,
         // The form's choices leave out what is no longer published.
         'linked'             => cdcf_event_links(array_filter([$details['series'], ...$details['organizers'], ...$details['press']])),
-        'writeup_web_edited' => cdcf_event_writeup_is_web_edited($post->ID),
+        'writeup_web_edited' => $ours,
         'locked'             => cdcf_event_is_locked($post->ID),
         'can'                => cdcf_my_events_can(),
     ] + cdcf_present_my_event($post) + cdcf_present_my_article_full($post);

@@ -11,7 +11,7 @@ import type { EventOptions, MyEventFull } from '@/lib/my-events'
 const never = () => () => {}
 
 /**
- * The editor, unless a version belongs to somebody else or the text has
+ * The editor, unless a version belongs to somebody else or a text has
  * formatting the editor would lose. In the browser only: the form starts in
  * its time zone and names the countries.
  */
@@ -29,9 +29,12 @@ export function EventGate({
     () => false
   )
   if (!inBrowser) return null
+  const kept =
+    (initial.web_edited || keepsWholeText(initial.content)) &&
+    (initial.writeup_web_edited || keepsWholeText(initial.details.writeup))
   const reason = initial.locked
     ? t('versionLocked')
-    : initial.web_edited || keepsWholeText(initial.content)
+    : kept
       ? null
       : t('unsupported')
   return (

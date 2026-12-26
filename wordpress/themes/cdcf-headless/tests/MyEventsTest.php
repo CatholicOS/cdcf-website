@@ -448,6 +448,16 @@ final class MyEventsTest extends TestCase
         $this->assertSame('<p>new</p>', $this->save(['lossless' => false])['details']['writeup']);
     }
 
+    /** wp-admin stores it without the paragraphs, which the page then adds. */
+    public function test_a_write_up_of_wp_admin_is_shown_in_paragraphs(): void
+    {
+        Functions\when('wpautop')->alias(static fn(string $text): string => "<p>$text</p>");
+        $this->event([], ['event_writeup' => 'Plain.'] + self::COMPLETE);
+        $this->assertSame('<p>Plain.</p>', $this->read()['details']['writeup']);
+        $this->save();
+        $this->assertSame('Plain.', $this->read()['details']['writeup']);
+    }
+
     // ─── From first draft to the trash ─────────────────────────────────
 
     public function test_an_event_begins_as_a_draft_never_public(): void

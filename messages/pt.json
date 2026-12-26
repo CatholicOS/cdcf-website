@@ -995,11 +995,32 @@
     "series": "Série",
     "none": "Nenhuma",
     "organizers": "Coorganizadores",
+    "startChange": "Por que o início muda?",
+    "startChanges": {
+      "correction": "Estava errado e estou a corrigi-lo.",
+      "rescheduled": "O evento mudou de data. A sua página mostra também a data anterior."
+    },
+    "followUp": "Alterações e seguimento",
+    "status": "Estado",
+    "statusHint": "Um evento cancelado ou adiado permanece no site, assinalado como tal e sem o botão de inscrição.",
+    "statuses": {
+      "scheduled": "Realiza-se como previsto",
+      "rescheduled": "Reagendado",
+      "postponed": "Adiado",
+      "cancelled": "Cancelado"
+    },
+    "cancelConfirm": "Marcar este evento como cancelado? A sua página permanece e mostra a todos que está cancelado.",
+    "press": "Cobertura da imprensa",
+    "highlights": "Destaques",
+    "highlightsHint": "Uma linha para a lista de eventos passados, por exemplo “Mais de 60 participantes · mais de 15 projetos”.",
+    "writeup": "O que aconteceu",
+    "writeupHint": "A participação e os resultados, mostrados abaixo da descrição. Deixe a descrição como foi anunciada.",
     "coverHint": "O ideal é uma imagem com 1920 píxeis de largura.",
     "past": "Este evento já passou: aparecerá entre os eventos passados.",
     "previewNeedsStart": "A pré-visualização precisa de uma data de início.",
     "fix": "Corrija os campos assinalados acima.",
     "problems": {
+      "change": "Indique se a data estava errada ou se o evento mudou de data.",
       "title": "Dê um título ao evento.",
       "text": "Descreva o evento.",
       "start": "Indique quando começa o evento.",

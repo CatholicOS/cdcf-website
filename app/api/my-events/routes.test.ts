@@ -61,6 +61,11 @@ const event = {
     currency: 'EUR',
     series: 0,
     organizers: [],
+    status: 'scheduled',
+    previous_start: '',
+    press: [],
+    highlights: '',
+    writeup: '',
   },
 }
 const image = (type = 'image/png', size = 3) => {
@@ -108,6 +113,7 @@ describe('my-events routes', () => {
       publish_at: '',
       translate: false,
       lossless: false,
+      change: '',
     })
     api.saveMyEvent.mockRejectedValueOnce(
       new ReviewApiError('x', 409, 'article_changed')

@@ -23,6 +23,11 @@ const details: EventDetails = {
   currency: 'EUR',
   series: 0,
   organizers: [72],
+  status: 'scheduled',
+  previous_start: '',
+  press: [74],
+  highlights: '',
+  writeup: '',
 }
 const body = {
   version: 'v',
@@ -48,8 +53,20 @@ describe('parseEventSave', () => {
     { ...details, attendance: 'maybe' },
     { ...details, series: 1.5 },
     { ...details, organizers: ['72'] },
+    { ...details, press: undefined },
+    { ...details, status: 'maybe' },
+    { ...details, writeup: null },
   ])('refuses malformed details (%#)', (wrong) => {
     expect(parseEventSave({ ...body, details: wrong })).toBe('details')
+  })
+
+  it('passes on why the start changes', () => {
+    const parse = (change?: unknown) =>
+      parseEventSave({ ...body, details, change })
+    expect(parse()).toHaveProperty('change', '')
+    expect(parse('correction')).toHaveProperty('change', 'correction')
+    expect(parse('rescheduled')).toHaveProperty('change', 'rescheduled')
+    expect(parse('moved')).toBe('change')
   })
 
   it('names a wrong text as for articles', () => {

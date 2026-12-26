@@ -995,11 +995,32 @@
     "series": "Série",
     "none": "Aucune",
     "organizers": "Coorganisateurs",
+    "startChange": "Pourquoi le début change-t-il ?",
+    "startChanges": {
+      "correction": "Il était erroné et je le corrige.",
+      "rescheduled": "L'événement est déplacé. Sa page affiche aussi la date précédente."
+    },
+    "followUp": "Modifications et suites",
+    "status": "Statut",
+    "statusHint": "Un événement annulé ou reporté reste sur le site, signalé comme tel et sans le bouton d'inscription.",
+    "statuses": {
+      "scheduled": "A lieu comme prévu",
+      "rescheduled": "Reprogrammé",
+      "postponed": "Reporté",
+      "cancelled": "Annulé"
+    },
+    "cancelConfirm": "Marquer cet événement comme annulé ? Sa page reste et indique à tous qu'il est annulé.",
+    "press": "Revue de presse",
+    "highlights": "En bref",
+    "highlightsHint": "Une ligne pour la liste des événements passés, par exemple « Plus de 60 participants · plus de 15 projets ».",
+    "writeup": "Ce qui s'est passé",
+    "writeupHint": "La participation et les résultats, affichés sous la description. Laissez la description telle qu'elle a été annoncée.",
     "coverHint": "L'idéal est une image de 1920 pixels de large.",
     "past": "Cet événement est passé : il figurera parmi les événements passés.",
     "previewNeedsStart": "L'aperçu nécessite une date de début.",
     "fix": "Veuillez corriger les champs signalés ci-dessus.",
     "problems": {
+      "change": "Indiquez si la date était erronée ou si l'événement est déplacé.",
       "title": "Donnez un titre à l'événement.",
       "text": "Décrivez l'événement.",
       "start": "Indiquez quand l'événement commence.",
