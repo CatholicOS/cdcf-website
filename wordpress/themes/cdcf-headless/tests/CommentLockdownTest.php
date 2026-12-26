@@ -59,11 +59,12 @@ final class CommentLockdownTest extends TestCase
         );
     }
 
-    private function read(string $route): mixed
+    private function ask(string $route, string $method = 'GET'): mixed
     {
         $request = new WP_REST_Request();
+        $request->set_method($method);
         $request->set_route($route);
-        return cdcf_guard_comment_reads(null, null, $request);
+        return cdcf_guard_comment_routes(null, null, $request);
     }
 
     #[TestWith(['/wp/v2/comments', false, 401])]
@@ -75,12 +76,36 @@ final class CommentLockdownTest extends TestCase
     public function test_the_comment_list_is_for_moderators(string $route, bool $signed_in, int $status): void
     {
         $this->signed_in = $signed_in;
-        $error = $this->read($route);
+        $error = $this->ask($route);
         $this->assertInstanceOf(WP_Error::class, $error);
         $this->assertSame(['rest_forbidden', $status], [$error->get_error_code(), $error->get_error_data()['status']]);
 
         $this->moderator = true;
-        $this->assertNull($this->read($route));
+        $this->assertNull($this->ask($route));
+    }
+
+    /** A comment's text is changed in wp-admin only, by moderators too. */
+    #[TestWith(['POST'])]
+    #[TestWith(['PUT'])]
+    #[TestWith(['PATCH'])]
+    #[TestWith(['DELETE'])]
+    public function test_rest_writes_no_comment_even_for_moderators(string $method): void
+    {
+        $this->signed_in = $this->moderator = true;
+        foreach (['/wp/v2/comments', '/wp/v2/Comments/5'] as $route) {
+            $error = $this->ask($route, $method);
+            $this->assertInstanceOf(WP_Error::class, $error);
+            $this->assertSame(['comments_on_website', 403], [$error->get_error_code(), $error->get_error_data()['status']]);
+        }
+        $this->assertNull($this->ask('/wp/v2/posts/5', $method));
+    }
+
+    #[TestWith(['HEAD'])]
+    #[TestWith(['OPTIONS'])]
+    public function test_moderators_may_ask_about_the_list(string $method): void
+    {
+        $this->moderator = true;
+        $this->assertNull($this->ask('/wp/v2/comments', $method));
     }
 
     #[TestWith(['/wp/v2/posts'])]
@@ -88,22 +113,24 @@ final class CommentLockdownTest extends TestCase
     #[TestWith(['/cdcf/v1/article-comments/5'])]
     public function test_other_routes_are_left_alone(string $route): void
     {
-        $this->assertNull($this->read($route));
+        $this->assertNull($this->ask($route));
     }
 
     public function test_an_answer_given_before_stays(): void
     {
         $request = new WP_REST_Request();
         $request->set_route('/wp/v2/comments');
-        $this->assertSame('earlier', cdcf_guard_comment_reads('earlier', null, $request));
+        $this->assertSame('earlier', cdcf_guard_comment_routes('earlier', null, $request));
     }
 
-    public function test_pingbacks_are_not_offered(): void
+    /** wp.getComments would list the approved ones to any account. */
+    public function test_xmlrpc_has_neither_comments_nor_pingbacks(): void
     {
-        $this->assertSame(
-            ['wp.getPosts' => 'x'],
-            cdcf_remove_pingback_methods(['pingback.ping' => 'a', 'pingback.extensions.getPingbacks' => 'b', 'wp.getPosts' => 'x'])
-        );
+        $closed = [
+            'pingback.ping', 'pingback.extensions.getPingbacks', 'wp.getCommentCount', 'wp.getComment', 'wp.getComments',
+            'wp.deleteComment', 'wp.editComment', 'wp.newComment', 'wp.getCommentStatusList',
+        ];
+        $this->assertSame(['wp.getPosts' => 'x'], cdcf_remove_comment_methods(array_fill_keys($closed, 'a') + ['wp.getPosts' => 'x']));
         $this->assertSame(['Vary' => 'Accept'], cdcf_remove_pingback_header(['X-Pingback' => 'https://x/xmlrpc.php', 'Vary' => 'Accept']));
     }
 

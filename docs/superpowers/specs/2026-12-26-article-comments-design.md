@@ -154,7 +154,10 @@ it works with, so it can be added if spam becomes a burden.
 
 Today every article is open to comments in WordPress itself. Only the new
 routes will create comments. WordPress's comment form, its REST and GraphQL
-comment writes, XML-RPC comments and pingbacks are refused. Its public REST and
+comment writes, XML-RPC's comment methods and pingbacks are refused, for
+moderators too: they change a comment's text in wp-admin only. The website's own
+code removes the account from the comments of a deleted user directly in the
+database, so that it does not depend on who deletes it. The public REST and
 GraphQL comment lists are limited to people who may moderate, since they show
 addresses derived from the email.
 

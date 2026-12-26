@@ -43,7 +43,7 @@
 
 **Interfaces:**
 
-- Produces: `cdcf_refuse_wp_comment(): WP_Error` on `pre_comment_approved`; `cdcf_guard_comment_reads(mixed $result, WP_REST_Server $server, WP_REST_Request $request): mixed` on `rest_pre_dispatch`.
+- Produces: `cdcf_refuse_wp_comment(): WP_Error` on `pre_comment_approved`; `cdcf_guard_comment_routes(mixed $result, WP_REST_Server $server, WP_REST_Request $request): mixed` on `rest_pre_dispatch`.
 
 - [ ] **Step 1: Failing tests**
   - `test_a_comment_made_the_wordpress_way_is_refused`: the error has code `comments_on_website`, status 403.

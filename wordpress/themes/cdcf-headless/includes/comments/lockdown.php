@@ -49,12 +49,18 @@ function cdcf_exclude_comment_mutations(array $names): array {
 }
 
 /**
- * `rest_pre_dispatch`: WordPress's comment routes, reading included, are for
- * moderators. WordPress finds a route in any letter case.
+ * `rest_pre_dispatch`: WordPress's comment routes write nothing, and only
+ * moderators read them. WordPress finds a route in any letter case.
  */
-function cdcf_guard_comment_reads($result, $server, WP_REST_Request $request) {
+function cdcf_guard_comment_routes($result, $server, WP_REST_Request $request) {
     unset($server);
-    if ($result !== null || !preg_match('~^/wp/v2/comments(/|$)~i', $request->get_route()) || current_user_can('moderate_comments')) {
+    if ($result !== null || !preg_match('~^/wp/v2/comments(/|$)~i', $request->get_route())) {
+        return $result;
+    }
+    if (!in_array($request->get_method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
+        return cdcf_refuse_wp_comment();
+    }
+    if (current_user_can('moderate_comments')) {
         return $result;
     }
     return new WP_Error('rest_forbidden', 'Sorry, you are not allowed to do that.', ['status' => is_user_logged_in() ? 403 : 401]);
@@ -71,9 +77,9 @@ function cdcf_run_comment_connection($should_execute, $resolver): bool {
         && (!$resolver instanceof \WPGraphQL\Data\Connection\CommentConnectionResolver || current_user_can('moderate_comments'));
 }
 
-/** `xmlrpc_methods`. */
-function cdcf_remove_pingback_methods(array $methods): array {
-    return array_diff_key($methods, ['pingback.ping' => 1, 'pingback.extensions.getPingbacks' => 1]);
+/** `xmlrpc_methods`: pingbacks, and every method about comments; one lists the approved ones to any account. */
+function cdcf_remove_comment_methods(array $methods): array {
+    return array_filter($methods, static fn(string $name): bool => !preg_match('/^pingback\.|comment/i', $name), ARRAY_FILTER_USE_KEY);
 }
 
 /** `wp_headers`. */
