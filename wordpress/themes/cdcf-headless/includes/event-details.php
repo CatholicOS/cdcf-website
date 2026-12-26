@@ -234,3 +234,42 @@ function cdcf_copy_event_shared(int $from, int $to): bool {
     }
     return $copied;
 }
+
+/**
+ * Link new versions of a post to its original: `$link` saves the group, then
+ * each new version is marked with the language it is translated from.
+ *
+ * New versions of an event also take its details. All of it under the lock of
+ * the website's editor, so that a save made meanwhile either finds the new
+ * versions, or is what they copy. The request may hold that lock already.
+ *
+ * @param WP_Post   $source
+ * @param list<int> $new_ids
+ * @return WP_Error|null Why it failed; the caller deletes the new versions.
+ */
+function cdcf_link_new_versions($source, array $new_ids, string $source_lang, callable $link): ?WP_Error {
+    $work = static function () use ($source, $new_ids, $source_lang, $link): ?WP_Error {
+        if (!$link()) {
+            return new WP_Error('link_failed', 'Failed to save translation group.', ['status' => 500]);
+        }
+        foreach ($new_ids as $id) {
+            // An empty draft must not pass for the original while its job
+            // waits, or if it fails.
+            if (cdcf_records_translation_origin($source->post_type)) {
+                cdcf_record_translation_origin($id, $source_lang);
+            }
+            if ($source->post_type === 'event' && !cdcf_copy_event_shared((int) $source->ID, $id)) {
+                return new WP_Error('event_copies_failed', 'The details of the event could not be copied.', ['status' => 500]);
+            }
+        }
+        return null;
+    };
+    if ($source->post_type !== 'event') {
+        return $work();
+    }
+    // `false` stands for success: null is a lock that was not free.
+    $failed = cdcf_with_article_lock((int) $source->ID, 10, static fn (): WP_Error|false => $work() ?? false);
+    return $failed === null
+        ? new WP_Error('article_busy', 'The event is being saved by another request.', ['status' => 409])
+        : ($failed ?: null);
+}

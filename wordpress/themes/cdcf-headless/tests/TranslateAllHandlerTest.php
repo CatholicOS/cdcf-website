@@ -786,6 +786,110 @@ final class TranslateAllHandlerTest extends TestCase
         );
     }
 
+    // ─── Events: the new versions take the details ───────────────────
+
+    /** What happened, in order: lock, link, copied fields, queued, unlock, deleted. */
+    private array $steps = [];
+    /** @var array<int, array<string, mixed>> */
+    private array $fields = [];
+
+    /** An Italian event, 1409, whose Spanish version, 1500, exists already. */
+    private function stubEvent(string $type = 'event', bool $lock_free = true): void
+    {
+        $this->steps  = [];
+        $this->fields = [1409 => [
+            'event_timezone'       => 'America/New_York',
+            'event_attendance'     => 'online',
+            'event_price_currency' => 'EUR',
+        ]];
+        Functions\when('get_post')->justReturn($this->makeSource(['post_type' => $type]));
+        Functions\when('get_post_type')->justReturn($type);
+        Functions\when('get_post_status')->justReturn('draft');
+        Functions\when('clean_post_cache')->justReturn(null);
+        Functions\when('absint')->alias(static fn($v): int => abs((int) $v));
+        Functions\when('pll_get_post_language')->justReturn('it');
+        Functions\when('pll_get_post_translations')->justReturn(['it' => 1409, 'es' => 1500]);
+        Functions\when('pll_get_post')->alias(static fn(int $id, string $lang): int => $lang === 'es' ? 1500 : 0);
+        Functions\when('pll_save_post_translations')->alias(function (): bool {
+            $this->steps[] = 'link';
+            return true;
+        });
+        $next = 1600;
+        Functions\when('wp_insert_post')->alias(function () use (&$next): int {
+            return $next++;
+        });
+        Functions\when('wp_delete_post')->alias(function (int $id): bool {
+            $this->steps[] = "delete {$id}";
+            return true;
+        });
+        Functions\when('get_field')->alias(fn(string $name, int $id) => $this->fields[$id][$name] ?? '');
+        Functions\when('update_field')->alias(function (string $key, $value, int $id): bool {
+            $this->fields[$id][(string) preg_replace('/^field_event_/', '', $key)] = $value;
+            $this->steps[] = "write {$id}";
+            return true;
+        });
+        Functions\when('cdcf_enqueue_translation')->alias(function (int $id): string {
+            $this->steps[] = "queue {$id}";
+            return 'redis';
+        });
+        $GLOBALS['wpdb'] = new class($this->steps, $lock_free) {
+            public function __construct(private array &$steps, private bool $free) {}
+            public function prepare(string $sql, ...$args): string
+            {
+                return vsprintf(str_replace('%d', '%s', $sql), $args);
+            }
+            public function get_var(string $sql): string
+            {
+                $this->steps[] = str_contains($sql, 'GET_LOCK(cdcf_my_article_1409') ? 'lock' : 'unlock';
+                return $this->free ? '1' : '0';
+            }
+        };
+        $this->allowAllFunctionsToExist();
+    }
+
+    public function test_new_versions_of_an_event_take_its_details_before_they_are_queued(): void
+    {
+        $this->stubEvent();
+
+        $result = cdcf_enqueue_all_translations(1409);
+        unset($GLOBALS['wpdb']);
+
+        $this->assertIsArray($result);
+        foreach ([1600, 1601, 1602, 1603] as $id) {
+            $this->assertSame('America/New_York', $this->fields[$id]['event_timezone']);
+            $this->assertSame('online', $this->fields[$id]['event_attendance']);
+            $this->assertSame('EUR', $this->fields[$id]['event_price_currency']);
+            $this->assertSame('it', $this->fields[$id]['translated_from']);
+        }
+        // Nothing is copied over the Spanish version, which may have been changed by hand.
+        $this->assertArrayNotHasKey(1500, $this->fields);
+        $order = array_values(array_unique(preg_replace('/ \d+$/', '', $this->steps)));
+        $this->assertSame(['lock', 'link', 'write', 'unlock', 'queue'], $order);
+    }
+
+    public function test_an_event_being_saved_gets_no_versions_yet(): void
+    {
+        $this->stubEvent('event', false);
+
+        $result = cdcf_enqueue_all_translations(1409);
+        unset($GLOBALS['wpdb']);
+
+        $this->assertInstanceOf(WP_Error::class, $result);
+        $this->assertSame('article_busy', $result->get_error_code());
+        $this->assertSame(['lock', 'delete 1600', 'delete 1601', 'delete 1602', 'delete 1603'], $this->steps);
+    }
+
+    public function test_an_article_takes_no_lock_and_no_details(): void
+    {
+        $this->stubEvent('post');
+
+        cdcf_enqueue_all_translations(1409);
+        unset($GLOBALS['wpdb']);
+
+        $this->assertNotContains('lock', $this->steps);
+        $this->assertArrayNotHasKey('event_timezone', $this->fields[1600]);
+    }
+
     // ─── The caller's rights ─────────────────────────────────────────
 
     /** @return array<string, array{0: list<array{0:string, 1:int|null}>}> */

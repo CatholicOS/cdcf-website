@@ -200,15 +200,15 @@ function cdcf_enqueue_post_translation(int $source_id, string $target_lang, int 
 
             // Link under the lock; on failure delete the just-created orphan so
             // a failed attempt leaves nothing behind.
-            if (!cdcf_translate_link_under_lock($source_id, $target_lang, (int) $post_id)) {
+            $failed = cdcf_link_new_versions(
+                $source,
+                [(int) $post_id],
+                (string) pll_get_post_language($source_id),
+                static fn (): bool => cdcf_translate_link_under_lock($source_id, $target_lang, (int) $post_id)
+            );
+            if ($failed) {
                 wp_delete_post((int) $post_id, true);
-                return new WP_Error('link_failed', 'Failed to link translation group.', ['status' => 500]);
-            }
-
-            // An empty draft must not pass for the original while the job waits,
-            // or if it fails.
-            if (cdcf_records_translation_origin($source->post_type)) {
-                cdcf_record_translation_origin((int) $post_id, (string) pll_get_post_language($source_id));
+                return $failed;
             }
 
             // Children translated before this parent existed were created
