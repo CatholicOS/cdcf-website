@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@/messages/en.json'
@@ -22,7 +22,7 @@ afterEach(() => {
 function show(locale: string) {
   const view = renderDom(
     <NextIntlClientProvider locale={locale} messages={en}>
-      <ShareButtons title={TITLE} />
+      {createElement(ShareButtons, { title: TITLE })}
     </NextIntlClientProvider>
   )
   unmount = view.unmount
