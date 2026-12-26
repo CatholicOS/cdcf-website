@@ -151,6 +151,43 @@ final class TranslateHandlerTest extends TestCase
         $this->assertContains([$type === 'page' ? 'field_page_translated_from' : 'field_translated_from', 'it', 800], $writes);
     }
 
+    /** One language queued alone: a new version of an event takes its details too. */
+    #[\PHPUnit\Framework\Attributes\TestWith(['1', 'America/New_York', null])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['0', null, 'article_busy'])]
+    public function test_a_new_version_of_an_event_takes_its_details(string $lock, ?string $zone, ?string $error): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'event']));
+        Functions\when('get_post_type')->justReturn('event');
+        Functions\when('get_post_status')->justReturn('publish');
+        Functions\when('clean_post_cache')->justReturn(null);
+        Functions\when('absint')->alias(static fn($v): int => abs((int) $v));
+        Functions\when('pll_get_post_language')->justReturn('it');
+        Functions\when('wp_insert_post')->justReturn(800);
+        Functions\when('wp_delete_post')->justReturn(true);
+        $fields = [100 => ['event_timezone' => 'America/New_York']];
+        Functions\when('get_field')->alias(static function (string $name, int $id) use (&$fields) {
+            return $fields[$id][$name] ?? '';
+        });
+        Functions\when('update_field')->alias(static function (string $key, $value, int $id) use (&$fields): bool {
+            $fields[$id][(string) preg_replace('/^field_event_/', '', $key)] = $value;
+            return true;
+        });
+        $wpdb = Mockery::mock();
+        $wpdb->shouldReceive('prepare')->andReturnUsing(static fn(string $sql, ...$args): string => $sql . $args[0]);
+        $wpdb->shouldReceive('get_var')->andReturnUsing(
+            static fn(string $sql): string => str_contains($sql, 'cdcf_my_article_') ? $lock : '1'
+        );
+        $wpdb->shouldReceive('query')->andReturn(1);
+        $GLOBALS['wpdb'] = $wpdb;
+        $this->allowAllFunctionsToExist();
+
+        $result = cdcf_enqueue_post_translation(100, 'en');
+
+        $this->assertSame($error, $result instanceof WP_Error ? $result->get_error_code() : null);
+        $this->assertSame($zone, $fields[800]['event_timezone'] ?? null);
+    }
+
     /** A version that has text keeps its record until that text is replaced. */
     public function test_an_existing_translation_is_not_marked_when_queued(): void
     {

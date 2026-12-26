@@ -7,12 +7,12 @@ translation notices. Design:
 
 ## Who sees what
 
-| Role                                 | Indicator and panel                                       | Failure notices       | Success notices              |
-| ------------------------------------ | --------------------------------------------------------- | --------------------- | ---------------------------- |
-| Administrator (`manage_options`)     | Every translation of every kind of content, and every job | every kind of content | every kind of content        |
-| Editor (`edit_others_posts`)         | Translations of every article, and of their own bio       | none                  | every article and every page |
-| Author                               | Translations of their own articles                        | their own articles    | their own articles           |
-| Bio owner (`author_team_member` set) | Translations of their own bio                             | none                  | none                         |
+| Role                                 | Indicator and panel                                           | Failure notices               | Success notices               |
+| ------------------------------------ | ------------------------------------------------------------- | ----------------------------- | ----------------------------- |
+| Administrator (`manage_options`)     | Every translation of every kind of content, and every job     | every kind of content         | every kind of content         |
+| Editor (`edit_others_posts`)         | Translations of every article and event, and of their own bio | none                          | every article, event and page |
+| Author                               | Translations of their own articles and events                 | their own articles and events | their own articles and events |
+| Bio owner (`author_team_member` set) | Translations of their own bio                                 | none                          | none                          |
 
 A person who fits several rows gets each notice once. Only administrators get a
 Retry button, and only administrators see why a translation failed: the error

@@ -24,8 +24,8 @@ const CDCF_ACTIVITY_JOBS_MAX = 200;
 
 /**
  * What a user may see of the activity: `admin` (manage_options) everything,
- * `editor` (edit_others_posts) every article and their own bio, `owner` (an
- * article's author, or a user linked to a bio) their own, `none` nothing.
+ * `editor` (edit_others_posts) every article and event and their own bio,
+ * `owner` (the author of one, or a user linked to a bio) their own, `none` nothing.
  */
 function cdcf_activity_role(int $user_id): string {
     if ($user_id <= 0) {
@@ -44,10 +44,10 @@ function cdcf_activity_role(int $user_id): string {
     if ($linked !== []) {
         return 'owner';
     }
-    // Any article, drafts included; `lang` => '' keeps Polylang from
+    // Any article or event, drafts included; `lang` => '' keeps Polylang from
     // limiting the query to one language.
     $authored = get_posts([
-        'post_type'      => 'post',
+        'post_type'      => CDCF_AUTHORED_TYPES,
         'author'         => $user_id,
         'post_status'    => ['publish', 'future', 'draft', 'pending', 'private'],
         'fields'         => 'ids',
@@ -87,13 +87,13 @@ function cdcf_activity_can_see(int $user_id, string $role, int $original_id, str
     if ($role === 'admin') {
         return true;
     }
-    if ($role === 'editor' && $post_type === 'post') {
+    if ($role === 'editor' && in_array($post_type, CDCF_AUTHORED_TYPES, true)) {
         return true;
     }
     if ($role !== 'editor' && $role !== 'owner') {
         return false;
     }
-    if ($post_type !== 'post' && $post_type !== 'team_member') {
+    if (!in_array($post_type, [...CDCF_AUTHORED_TYPES, 'team_member'], true)) {
         return false;
     }
     return in_array($user_id, cdcf_activity_owner_ids($original_id), true);

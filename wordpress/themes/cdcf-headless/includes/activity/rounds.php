@@ -267,18 +267,18 @@ function cdcf_translation_round_mark_announced(int $original_id, string $round_i
 
 /**
  * Who receives a notice of `$kind` about this original. Administrators get
- * every notice; editors the success of articles and pages; an article's
- * author both notices about it. Bio owners get none. Each user once.
+ * every notice; editors the success of articles, events and pages; an
+ * article's or event's author both notices about it. Bio owners get none. Each user once.
  *
  * @return list<int>
  */
 function cdcf_translation_notice_recipients(int $original_id, string $kind): array {
     $type = (string) get_post_type($original_id);
     $ids  = array_map('intval', (array) get_users(['capability' => 'manage_options', 'fields' => 'ID']));
-    if ($kind === 'translation_complete' && in_array($type, ['post', 'page'], true)) {
+    if ($kind === 'translation_complete' && in_array($type, [...CDCF_AUTHORED_TYPES, 'page'], true)) {
         $ids = array_merge($ids, array_map('intval', (array) get_users(['capability' => 'edit_others_posts', 'fields' => 'ID'])));
     }
-    if ($type === 'post') {
+    if (in_array($type, CDCF_AUTHORED_TYPES, true)) {
         $ids[] = (int) get_post_field('post_author', $original_id);
     }
     return array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));

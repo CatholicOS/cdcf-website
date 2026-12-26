@@ -455,6 +455,8 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
             foreach ($field_objects as $field) {
                 if (cdcf_is_translatable_acf_field($field)) continue;
                 if (in_array($field['name'], CDCF_TRANSLATION_ORIGIN_FIELDS, true)) continue;
+                // Read when the job began: copied below as they are by then.
+                if ($source->post_type === 'event' && in_array($field['name'], CDCF_EVENT_SHARED, true)) continue;
                 $existing = get_field($field['name'], $post_id);
                 if (empty($existing) && !empty($field['value'])) {
                     update_field($field['name'], $field['value'], $post_id);
@@ -473,6 +475,9 @@ function cdcf_process_translation($post_id, $source_id, $target_lang) {
     // Before publishing, so that the article appears with its tags.
     if ($source->post_type === 'post') {
         cdcf_copy_tags_to_translation((int) $post_id, (int) $source_id, $source_lang, $target_lang);
+    }
+    if ($source->post_type === 'event' && !cdcf_finish_event_translation((int) $source_id, (int) $post_id)) {
+        return cdcf_unsaved_translation((int) $post_id, $target_lang, cdcf_event_copies_error());
     }
 
     // Auto-publish if source is published.

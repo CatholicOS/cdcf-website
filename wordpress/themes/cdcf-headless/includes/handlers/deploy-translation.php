@@ -73,6 +73,9 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
     }
 
     if ($post_id) {
+        if ($source->post_type === 'event' && !cdcf_finish_event_translation($source_id, (int) $post_id)) {
+            return cdcf_event_copies_error();
+        }
         // A translation deployed earlier without its mark would pass for its
         // own original once published: repaired before the update.
         $origin_before = $records_origin ? cdcf_translation_origin_state((int) $post_id) : null;
@@ -159,6 +162,12 @@ function cdcf_rest_deploy_translation(WP_REST_Request $request) {
         // Failures are best-effort errors, surfaced in the response.
         $reparent = cdcf_reparent_orphaned_child_translations($source, (int) $post_id, $target_lang, true);
         $errors   = array_merge($errors, $reparent['errors']);
+
+        // Published without them, the English version would take the event
+        // off the website in every language.
+        if ($source->post_type === 'event' && !cdcf_finish_event_translation($source_id, (int) $post_id)) {
+            return cdcf_event_copies_error();
+        }
 
         if ($source->post_status !== 'draft') {
             $status_result = wp_update_post(['ID' => $post_id, 'post_status' => $source->post_status]);

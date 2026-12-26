@@ -29,10 +29,10 @@ final class DeployTranslationHandlerTest extends TestCase
     /** Keep the stored origin in step with an update_field write. */
     private function storeField($key, $value, $id): void
     {
-        if (in_array($key, ['field_translated_from', 'field_page_translated_from'], true)) {
+        if (in_array($key, ['field_translated_from', 'field_page_translated_from', 'field_event_translated_from'], true)) {
             $this->origin[(int) $id] = (string) $value;
         }
-        if (in_array($key, ['field_translation_reviewed', 'field_page_translation_reviewed'], true)) {
+        if (in_array($key, ['field_translation_reviewed', 'field_page_translation_reviewed', 'field_event_translation_reviewed'], true)) {
             $this->reviewed[(int) $id] = (bool) $value;
         }
     }
@@ -347,6 +347,35 @@ final class DeployTranslationHandlerTest extends TestCase
             'field:field_translation_reviewed:0:999',
             'status:publish',
         ], $calls);
+    }
+
+    /** Without them an English version would take the event off the website. */
+    #[\PHPUnit\Framework\Attributes\TestWith([false, true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true, true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([false, false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true, false])]
+    public function test_a_version_of_an_event_is_published_only_with_its_details(bool $exists, bool $finishes): void
+    {
+        $this->stubCommonFunctions();
+        Functions\when('get_post_type')->justReturn('event');
+        Functions\when('get_post')->justReturn($this->makeSourcePost(['post_type' => 'event']));
+        $this->group = ['en' => 100] + ($exists ? ['it' => 999] : []);
+        Functions\when('wp_insert_post')->justReturn(999);
+        $calls = [];
+        Patchwork\redefine('cdcf_finish_event_translation', static function (int $original, int $translation) use (&$calls, $finishes): bool {
+            $calls[] = "details:$original:$translation";
+            return $finishes;
+        });
+        Functions\when('wp_update_post')->alias(static function (array $args) use (&$calls): int {
+            $calls[] = 'status:' . $args['post_status'];
+            return 999;
+        });
+        $this->allowAllFunctionsToExist();
+
+        $response = cdcf_rest_deploy_translation($this->makeRequest());
+
+        $this->assertSame(['details:100:999', ...($finishes ? ['status:publish'] : [])], $calls);
+        $this->assertSame(!$finishes, $response instanceof WP_Error && $response->get_error_code() === 'event_copies_failed');
     }
 
     public function test_a_draft_source_gives_a_draft_translation_without_a_second_update(): void

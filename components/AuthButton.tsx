@@ -158,7 +158,7 @@ export default function AuthButton() {
     }
   }, [account])
 
-  // And for those who may write articles.
+  // And for those who may write articles, and so events.
   useEffect(() => {
     if (account === null) return
     const controller = new AbortController()
@@ -273,14 +273,24 @@ export default function AuthButton() {
               </Link>
             )}
             {isWriter && (
-              <Link
-                href="/my-articles"
-                role="menuitem"
-                onClick={() => setIsOpen(false)}
-                className="block px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
-              >
-                {t('myArticles')}
-              </Link>
+              <>
+                <Link
+                  href="/my-articles"
+                  role="menuitem"
+                  onClick={() => setIsOpen(false)}
+                  className="block px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+                >
+                  {t('myArticles')}
+                </Link>
+                <Link
+                  href="/my-events"
+                  role="menuitem"
+                  onClick={() => setIsOpen(false)}
+                  className="block px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-cdcf-navy"
+                >
+                  {t('myEvents')}
+                </Link>
+              </>
             )}
             {hasReviewAccess && (
               <Link

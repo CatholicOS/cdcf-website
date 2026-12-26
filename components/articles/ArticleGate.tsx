@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { useTranslations } from 'next-intl'
 import { ArticleEditor } from '@/components/articles/ArticleEditor'
+import { ReadOnlyNotice } from '@/components/articles/ReadOnlyNotice'
 import { keepsWholeText } from '@/lib/keeps-whole-text'
 import type { MyArticleFull } from '@/lib/my-articles'
 
@@ -21,28 +22,5 @@ export function ArticleGate({ initial }: { initial: MyArticleFull }) {
   )
   if (kept) return <ArticleEditor initial={initial} />
   if (kept === null) return null
-  return (
-    <div className="space-y-3 rounded-md border border-gray-300 bg-gray-50 p-4">
-      <p className="font-medium">{initial.title}</p>
-      <p>{t('unsupported')}</p>
-      <p className="flex flex-wrap gap-4 text-sm">
-        {initial.edit_url && (
-          <a
-            href={initial.edit_url}
-            className="text-cdcf-navy underline hover:no-underline"
-          >
-            {t('openInWordPress')}
-          </a>
-        )}
-        {initial.link && (
-          <a
-            href={initial.link}
-            className="text-cdcf-navy underline hover:no-underline"
-          >
-            {t('view')}
-          </a>
-        )}
-      </p>
-    </div>
-  )
+  return <ReadOnlyNotice item={initial} reason={t('unsupported')} />
 }

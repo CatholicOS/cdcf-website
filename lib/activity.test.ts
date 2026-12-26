@@ -67,9 +67,9 @@ describe('canSee', () => {
   })
 
   it('editor sees article translations, own bios and addressed notices, never jobs', () => {
-    expect(
-      canSee(scope('editor'), tr({ postType: 'post', ownerIds: [] }))
-    ).toBe(true)
+    for (const postType of ['post', 'event']) {
+      expect(canSee(scope('editor'), tr({ postType, ownerIds: [] }))).toBe(true)
+    }
     expect(
       canSee(scope('editor'), tr({ postType: 'team_member', ownerIds: [] }))
     ).toBe(false)

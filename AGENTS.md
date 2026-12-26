@@ -162,6 +162,13 @@ All endpoints accept either **Application Password** (for the Python CLI and oth
 | `PATCH`     | `/my-articles/{id}`                | Save it: `version`, `title`, `content`, `excerpt`, `cover_id`, `action` (`save`, `publish`, `schedule` with `publish_at`, `draft`), `translate`, `lossless`. `409 article_changed` on a stale `version`, `409 edit_in_wordpress` when it was last changed elsewhere and `lossless` is not set; `400 article_incomplete` or `invalid_date`. A contributor's `publish` submits it for review.                                                                                                                                                                                                       |
 | `DELETE`    | `/my-articles/{id}`                | Move the caller's own draft to the trash (`version`). `409 article_not_deletable` unless it is a draft that was never public, `409 article_changed` on a stale `version`.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `POST`      | `/my-articles/{id}/images`         | Upload an image for the cover or text: multipart `file` (PNG, JPEG, WebP or GIF by content, ≤ 5 MB) and `alt`. Requires `upload_files`.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `GET`       | `/my-events`                       | Events, originals only, newest change first (`scope`: `mine`, or `all` for editors; `page`, 20 per page; `events`, `has_more`, `can`). `403 event_forbidden` on `all` without `edit_others_posts`. Requires `edit_posts` (see [Events written on the website](#events-written-on-the-website)).                                                                                                                                                                                                                                                                                                   |
+| `POST`      | `/my-events`                       | A new empty draft event in `lang`; answers `{ id }` with `201`. Requires `edit_posts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `GET`       | `/my-events/options`               | What the event form offers: countries, time zones, currencies, and the published series and co-organizers named in `lang`, each by its English version.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `GET`       | `/my-events/{id}`                  | One event to edit, the caller's own or anyone's for editors, with its `details`, `linked` (names of its series and organizers) and `locked`. `404` when it is not theirs, `409 not_the_original` for a translation.                                                                                                                                                                                                                                                                                                                                                                               |
+| `PATCH`     | `/my-events/{id}`                  | As for `/my-articles/{id}`, with `details` (those left out stay). `400 event_incomplete` or `invalid_event` (`data.field`), `403 event_locked` when a language version belongs to somebody else, `409 article_changed` on a stale `version`, `500 event_copies_failed` when a language version could not be written. Answers `queued` and `requeued`.                                                                                                                                                                                                                                             |
+| `DELETE`    | `/my-events/{id}`                  | As for `/my-articles/{id}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `POST`      | `/my-events/{id}/images`           | As for `/my-articles/{id}/images`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `POST`      | `/donation-acknowledgment`         | Mail a donor their gift acknowledgment. Called server-to-server by the Stripe webhook handler: needs `edit_posts` **and** an `X-CDCF-Signature` HMAC-SHA256 of the raw body under `CDCF_DONATION_MAIL_SECRET` (refused when unset), and accepts only `billing.stripe.com` portal links. Owns idempotency (72h transient on the Stripe event id), the `livemode` test-mode branch, and all six locales of copy.                                                                                                                                                                                    |
 | `POST`      | `/donation-portal-link`            | Mail a donor a one-time link into Stripe's Customer Portal. Same signature and `billing.stripe.com` rules as `/donation-acknowledgment`. An empty `portal_url` (no matching Stripe customer) sends nothing and still reports success, so the response cannot reveal who has donated.                                                                                                                                                                                                                                                                                                              |
 | `POST`      | `/donation-cancellation`           | Mail a monthly donor a confirmation that their gift is cancelled (not when it ended after failed payments) and the Foundation (`CDCF_DONATION_NOTIFY_INBOX`, default the admin email) a notice with the gift and the portal cancellation reason. Also the Foundation-only notices when a monthly gift starts, is reactivated, paused or resumed (`kind`). Same signature rule as `/donation-acknowledgment`; one idempotency guard per email; test mode sends both to `CDCF_DONATION_TEST_INBOX`.                                                                                                 |
@@ -474,6 +481,32 @@ link after `/api/my-articles/check`.
   post is signed with `AUTH_SECRET` (`lib/wordpress/preview.ts`), or an author
   could change it to read any draft. It lasts an hour, or until sign-out.
 
+### Events written on the website
+
+`/[lang]/my-events` (list) and `/[lang]/my-events/[id]` (editor) do the same for
+events, in any language. Design:
+`docs/superpowers/specs/2026-12-26-events-editor-design.md`; for authors:
+[docs/events.md](docs/events.md#writing-an-event-on-the-website).
+
+- Saving, scheduling, previewing, deleting and kept changes are the articles'
+  code (`includes/handlers/my-articles.php` takes the post type,
+  `lib/writing-routes.ts`, `components/articles/useEditorSession.ts`), so its
+  errors keep their `article_*` codes. `includes/handlers/my-events.php` adds the
+  details and `includes/event-details.php` reads, checks and writes them.
+- The website reads the shared details from the English version when it is
+  public, else from the version of the page. A save therefore writes them to
+  **every** version, under the lock that creating the versions also takes, and
+  `version` covers them all, so a change made in wp-admin is never overwritten.
+  Someone who may not edit every version gets the event read-only (`locked`).
+- Venue and city are texts: when they change, every version gets the new wording
+  at once and is translated again.
+- Text changed while an older one is being translated is always translated again
+  (`requeued`), or the old text would come back.
+- A version that is not public is no `translation` to visitors in GraphQL
+  (`cdcf_hide_unpublished_event_version()`); otherwise each of its details would
+  be an error, and the website would show neither the event nor the list.
+- ACF removes slashes when it stores: pass texts through `wp_slash()`.
+
 ### Translation activity
 
 Signed-in authors, bio owners, editors and administrators see their
@@ -483,8 +516,8 @@ setup: [docs/translation-activity.md](docs/translation-activity.md).
 
 - Scope is decided by WordPress (`cdcf_activity_role()`, `includes/handlers/activity.php`)
   and enforced by the website server, never the browser: administrators see every
-  translation and the queue's other jobs (state only), editors every article,
-  authors their own articles, bio owners their own bio.
+  translation and the queue's other jobs (state only), editors every article
+  and event, authors their own, bio owners their own bio.
 - `cdcf_process_translation()` records its progress on the target post
   (`_cdcf_translation_step`, `_steps`, `_step_at`). A translation round (the
   languages queued together for one original) is kept in `_cdcf_translation_round`

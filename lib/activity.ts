@@ -163,7 +163,9 @@ export function canSee(scope: ActivityScope, event: ActivityEvent): boolean {
   if (scope.role === 'none') return false
   if (event.type === 'job') return false
   if (event.type === 'notice') return event.recipientIds.includes(scope.userId)
-  if (scope.role === 'editor' && event.postType === 'post') return true
+  if (scope.role === 'editor' && ['post', 'event'].includes(event.postType)) {
+    return true
+  }
   return event.ownerIds.includes(scope.userId)
 }
 

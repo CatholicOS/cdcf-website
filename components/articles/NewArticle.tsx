@@ -1,15 +1,17 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useLocale } from 'next-intl'
+import { useEditorKind, usePageTexts } from '@/components/articles/EditorKind'
 import { useRouter } from '@/src/i18n/navigation'
 import { localeLabels } from '@/src/i18n/locale-labels'
 import { locales, type Locale } from '@/src/i18n/routing'
 import { jsonInit, reviewFetch } from '@/lib/review-client'
 
-/** Start an article in a language, and open it. */
+/** Start an article or event in a language, and open it. */
 export function NewArticle() {
-  const t = useTranslations('MyArticles')
+  const t = usePageTexts()
+  const { api, list } = useEditorKind()
   const id = useId()
   const router = useRouter()
   const [lang, setLang] = useState<Locale>(useLocale() as Locale)
@@ -18,10 +20,10 @@ export function NewArticle() {
   const create = async () => {
     setStatus('creating')
     const result = await reviewFetch<{ id: number }>(
-      '/api/my-articles',
+      api,
       jsonInit('POST', { lang })
     )
-    if (result.ok) router.push(`/my-articles/${result.data.id}`)
+    if (result.ok) router.push(`${list}/${result.data.id}`)
     else setStatus('failed')
   }
 

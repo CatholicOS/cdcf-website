@@ -335,6 +335,8 @@ describe('AuthButton menu', () => {
     )
     const link = () => view.container.querySelector('a[href="/my-articles"]')
     expect(link()).not.toBeNull()
+    const events = () => view.container.querySelector('a[href="/my-events"]')
+    expect(events()?.textContent).toBe('My events')
 
     // Changed in another tab: still 'authenticated'.
     writer = false
@@ -345,6 +347,7 @@ describe('AuthButton menu', () => {
     view.rerender(<AuthButton />)
     await act(async () => {})
     expect(link()).toBeNull()
+    expect(events()).toBeNull()
     session = before
     view.unmount()
   })

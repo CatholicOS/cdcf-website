@@ -10,6 +10,7 @@ import type {
 
 const TYPE_KEYS = [
   'post',
+  'event',
   'page',
   'team_member',
   'project',

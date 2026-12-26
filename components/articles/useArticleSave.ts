@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useEditorKind } from '@/components/articles/EditorKind'
 import type { ArticleForm } from '@/components/articles/useArticleForm'
 import type { UnsavedChanges } from '@/components/articles/useUnsavedChanges'
 import {
@@ -20,12 +21,13 @@ export type SaveState =
   | { kind: 'error'; key: ArticleErrorKey }
 
 /** Save the form, and optionally publish, schedule or withdraw the article. */
-export function useArticleSave(
-  article: MyArticleFull,
+export function useArticleSave<T extends MyArticleFull>(
+  article: T,
   form: ArticleForm,
   unsaved: UnsavedChanges,
-  onSaved: (article: MyArticleFull) => void
+  onSaved: (article: T) => void
 ) {
+  const { api } = useEditorKind()
   const [status, setStatus] = useState<SaveState>({ kind: 'idle' })
   // Stays true once deleted, until the editor is left.
   const [removing, setRemoving] = useState(false)
@@ -45,10 +47,11 @@ export function useArticleSave(
       cover_id: text.cover?.id ?? 0,
       // Otherwise the editor would not have opened it (ArticleGate).
       lossless: true,
+      ...form.extra?.(),
       ...change,
     }
-    const result = await reviewFetch<ArticleSaved>(
-      `/api/my-articles/${article.id}`,
+    const result = await reviewFetch<ArticleSaved & T>(
+      `${api}/${article.id}`,
       jsonInit('PATCH', body)
     )
     if (!result.ok) {
@@ -74,10 +77,9 @@ export function useArticleSave(
     setStatus({ kind: 'saving' })
     setRemoving(true)
     const query = new URLSearchParams({ version: article.version })
-    const result = await reviewFetch(
-      `/api/my-articles/${article.id}?${query}`,
-      { method: 'DELETE' }
-    )
+    const result = await reviewFetch(`${api}/${article.id}?${query}`, {
+      method: 'DELETE',
+    })
     if (result.ok) {
       unsaved.forget()
     } else {

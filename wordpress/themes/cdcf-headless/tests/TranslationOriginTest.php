@@ -121,6 +121,53 @@ final class TranslationOriginTest extends TestCase
         $this->assertInstanceOf(WP_Error::class, cdcf_refuse_unless_original(10));
     }
 
+    public function test_event_translations_keep_their_origin(): void
+    {
+        $writes = [];
+        Functions\when('get_post_type')->justReturn('event');
+        Functions\when('update_field')->alias(
+            function (string $field, $value, int $id) use (&$writes): bool {
+                $writes[] = [$field, $value, $id];
+                return true;
+            }
+        );
+
+        $this->assertTrue(cdcf_records_translation_origin('event'));
+        cdcf_record_translation_origin(9, 'it');
+
+        $this->assertSame([
+            ['field_event_translated_from', 'it', 9],
+            ['field_event_translation_reviewed', 0, 9],
+        ], $writes);
+    }
+
+    /** Events were always written in English before they were marked. */
+    public function test_unmarked_event_group_has_english_as_original(): void
+    {
+        $this->stubGroup([], ['en' => 1, 'it' => 2], 'event');
+
+        $this->assertSame('en', cdcf_original_language(2));
+        $this->assertSame('not_the_original', cdcf_refuse_unless_original(2)?->get_error_code());
+        $this->assertNull(cdcf_refuse_unless_original(1));
+    }
+
+    public function test_unmarked_event_without_english_is_its_own_original(): void
+    {
+        $this->stubGroup([], ['it' => 2], 'event');
+
+        $this->assertNull(cdcf_refuse_unless_original(2));
+        $this->assertSame(2, cdcf_translation_source_id(2, 'it'));
+    }
+
+    public function test_marked_italian_event_is_the_source(): void
+    {
+        $this->stubGroup([1 => 'it'], ['en' => 1, 'it' => 2], 'event');
+
+        $this->assertInstanceOf(WP_Error::class, cdcf_refuse_unless_original(1));
+        $this->assertNull(cdcf_refuse_unless_original(2));
+        $this->assertSame(2, cdcf_translation_source_id(1, 'en'));
+    }
+
     /** Bios, projects and pages are outside this rule. */
     public function test_other_content_is_not_restricted(): void
     {

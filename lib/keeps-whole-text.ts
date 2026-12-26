@@ -57,6 +57,11 @@ function canonical(html: string): string {
     .replace(/ *(<\/?(?:p|h\d|ul|ol|li|blockquote|hr|br|pre)\b[^>]*>) */g, '$1')
 }
 
+/** Whether two texts differ in nothing a reader sees. */
+export function sameText(a: string, b: string): boolean {
+  return a === b || canonical(a) === canonical(b)
+}
+
 let last: { html: string; kept: boolean } | undefined
 
 /**

@@ -86,14 +86,14 @@ function cdcf_activity_publish(array $event): bool {
 }
 
 /**
- * Users to whom the content belongs: an article's author, or the users whose
+ * Users to whom the content belongs: an article's or event's author, or the users whose
  * linked bio is any version of this one. Pages and other content have none.
  *
  * @return list<int>
  */
 function cdcf_activity_owner_ids(int $original_id): array {
     $type = get_post_type($original_id);
-    if ($type === 'post') {
+    if (in_array($type, CDCF_AUTHORED_TYPES, true)) {
         $author = (int) get_post_field('post_author', $original_id);
         return $author > 0 ? [$author] : [];
     }

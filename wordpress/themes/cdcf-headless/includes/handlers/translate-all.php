@@ -184,7 +184,13 @@ function cdcf_enqueue_all_translations(int $source_id) {
         $translations[$lang] = $pid;
     }
 
-    if (pll_save_post_translations($translations) === false) {
+    $failed = cdcf_link_new_versions(
+        $source,
+        array_keys($created_new),
+        $source_lang,
+        static fn (): bool => pll_save_post_translations($translations) !== false
+    );
+    if ($failed) {
         // Rollback: delete only the posts we created in this call. Reused
         // ones (translations from a prior session) are left alone. We only
         // need the keys (post ids); the value is just a presence marker, so
@@ -193,15 +199,7 @@ function cdcf_enqueue_all_translations(int $source_id) {
         foreach (array_keys($created_new) as $pid) {
             wp_delete_post((int) $pid, true);
         }
-        return new WP_Error('link_failed', 'Failed to save translation group.', ['status' => 500]);
-    }
-
-    // An empty draft must not pass for the original while its job waits, or if
-    // it fails.
-    if (cdcf_records_translation_origin($source->post_type)) {
-        foreach (array_keys($created_new) as $pid) {
-            cdcf_record_translation_origin((int) $pid, $source_lang);
-        }
+        return $failed;
     }
 
     // Enqueue each translation job. The queue plugin fires

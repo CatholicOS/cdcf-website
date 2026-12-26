@@ -130,8 +130,11 @@ export function articleErrorKey(status: number, code?: string) {
       return 'changed'
     case 'edit_in_wordpress':
     case 'edit_on_substack':
+    case 'event_locked':
       return 'inWordPress'
     case 'article_incomplete':
+    case 'event_incomplete':
+    case 'invalid_event':
       return 'incomplete'
     case 'invalid_date':
       return 'date'

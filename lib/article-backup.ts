@@ -1,9 +1,10 @@
 import type { ArticleImage } from '@/lib/my-articles'
+import { isEventDraft, type EventDraft } from '@/lib/my-events'
 
 /**
- * Unsaved changes to an article, kept in this browser until they are saved
- * (or discarded). Kept per author: a browser can be shared, and an article
- * can be given to another author.
+ * Unsaved changes to an article or event, kept in this browser until they are saved
+ * (or discarded). Kept per signed-in user, who for an article is its author: a
+ * browser can be shared, and an editor may open an event of someone else.
  */
 export interface ArticleBackup {
   /** The saved version the changes were made to. */
@@ -12,6 +13,8 @@ export interface ArticleBackup {
   content: string
   excerpt: string
   cover: ArticleImage | null
+  /** For an event; the price as typed. */
+  details?: EventDraft
   /** When it was kept, in milliseconds. */
   at: number
 }
@@ -40,7 +43,8 @@ export function readArticleBackup(owner: BackupOwner): ArticleBackup | null {
     const texts = [raw?.version, raw?.title, raw?.content, raw?.excerpt]
     return texts.every((text) => typeof text === 'string') &&
       Number.isFinite(raw.at) &&
-      (raw.cover === null || isImage(raw.cover))
+      (raw.cover === null || isImage(raw.cover)) &&
+      (raw.details === undefined || isEventDraft(raw.details))
       ? raw
       : null
   } catch {

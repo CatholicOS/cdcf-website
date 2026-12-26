@@ -1,24 +1,19 @@
-import { useTranslations } from 'next-intl'
+import { useEditorTexts } from '@/components/articles/EditorKind'
 import { ImageUpload } from '@/components/articles/ImageUpload'
-import type { ArticleImage } from '@/lib/my-articles'
+import type { ArticleForm } from '@/components/articles/useArticleForm'
+import type { EditorSession } from '@/components/articles/useEditorSession'
 
 /** The cover image, with the form to add or replace it. */
 export function CoverField({
-  articleId,
-  cover,
-  canUpload,
-  open,
-  onOpen,
-  onChange,
+  session: { article, open, setOpen },
+  form: { cover, editCover },
+  hint,
 }: {
-  articleId: number
-  cover: ArticleImage | null
-  canUpload: boolean
-  open: boolean
-  onOpen: (open: boolean) => void
-  onChange: (cover: ArticleImage | null) => void
+  session: EditorSession
+  form: ArticleForm
+  hint?: string
 }) {
-  const t = useTranslations('ArticleEditor')
+  const t = useEditorTexts()
   return (
     <div className="space-y-2">
       <span className="text-sm font-medium">{t('cover')}</span>
@@ -30,22 +25,22 @@ export function CoverField({
           className="max-h-64 rounded-md border border-gray-200"
         />
       )}
-      {open ? (
+      {open === 'cover' ? (
         <ImageUpload
-          articleId={articleId}
+          articleId={article.id}
           label={t('cover')}
-          onCancel={() => onOpen(false)}
+          onCancel={() => setOpen(null)}
           onUploaded={(image) => {
-            onChange(image)
-            onOpen(false)
+            editCover(image)
+            setOpen(null)
           }}
         />
       ) : (
         <div className="flex gap-4 text-sm">
-          {canUpload && (
+          {article.can.upload && (
             <button
               type="button"
-              onClick={() => onOpen(true)}
+              onClick={() => setOpen('cover')}
               className="text-cdcf-navy hover:underline"
             >
               {cover ? t('coverReplace') : t('coverAdd')}
@@ -54,7 +49,7 @@ export function CoverField({
           {cover && (
             <button
               type="button"
-              onClick={() => onChange(null)}
+              onClick={() => editCover(null)}
               className="text-red-700 hover:underline"
             >
               {t('coverRemove')}
@@ -62,6 +57,7 @@ export function CoverField({
           )}
         </div>
       )}
+      {hint && <p className="text-xs text-gray-500">{hint}</p>}
     </div>
   )
 }

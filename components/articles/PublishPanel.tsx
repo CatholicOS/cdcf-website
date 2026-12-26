@@ -1,7 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useEditorTexts } from '@/components/articles/EditorKind'
 import { toLocalInput } from '@/lib/my-articles'
 
 export interface PublishChoice {
@@ -29,6 +29,7 @@ export function PublishPanel({
   canPublish,
   scheduledAt,
   translate: initialTranslate,
+  note,
   busy,
   onConfirm,
   onCancel,
@@ -37,11 +38,13 @@ export function PublishPanel({
   /** ISO 8601 when already scheduled, otherwise ''. */
   scheduledAt: string
   translate: boolean
+  /** A reminder about this one. */
+  note?: string
   busy: boolean
   onConfirm: (choice: PublishChoice) => void
   onCancel: () => void
 }) {
-  const t = useTranslations('ArticleEditor')
+  const t = useEditorTexts()
   const id = useId()
   const [later, setLater] = useState(scheduledAt !== '')
   const [first] = useState(() =>
@@ -130,6 +133,7 @@ export function PublishPanel({
       ) : (
         <p className="text-gray-700">{t('submitNotice')}</p>
       )}
+      {note && <p className="text-gray-700">{note}</p>}
       <label className="flex items-start gap-2">
         <input
           type="checkbox"
