@@ -19,7 +19,11 @@ export function CommentItem({
 
   if (comment.deleted) {
     return (
-      <div id={id} tabIndex={-1} className="scroll-mt-28 text-gray-500 italic">
+      <div
+        id={id}
+        tabIndex={-1}
+        className="scroll-mt-28 rounded text-gray-500 italic outline-offset-4"
+      >
         {t('deletedComment')}
       </div>
     )
@@ -30,7 +34,11 @@ export function CommentItem({
       ? localeLabels[comment.lang as keyof typeof localeLabels]
       : undefined
   return (
-    <div id={id} tabIndex={-1} className="scroll-mt-28">
+    <div
+      id={id}
+      tabIndex={-1}
+      className="scroll-mt-28 rounded outline-offset-4"
+    >
       <div className="flex flex-wrap items-center gap-x-2 text-sm text-gray-600">
         <span className="font-medium text-gray-900">
           {comment.name || t('formerMember')}

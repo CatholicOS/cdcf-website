@@ -169,7 +169,7 @@ export default function Comments({ postId }: { postId: number }) {
         {count > 0 ? t('titleCount', { count: String(count) }) : t('title')}
       </h2>
       <div className="cdcf-divider" />
-      <p role="status" className="font-medium">
+      <p role="status" className={message ? 'mb-4 font-medium' : undefined}>
         {message}
       </p>
       {failed && (
