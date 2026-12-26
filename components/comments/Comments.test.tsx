@@ -36,6 +36,7 @@ const talk = (
   over: Partial<Conversation> = {}
 ): Conversation => ({
   comments,
+  account: 'rita',
   open: true,
   can: { write: true, moderate: false },
   name_needed: false,
@@ -43,6 +44,7 @@ const talk = (
   ...over,
 })
 const moderator = { can: { write: true, moderate: true } }
+const signedOut = { account: '', can: { write: false, moderate: false } }
 
 /** Answers in order; the last one repeats. */
 let answers: { status: number; body: unknown }[] = []
@@ -63,6 +65,15 @@ async function show() {
   unmount = view.unmount
   await settle()
   return view.container
+}
+/** Keep the next request waiting; the function returned answers it. */
+const held = () => {
+  let answer: (response: Response) => void = () => {}
+  server.mockImplementationOnce(() => new Promise((r) => (answer = r)))
+  return async (body: unknown) => {
+    answer(Response.json(body))
+    await settle()
+  }
 }
 const press = async (root: ParentNode, text: string) => {
   click(buttonByText(root, text))
@@ -159,7 +170,7 @@ describe('reading', () => {
   })
 
   it('offers signing in to visitors', async () => {
-    says(talk([comment()], { can: { write: false, moderate: false } }))
+    says(talk([comment()], signedOut))
     const root = await show()
     expect(root.querySelector('textarea')).toBeNull()
     expect(buttonByText(root, 'Reply')).toBeUndefined()
@@ -270,6 +281,69 @@ describe('writing', () => {
     expect(root.querySelector('textarea')?.value).toBe('Precious')
   })
 
+  it('cannot be changed while it is sent', async () => {
+    says(talk())
+    const root = await show()
+    const late = held()
+    await write(root, 'Hello')
+    expect(root.querySelector('textarea')?.readOnly).toBe(true)
+    await late(talk([comment({ id: 8 })], { added: 8 }))
+    expect(root.querySelector('textarea')?.readOnly).toBe(false)
+  })
+
+  it('does not hand a text to the next account', async () => {
+    says(talk())
+    let root = await show()
+    typeInto(root.querySelector('textarea'), 'Mine')
+    unmount()
+    answers = []
+    says(talk([], { account: 'ann' }))
+    root = await show()
+    expect(root.querySelector('textarea')?.value).toBe('')
+    unmount()
+    answers = []
+    says(talk())
+    root = await show()
+    expect(root.querySelector('textarea')?.value).toBe('Mine')
+  })
+
+  it('shows a comment although an older conversation came in between', async () => {
+    says(talk())
+    const root = await show()
+    const late = held()
+    await write(root, 'Hello')
+    answers = []
+    says(talk())
+    act(() => {
+      window.location.hash = '#comment-7'
+    })
+    await settle()
+    answers = []
+    const both = talk([comment({ id: 8 })])
+    says(both)
+    await late({ ...both, added: 8 })
+    expect(root.querySelector('#comment-8')).not.toBeNull()
+    expect(document.activeElement?.id).toBe('comment-8')
+  })
+
+  it('shows a comment although an older conversation comes last', async () => {
+    says(talk())
+    const root = await show()
+    const sent = held()
+    await write(root, 'Hello')
+    const loaded = held()
+    act(() => {
+      window.location.hash = '#comment-7'
+    })
+    await settle()
+    const both = talk([comment({ id: 8 })])
+    answers = []
+    says(both)
+    await sent({ ...both, added: 8 })
+    await loaded(talk())
+    expect(root.querySelector('#comment-8')).not.toBeNull()
+  })
+
   it('works when nothing can be stored', async () => {
     vi.stubGlobal('sessionStorage', {
       getItem: () => {
@@ -367,6 +441,29 @@ describe('an answer whose comment is gone', () => {
       '/api/article-comments/5',
       { text: 'My answer', reply_to: 0 },
     ])
+  })
+
+  it('is found again after a reload', async () => {
+    says(talk([comment({ id: 1 })]))
+    let root = await show()
+    await answering(root, 'My answer')
+    unmount()
+    answers = []
+    says(talk([comment({ id: 1, deleted: true })]))
+    root = await show()
+    expect(area(root)?.value).toBe('My answer')
+    expect(sessionStorage.length).toBe(1)
+  })
+
+  it('stays with its comment as long as that is there', async () => {
+    says(talk([comment({ id: 1 })]))
+    let root = await show()
+    await answering(root, 'My answer')
+    unmount()
+    root = await show()
+    expect(area(root)?.value).toBe('')
+    await press(root, 'Reply')
+    expect(area(root)?.value).toBe('My answer')
   })
 
   it('does so when the answer is refused for that reason', async () => {
@@ -512,10 +609,49 @@ describe('arriving from a notice', () => {
 
   it('asks a visitor to sign in, for it may wait for approval', async () => {
     window.location.hash = '#comment-9'
-    says(talk([comment({ id: 1 })], { can: { write: false, moderate: false } }))
+    says(talk([comment({ id: 1 })], signedOut))
     const root = await show()
     expect(status(root)).toBe('This comment isn’t public. Sign in to see it.')
   })
+
+  it('does not ask somebody signed in, also when comments are closed', async () => {
+    window.location.hash = '#comment-9'
+    says(
+      talk([comment({ id: 1 })], {
+        open: false,
+        can: { write: false, moderate: false },
+      })
+    )
+    const root = await show()
+    expect(status(root)).toBe('This comment is no longer there.')
+  })
+
+  it('goes there after a failed load has been tried again', async () => {
+    says(talk([comment({ id: 1 })]))
+    says({ error: 'x' }, 502)
+    says(talk([comment({ id: 1 }), comment({ id: 2 })]))
+    const root = await show()
+    await follow('#comment-2')
+    expect(status(root)).toBe('')
+    expect(root.querySelector('#comment-1')).not.toBeNull()
+    await press(root, 'Try again')
+    expect(scrolled()).toEqual(['comment-2'])
+    expect(root.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it.each(['#comment-1', '#footnote-1'])(
+    'forgets a comment when the reader went on to %s',
+    async (next) => {
+      says(talk([comment({ id: 1 })]))
+      await show()
+      const late = held()
+      await follow('#comment-2')
+      await follow(next)
+      vi.mocked(Element.prototype.scrollIntoView).mockClear()
+      await late(talk([comment({ id: 1 }), comment({ id: 2 })]))
+      expect(scrolled()).toEqual([])
+    }
+  )
 
   it('leaves other addresses alone', async () => {
     window.location.hash = '#footnote-1'

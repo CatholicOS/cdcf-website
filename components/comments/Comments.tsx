@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
+import { gatherDrafts, readDraft, writeDraft } from '@/lib/comment-drafts'
 import { type ArticleComment, threadsOf } from '@/lib/comments'
 import { jsonInit } from '@/lib/review-client'
 import { CommentActions, type CommentChange } from './CommentActions'
@@ -32,11 +33,10 @@ export default function Comments({ postId }: { postId: number }) {
   const [chosen, setReplyTo] = useState(0)
   // One that has gone meanwhile can't be answered: its text moves to the form
   // for a new comment.
-  const replyTo = data?.comments.some(
-    (c) => c.id === chosen && !c.deleted && !c.waiting
-  )
-    ? chosen
-    : 0
+  const answerable = (data?.comments ?? [])
+    .filter((c) => !c.deleted && !c.waiting)
+    .map((c) => c.id)
+  const replyTo = answerable.includes(chosen) ? chosen : 0
   const [message, setMessage] = useState('')
   const [problem, setProblem] = useState<{
     id: number
@@ -52,14 +52,14 @@ export default function Comments({ postId }: { postId: number }) {
     if (focus) (document.getElementById(focus.id) ?? heading.current)?.focus()
   }, [focus])
   // A visitor isn't shown what waits for approval.
-  const visitor = data !== null && !data.can.write
+  const visitor = data?.account === ''
   const onGone = useCallback(
     () => setMessage(visitor ? t('notPublic') : t('gone')),
     [t, visitor]
   )
-  useCommentTarget(data !== null, load, onGone)
+  useCommentTarget(data !== null && !failed, load, onGone)
 
-  const storageKey = (id: number) => `cdcf_comment_${postId}_${id}`
+  const drafts = { account: data?.account ?? '', post: postId }
   const answer = (id: number) => {
     setMessage('')
     setReplyTo(id)
@@ -128,9 +128,13 @@ export default function Comments({ postId }: { postId: number }) {
       <NameForm onSaved={() => void nameSaved()} />
     ) : (
       <CommentForm
-        key={replyTo}
-        storageKey={storageKey(replyTo)}
-        orphanKey={chosen === replyTo ? undefined : storageKey(chosen)}
+        key={`${drafts.account}-${replyTo}`}
+        startText={() =>
+          replyTo
+            ? readDraft(drafts, replyTo)
+            : gatherDrafts(drafts, answerable)
+        }
+        onKeep={(text) => writeDraft(drafts, replyTo, text)}
         textId={textId(replyTo)}
         label={label}
         hint={data?.can.moderate ? undefined : t('hint')}

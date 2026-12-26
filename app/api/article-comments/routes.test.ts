@@ -53,6 +53,19 @@ describe('reading', () => {
     await GET(request(), at('5'))
     expect(sent().authorization).toBe('Bearer token')
   })
+
+  it('tells accounts apart without naming them', async () => {
+    const account = async (session: unknown) => {
+      auth.mockResolvedValue(session)
+      return (await (await GET(request(), at('5'))).json()).account
+    }
+    const as = (email: string) => ({ user: { email }, accessToken: 'token' })
+    const rita = await account(as('rita@example.org'))
+    expect(rita).toMatch(/^[\w-]{16}$/)
+    expect(await account(as('rita@example.org'))).toBe(rita)
+    expect(await account(as('ann@example.org'))).not.toBe(rita)
+    expect(await account(null)).toBe('')
+  })
 })
 
 describe('writing', () => {

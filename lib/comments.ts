@@ -25,6 +25,8 @@ export interface ArticleComment {
 
 export interface Conversation {
   comments: ArticleComment[]
+  /** Whose view this is, without naming them; empty when signed out. */
+  account: string
   open: boolean
   can: { write: boolean; moderate: boolean }
   name_needed: boolean
@@ -36,8 +38,17 @@ export interface Conversation {
 export const COMMENT_ACTIONS = ['approve', 'reject', 'spam'] as const
 export type CommentAction = (typeof COMMENT_ACTIONS)[number]
 
-/** In characters, as WordPress counts them: an emoji is one. */
-export const commentLength = (text: string): number => [...text.trim()].length
+/**
+ * In characters, as WordPress counts them (`cdcf_sanitize_comment_text()`): an
+ * emoji is one, and more than one empty line in a row counts as one.
+ */
+export function commentLength(text: string): number {
+  const stored = text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\P{Cc}\n\t]/gu, '')
+    .replace(/\n{3,}/g, '\n\n')
+  return [...stored.trim()].length
+}
 
 /** A web address, without the punctuation of the sentence around it. */
 function trimAddress(found: string): string {

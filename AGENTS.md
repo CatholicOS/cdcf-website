@@ -555,6 +555,8 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
   conversation in the browser (`/api/article-comments/{id}`), so the page itself
   is the same for everyone. A preview has none. The text is shown as
   typed, never as HTML; its links are `ugc nofollow`.
+- A text not posted yet is kept in the browser tab per account
+  (`lib/comment-drafts.ts`), so that the next person to sign in does not find it.
 - A notice links to `#comment-{id}`, which `useCommentTarget.ts` brings into
   view, also on the page that is already open.
 

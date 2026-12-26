@@ -41,6 +41,7 @@ describe('commentParts', () => {
 
 it('counts characters as WordPress does', () => {
   expect(commentLength(' é😀 ')).toBe(2)
+  expect(commentLength('a\r\n\r\n\n\nb\u0007')).toBe(4)
 })
 
 it('groups answers under the first comment of their thread', () => {

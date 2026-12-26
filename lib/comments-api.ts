@@ -3,23 +3,39 @@
  * `/cdcf/v1/comments`). WordPress decides who may do what.
  */
 import 'server-only'
+import { createHash } from 'node:crypto'
 import type { Session } from 'next-auth'
 import { getAccessToken } from '@/lib/auth-utils'
 import type { CommentAction, Conversation } from '@/lib/comments'
 import { wpRequest } from '@/lib/review-api'
+
+/** One value per account, by which the browser keeps their drafts apart. */
+function accountOf(session: Session | null): string {
+  if (!getAccessToken(session)) return ''
+  return createHash('sha256')
+    .update(session?.user?.email ?? '')
+    .digest('base64url')
+    .slice(0, 16)
+}
+
+/** WordPress's answer to each request is the conversation as this person sees it. */
+async function conversation(
+  session: Session | null,
+  path: string,
+  options: Parameters<typeof wpRequest>[2]
+): Promise<Conversation> {
+  const answer = await wpRequest<Conversation>(session, path, options)
+  return { ...answer, account: accountOf(session) }
+}
 
 /** Public; signed in, it also holds one's own waiting comments. */
 export function fetchConversation(
   session: Session | null,
   postId: number
 ): Promise<Conversation> {
-  return wpRequest<Conversation>(
-    session,
-    `/cdcf/v1/article-comments/${postId}`,
-    {
-      anonymous: !getAccessToken(session),
-    }
-  )
+  return conversation(session, `/cdcf/v1/article-comments/${postId}`, {
+    anonymous: !getAccessToken(session),
+  })
 }
 
 export function writeComment(
@@ -27,14 +43,10 @@ export function writeComment(
   postId: number,
   comment: { text: string; reply_to: number }
 ): Promise<Conversation> {
-  return wpRequest<Conversation>(
-    session,
-    `/cdcf/v1/article-comments/${postId}`,
-    {
-      method: 'POST',
-      json: comment,
-    }
-  )
+  return conversation(session, `/cdcf/v1/article-comments/${postId}`, {
+    method: 'POST',
+    json: comment,
+  })
 }
 
 export function moderateComment(
@@ -42,21 +54,17 @@ export function moderateComment(
   id: number,
   action: CommentAction
 ): Promise<Conversation> {
-  return wpRequest<Conversation>(
-    session,
-    `/cdcf/v1/comments/${id}/moderation`,
-    {
-      method: 'POST',
-      json: { action },
-    }
-  )
+  return conversation(session, `/cdcf/v1/comments/${id}/moderation`, {
+    method: 'POST',
+    json: { action },
+  })
 }
 
 export function deleteComment(
   session: Session | null,
   id: number
 ): Promise<Conversation> {
-  return wpRequest<Conversation>(session, `/cdcf/v1/comments/${id}`, {
+  return conversation(session, `/cdcf/v1/comments/${id}`, {
     method: 'DELETE',
   })
 }
