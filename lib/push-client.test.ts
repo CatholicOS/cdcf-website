@@ -909,6 +909,8 @@ describe('across tabs', () => {
     const tabA = await otherTab()
     const tabB = await otherTab()
     const a = tabA.refreshPushSubscription('en', 'a@example.org', 1)
+    // A registers first, or the gate would hold it instead of B.
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(1))
     const b = tabB.refreshPushSubscription('en', 'a@example.org', 1)
     await vi.waitFor(() => expect(post).toBe(1))
     const created = subscription
