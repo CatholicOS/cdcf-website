@@ -306,4 +306,14 @@ final class CommentNoticesTest extends CommentsTestCase
         $this->assertSame('Article 5', $data['title']);
         $this->assertStringNotContainsString('/it/', $data['link']);
     }
+
+    public function test_an_approval_that_no_longer_stands_is_not_announced(): void
+    {
+        $id = $this->comments->add(self::RITA, self::ARTICLE, 'spam');
+        $approved = clone $this->comments->rows[$id];
+        $approved->comment_approved = '1';
+        $this->actor = self::ED;
+        cdcf_comment_on_transition('approved', 'unapproved', $approved);
+        $this->assertSame([], $this->told());
+    }
 }

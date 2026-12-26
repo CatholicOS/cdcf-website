@@ -89,7 +89,8 @@ function cdcf_comment_thread(WP_Comment $comment): int {
 
 /**
  * `transition_comment_status`, wherever the decision was made: after spam a
- * person's comments wait again, until one is approved.
+ * person's comments wait again, until one is approved. An approval counts only
+ * while it stands: somebody may have marked the same comment as spam since.
  */
 function cdcf_comment_trust_on_transition(string $new, string $old, WP_Comment $comment): void {
     unset($old);
@@ -97,7 +98,14 @@ function cdcf_comment_trust_on_transition(string $new, string $old, WP_Comment $
     if ($user_id > 0 && $new === 'spam') {
         update_user_meta($user_id, '_cdcf_comments_distrusted', '1');
     } elseif ($user_id > 0 && $new === 'approved') {
-        delete_user_meta($user_id, '_cdcf_comments_distrusted');
+        global $wpdb;
+        $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s AND EXISTS (SELECT 1 FROM {$wpdb->comments} WHERE comment_ID = %d AND comment_approved = '1')",
+            $user_id,
+            '_cdcf_comments_distrusted',
+            (int) $comment->comment_ID
+        ));
+        wp_cache_delete($user_id, 'user_meta');
     }
 }
 
@@ -187,6 +195,7 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
     $since    = time() - CDCF_COMMENT_BURST_SECONDS;
     $stored   = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
     $reply_to = $answered ? (int) $answered->comment_ID : 0;
+    $thread   = $answered ? cdcf_comment_thread($answered) : 0;
     $waiting  = 0;
     foreach (get_comments(['user_id' => $user_id, 'status' => ['approve', 'hold'], 'type' => 'comment', 'lang' => '']) as $own) {
         $waiting += (string) $own->comment_approved === '0' ? 1 : 0;
@@ -195,6 +204,7 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
             // Else it is one that was stored in part and could not be taken back.
             && (string) get_comment_meta((int) $own->comment_ID, '_cdcf_comment_lang', true) !== ''
             && strtotime($own->comment_date_gmt . ' UTC') >= $since
+            && (int) get_comment_meta((int) $own->comment_ID, '_cdcf_thread', true) === $thread
             && (int) get_comment_meta((int) $own->comment_ID, '_cdcf_answers', true) === $reply_to) {
             $repeated = true;
             return $own;
@@ -216,7 +226,6 @@ function cdcf_store_comment(int $user_id, int $original_id, string $text, ?WP_Co
         }
     }
 
-    $thread  = $answered ? cdcf_comment_thread($answered) : 0;
     $meta    = ['_cdcf_comment_lang' => $lang] + ($thread ? ['_cdcf_thread' => $thread, '_cdcf_answers' => $reply_to] : []);
     $comment = cdcf_insert_whole_comment([
         'comment_post_ID'      => $original_id,

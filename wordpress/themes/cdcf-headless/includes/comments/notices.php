@@ -42,8 +42,11 @@ function cdcf_comment_on_transition(string $new, string $old, WP_Comment $commen
     cdcf_comment_tell(static function () use ($new, $old, $comment): void {
         if ($new === 'approved') {
             cdcf_comment_notices_read($comment, 'comment_waiting');
-            // Only one that waited, or was put aside, is approved later.
-            cdcf_comment_announce($comment, true);
+            $now = cdcf_fresh_comment((int) $comment->comment_ID);
+            if ($now && (string) $now->comment_approved === '1') {
+                // Only one that waited, or was put aside, is approved later.
+                cdcf_comment_announce($now, true);
+            }
         } elseif ($new !== 'unapproved') {
             cdcf_comment_notices_read($comment);
         }
