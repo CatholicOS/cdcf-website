@@ -21,7 +21,6 @@ import {
   status,
   talk,
   unmount,
-  write,
 } from './commentsHarness'
 
 beforeEach(() => void signIn.mockClear())
