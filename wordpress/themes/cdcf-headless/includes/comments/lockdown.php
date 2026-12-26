@@ -6,7 +6,9 @@
  * wp-admin's Comments screen store the writer's email and network addresses.
  * They all ask wp_allow_comment(), whose filter refuses them here.
  * wp_insert_comment(), for the website's own routes, does not ask it. Approving
- * and marking as spam on the Comments screen is not affected.
+ * and marking as spam on the Comments screen is not affected. A comment is not
+ * changed once written, except by a moderator in wp-admin: WPGraphQL would let
+ * its writer replace an approved text.
  *
  * The public lists show an address made from the writer's email, so they are
  * for moderators only.
@@ -20,10 +22,39 @@ function cdcf_refuse_wp_comment(): WP_Error {
     return new WP_Error('comments_on_website', 'Comments are written on the website.', ['status' => 403]);
 }
 
-/** `rest_pre_dispatch`: WordPress's comment routes, reading included, are for moderators. */
+/**
+ * `wp_update_comment_data`. Nothing about the writer is stored with a comment.
+ *
+ * @param array<string,mixed>|WP_Error $data
+ * @return array<string,mixed>|WP_Error
+ */
+function cdcf_guard_comment_change($data) {
+    if (is_wp_error($data)) {
+        return $data;
+    }
+    if (!current_user_can('moderate_comments')) {
+        return cdcf_refuse_wp_comment();
+    }
+    return array_merge($data, ['comment_author' => '', 'comment_author_email' => '', 'comment_author_url' => '', 'comment_author_IP' => '']);
+}
+
+/**
+ * `graphql_excluded_mutations`.
+ *
+ * @param list<string> $names
+ * @return list<string>
+ */
+function cdcf_exclude_comment_mutations(array $names): array {
+    return [...$names, 'createComment', 'updateComment', 'deleteComment', 'restoreComment'];
+}
+
+/**
+ * `rest_pre_dispatch`: WordPress's comment routes, reading included, are for
+ * moderators. WordPress finds a route in any letter case.
+ */
 function cdcf_guard_comment_reads($result, $server, WP_REST_Request $request) {
     unset($server);
-    if ($result !== null || !preg_match('~^/wp/v2/comments(/|$)~', $request->get_route()) || current_user_can('moderate_comments')) {
+    if ($result !== null || !preg_match('~^/wp/v2/comments(/|$)~i', $request->get_route()) || current_user_can('moderate_comments')) {
         return $result;
     }
     return new WP_Error('rest_forbidden', 'Sorry, you are not allowed to do that.', ['status' => is_user_logged_in() ? 403 : 401]);

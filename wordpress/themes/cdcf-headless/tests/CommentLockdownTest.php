@@ -33,6 +33,32 @@ final class CommentLockdownTest extends TestCase
         $this->assertSame(['comments_on_website', 403], [$error->get_error_code(), $error->get_error_data()['status']]);
     }
 
+    /** WPGraphQL lets a comment's writer change it, which would skip the approval. */
+    public function test_a_comment_can_be_changed_by_moderators_only(): void
+    {
+        $data = ['comment_content' => 'x', 'comment_author' => 'Rita', 'comment_author_email' => 'rita@example.org', 'comment_author_url' => 'https://x', 'comment_author_IP' => '10.0.0.1'];
+        $error = cdcf_guard_comment_change($data);
+        $this->assertInstanceOf(WP_Error::class, $error);
+        $this->assertSame(['comments_on_website', 403], [$error->get_error_code(), $error->get_error_data()['status']]);
+
+        $this->moderator = true;
+        $this->assertSame(
+            ['comment_content' => 'x', 'comment_author' => '', 'comment_author_email' => '', 'comment_author_url' => '', 'comment_author_IP' => ''],
+            cdcf_guard_comment_change($data),
+            'nothing about the writer is stored'
+        );
+        $earlier = new WP_Error('earlier', 'x');
+        $this->assertSame($earlier, cdcf_guard_comment_change($earlier));
+    }
+
+    public function test_graphql_has_no_comment_mutations(): void
+    {
+        $this->assertSame(
+            ['other', 'createComment', 'updateComment', 'deleteComment', 'restoreComment'],
+            cdcf_exclude_comment_mutations(['other'])
+        );
+    }
+
     private function read(string $route): mixed
     {
         $request = new WP_REST_Request();
@@ -43,6 +69,9 @@ final class CommentLockdownTest extends TestCase
     #[TestWith(['/wp/v2/comments', false, 401])]
     #[TestWith(['/wp/v2/comments/5', false, 401])]
     #[TestWith(['/wp/v2/comments', true, 403])]
+    // WordPress finds its routes in any letter case.
+    #[TestWith(['/wp/v2/Comments', false, 401])]
+    #[TestWith(['/WP/v2/comments/5', false, 401])]
     public function test_the_comment_list_is_for_moderators(string $route, bool $signed_in, int $status): void
     {
         $this->signed_in = $signed_in;

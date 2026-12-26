@@ -585,6 +585,8 @@ add_action('rest_api_init', function () {
 add_action('admin_init', 'cdcf_erase_old_comments', 20);
 add_action('deleted_user', 'cdcf_anonymise_comments');
 add_filter('pre_comment_approved', 'cdcf_refuse_wp_comment', PHP_INT_MAX);
+add_filter('wp_update_comment_data', 'cdcf_guard_comment_change', PHP_INT_MAX);
+add_filter('graphql_excluded_mutations', 'cdcf_exclude_comment_mutations');
 add_filter('rest_pre_dispatch', 'cdcf_guard_comment_reads', 10, 3);
 add_filter('graphql_data_is_private', 'cdcf_hide_graphql_comment', 10, 2);
 add_filter('graphql_connection_should_execute', 'cdcf_run_comment_connection', 10, 2);
