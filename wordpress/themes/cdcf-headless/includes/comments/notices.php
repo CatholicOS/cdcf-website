@@ -111,11 +111,17 @@ function cdcf_comment_announce(WP_Comment $comment, bool $waited): void {
         $told = [];
     }
     cdcf_comment_notify($comment, 'comment_reply', array_diff([$answered], $told));
+    // Somebody may have put it aside meanwhile, before there were notices to mark read.
+    $now = cdcf_fresh_comment((int) $comment->comment_ID);
+    if (!$now || !in_array((string) $now->comment_approved, ['0', '1'], true)) {
+        cdcf_comment_notices_read($comment);
+    }
 }
 
 /**
  * Write the notices, each with the article in its reader's language. The person
- * acting is left out, and so is the writer unless the notice is for them.
+ * acting is left out, and so is the writer unless the notice is for them, and
+ * whoever cannot open the article, as its title is no longer for them.
  *
  * @param array<int> $user_ids
  */
@@ -123,6 +129,9 @@ function cdcf_comment_notify(WP_Comment $comment, string $kind, array $user_ids,
     $skip   = [0, get_current_user_id(), $to_writer ? 0 : (int) $comment->user_id];
     $groups = [];
     foreach (array_diff(array_unique($user_ids), $skip) as $user_id) {
+        if (!cdcf_may_read_conversation($user_id, (int) $comment->comment_post_ID)) {
+            continue;
+        }
         $groups[cdcf_comment_article_version((int) $comment->comment_post_ID, cdcf_reader_language($user_id))][] = $user_id;
     }
     foreach ($groups as $post_id => $readers) {
