@@ -55,6 +55,8 @@ final class EventDetailsTest extends TestCase
         $this->status = array_fill_keys(self::GROUP, 'publish');
         Functions\when('pll_get_post_translations')->justReturn(self::GROUP);
         Functions\when('pll_get_post_language')->alias(static fn (int $id) => array_search($id, self::GROUP, true));
+        // Series 7 has an Italian version, 17.
+        Functions\when('pll_get_post')->alias(static fn (int $id, string $lang): int => $id === 17 && $lang === 'en' ? 7 : 0);
         Functions\when('get_post_status')->alias(fn (int $id) => $this->status[$id] ?? false);
         Functions\when('get_post_type')->alias(static fn (int $id) => match ($id) {
             7, 77 => 'event_series',
@@ -130,6 +132,13 @@ final class EventDetailsTest extends TestCase
         $this->assertSame(0, $details['series']);
         $this->assertSame([], $details['organizers']);
         $this->assertSame('', $details['end']);
+    }
+
+    public function test_a_link_to_any_version_is_named_by_the_english_one(): void
+    {
+        $this->fields[10] = ['event_series' => ['17']];
+
+        $this->assertSame(7, cdcf_event_details(20)['series']);
     }
 
     public function test_reads_back_what_was_written(): void

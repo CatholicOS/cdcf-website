@@ -9,6 +9,9 @@
  * tells them apart; any other is saved only when the editor says it checked
  * that nothing is lost (`lossless`). One imported from Substack is edited there.
  *
+ * Events are written the same way (my-events.php): the functions here that
+ * take a `$type` serve both, and an event brings its details along.
+ *
  *   GET   /cdcf/v1/my-articles               the caller's own originals, newest first
  *   POST  /cdcf/v1/my-articles               a new draft { lang }
  *   GET   /cdcf/v1/my-articles/{id}          one article, to edit
@@ -53,6 +56,7 @@ function cdcf_article_is_from_substack(int $post_id): bool {
 
 /** Changes whenever anything edited here changes, wherever it was changed. */
 function cdcf_article_version(WP_Post $post): string {
+    $details = $post->post_type === 'event' ? [cdcf_event_details($post->ID)] : [];
     return cdcf_article_hash((string) wp_json_encode([
         $post->post_title,
         $post->post_content,
@@ -63,6 +67,7 @@ function cdcf_article_version(WP_Post $post): string {
         cdcf_article_asks_for_translation($post),
         // One given to another author is not saved or deleted from an editor opened before.
         (int) $post->post_author,
+        ...$details,
     ]));
 }
 
@@ -74,7 +79,7 @@ function cdcf_article_asks_for_translation(WP_Post $post): bool {
 
 /** `transition_post_status`: remember that an article is, or until now was, public. */
 function cdcf_remember_public_article(string $new, string $old, WP_Post $post): void {
-    if (($new === 'publish') !== ($old === 'publish') && $post->post_type === 'post') {
+    if (($new === 'publish') !== ($old === 'publish') && in_array($post->post_type, CDCF_AUTHORED_TYPES, true)) {
         update_post_meta($post->ID, CDCF_ARTICLE_WAS_PUBLIC_META, '1');
     }
 }
@@ -158,15 +163,21 @@ function cdcf_present_article_image(int $id): array {
     ];
 }
 
+/** Whether it is the caller's own, or an event, which editors manage together. */
+function cdcf_is_mine_to_edit(WP_Post $post): bool {
+    return (int) $post->post_author === get_current_user_id()
+        || ($post->post_type === 'event' && current_user_can('edit_others_posts'));
+}
+
 /**
- * The caller's own article, editable here.
+ * The caller's own article (or event), editable here.
  *
  * @return WP_Post|WP_Error
  */
-function cdcf_get_my_article(int $id) {
+function cdcf_get_my_article(int $id, string $type = 'post') {
     $post = $id > 0 ? get_post($id) : null;
-    if (!$post instanceof WP_Post || $post->post_type !== 'post' || $post->post_status === 'trash'
-        || (int) $post->post_author !== get_current_user_id()) {
+    if (!$post instanceof WP_Post || $post->post_type !== $type || $post->post_status === 'trash'
+        || !cdcf_is_mine_to_edit($post)) {
         return new WP_Error('article_not_found', 'No such article.', ['status' => 404]);
     }
     if (!current_user_can('edit_post', $id)) {
@@ -175,18 +186,21 @@ function cdcf_get_my_article(int $id) {
     if (cdcf_article_is_from_substack($id)) {
         return new WP_Error('edit_on_substack', 'This article is a copy of a Substack post, and is edited there.', ['status' => 409]);
     }
+    if ($type === 'event') {
+        return cdcf_refuse_unless_original($id) ?? $post;
+    }
     return $post;
 }
 
-function cdcf_rest_my_articles_list(WP_REST_Request $request) {
-    $query = new WP_Query([
-        'post_type'      => 'post',
-        'author'         => get_current_user_id(),
+/** The query for a page of originals, newest change first; the caller says whose. */
+function cdcf_my_articles_query(string $type, int $page): array {
+    return [
+        'post_type'      => $type,
         'post_status'    => ['draft', 'pending', 'future', 'publish'],
         'orderby'        => 'modified',
         'order'          => 'DESC',
         'posts_per_page' => CDCF_MY_ARTICLES_PER_PAGE,
-        'paged'          => max(1, (int) $request['page']),
+        'paged'          => $page,
         // Every language; Polylang would otherwise pick one.
         'lang'           => '',
         // Originals only: translations are made by the translation job.
@@ -195,7 +209,13 @@ function cdcf_rest_my_articles_list(WP_REST_Request $request) {
             ['key' => 'translated_from', 'compare' => 'NOT EXISTS'],
             ['key' => 'translated_from', 'value' => ''],
         ],
-    ]);
+    ];
+}
+
+function cdcf_rest_my_articles_list(WP_REST_Request $request) {
+    $query = new WP_Query(
+        cdcf_my_articles_query('post', max(1, (int) $request['page'])) + ['author' => get_current_user_id()]
+    );
     return rest_ensure_response([
         'articles' => array_map('cdcf_present_my_article', $query->posts),
         'has_more' => max(1, (int) $request['page']) < (int) $query->max_num_pages,
@@ -204,7 +224,11 @@ function cdcf_rest_my_articles_list(WP_REST_Request $request) {
 }
 
 function cdcf_rest_my_articles_create(WP_REST_Request $request) {
-    $lang = (string) $request['lang'];
+    return cdcf_new_my_article((string) $request['lang']);
+}
+
+/** @return WP_REST_Response|WP_Error A new empty draft's id. */
+function cdcf_new_my_article(string $lang, string $type = 'post') {
     if (!function_exists('pll_languages_list') || !function_exists('pll_set_post_language')) {
         return new WP_Error('polylang_missing', 'Polylang is not active.', ['status' => 500]);
     }
@@ -214,7 +238,7 @@ function cdcf_rest_my_articles_create(WP_REST_Request $request) {
     // WordPress refuses a post with no title, content and excerpt.
     add_filter('wp_insert_post_empty_content', '__return_false', 99);
     $id = wp_insert_post([
-        'post_type'   => 'post',
+        'post_type'   => $type,
         'post_status' => 'draft',
         'post_author' => get_current_user_id(),
     ], true);
@@ -266,7 +290,7 @@ function cdcf_allow_empty_draft(bool $refuse, array $data): bool {
  *
  * @return true|WP_Error
  */
-function cdcf_trash_my_draft(int $post_id, string $version) {
+function cdcf_trash_my_draft(int $post_id, string $version, string $type = 'post') {
     global $wpdb;
     if ($wpdb->query('START TRANSACTION') === false) {
         return new WP_Error('article_not_deleted', 'The article could not be deleted.', ['status' => 500]);
@@ -277,7 +301,7 @@ function cdcf_trash_my_draft(int $post_id, string $version) {
             return new WP_Error('article_busy', 'The article could not be locked.', ['status' => 409]);
         }
         clean_post_cache($post_id);
-        $post = cdcf_get_my_article($post_id);
+        $post = cdcf_get_my_article($post_id, $type);
         if (is_wp_error($post)) {
             return $post;
         }
@@ -307,14 +331,18 @@ function cdcf_trash_my_draft(int $post_id, string $version) {
     }
 }
 
-/** Move a draft to the trash, where an administrator can restore it. */
 function cdcf_rest_my_articles_delete(WP_REST_Request $request) {
-    return cdcf_with_article_lock((int) $request['id'], 2, static function () use ($request) {
-        $post = cdcf_get_my_article((int) $request['id']);
+    return cdcf_delete_my_draft($request);
+}
+
+/** Move a draft to the trash, where an administrator can restore it. */
+function cdcf_delete_my_draft(WP_REST_Request $request, string $type = 'post') {
+    return cdcf_with_article_lock((int) $request['id'], 2, static function () use ($request, $type) {
+        $post = cdcf_get_my_article((int) $request['id'], $type);
         if (is_wp_error($post)) {
             return $post;
         }
-        $trashed = cdcf_trash_my_draft($post->ID, (string) $request['version']);
+        $trashed = cdcf_trash_my_draft($post->ID, (string) $request['version'], $type);
         return is_wp_error($trashed) ? $trashed : rest_ensure_response(['deleted' => true]);
     }) ?? new WP_Error('article_busy', 'The article is being saved by another request.', ['status' => 409]);
 }
@@ -411,8 +439,8 @@ function cdcf_store_article_extras(int $post_id, int $cover, string $translate):
 }
 
 /** @return WP_Post|WP_Error The article as stored. */
-function cdcf_save_my_article(WP_REST_Request $request) {
-    $post = cdcf_get_my_article((int) $request['id']);
+function cdcf_save_my_article(WP_REST_Request $request, string $type = 'post') {
+    $post = cdcf_get_my_article((int) $request['id'], $type);
     if (is_wp_error($post)) {
         return $post;
     }
@@ -430,7 +458,9 @@ function cdcf_save_my_article(WP_REST_Request $request) {
         return $next;
     }
     [$status, $dates] = $next;
-    $refusal = cdcf_article_refusal($post, $status, $title, $content, $cover);
+    $event   = $type === 'event' ? cdcf_event_changes($post->ID, (array) $request['details']) : null;
+    $refusal = cdcf_article_refusal($post, $status, $title, $content, $cover)
+        ?? ($event ? cdcf_event_refusal($post->ID, $event, $status) : null);
     if ($refusal !== null) {
         return $refusal;
     }
@@ -442,6 +472,10 @@ function cdcf_save_my_article(WP_REST_Request $request) {
     $translate = $post->post_status === 'publish' ? $translate_before : '';
     if ($request['translate'] && in_array($status, ['future', 'pending'], true)) {
         $translate = '1';
+    }
+    if ($event && !cdcf_write_event_details($post->ID, $event['new'], $event['old'])) {
+        cdcf_write_event_details($post->ID, $event['old'], $event['new']);
+        return new WP_Error('event_copies_failed', 'The details could not be saved in every language.', ['status' => 500]);
     }
     // Before publishing, whose hooks may already read them.
     cdcf_store_article_extras($post->ID, $cover, $translate);
@@ -459,15 +493,26 @@ function cdcf_save_my_article(WP_REST_Request $request) {
     remove_filter('wp_insert_post_empty_content', '__return_false', 99);
     if (is_wp_error($id)) {
         cdcf_store_article_extras($post->ID, $cover_before, $translate_before);
+        if ($event) {
+            cdcf_write_event_details($post->ID, $event['old'], $event['new']);
+        }
         return new WP_Error('article_not_saved', 'The article could not be saved.', ['status' => 500]);
     }
     $saved = get_post($post->ID);
     update_post_meta($post->ID, CDCF_WEB_EDITOR_META, cdcf_article_hash($saved->post_content));
+    if ($event) {
+        cdcf_event_follow_save($saved, $cover !== $cover_before);
+    }
     return $saved;
 }
 
 function cdcf_rest_my_articles_image(WP_REST_Request $request) {
-    $post = cdcf_get_my_article((int) $request['id']);
+    return cdcf_store_my_article_image($request);
+}
+
+/** Store an uploaded image for the cover or text. */
+function cdcf_store_my_article_image(WP_REST_Request $request, string $type = 'post') {
+    $post = cdcf_get_my_article((int) $request['id'], $type);
     if (is_wp_error($post)) {
         return $post;
     }

@@ -728,9 +728,22 @@ add_filter('determine_current_user', 'cdcf_zitadel_bearer_authenticate', 20);
 // resolves the WP user from the Zitadel access token.
 require_once __DIR__ . '/includes/handlers/my-team-member.php';
 require_once __DIR__ . '/includes/handlers/my-articles.php';
+require_once __DIR__ . '/includes/handlers/my-events.php';
 
 add_action('rest_api_init', function () {
     $article_id = ['required' => true, 'type' => 'integer', 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'];
+    $article_save = [
+        'id'         => $article_id,
+        'version'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+        'title'      => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+        'content'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'wp_kses_post', 'validate_callback' => 'rest_validate_request_arg'],
+        'excerpt'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_textarea_field', 'validate_callback' => 'rest_validate_request_arg'],
+        'cover_id'   => ['required' => true, 'type' => 'integer', 'minimum' => 0, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+        'action'     => ['type' => 'string', 'default' => 'save', 'enum' => CDCF_MY_ARTICLE_ACTIONS, 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
+        'publish_at' => ['type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+        'translate'  => ['type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean', 'validate_callback' => 'rest_validate_request_arg'],
+        'lossless'   => ['type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean', 'validate_callback' => 'rest_validate_request_arg'],
+    ];
     register_rest_route('cdcf/v1', '/my-articles', [
         [
             'methods'             => 'GET',
@@ -756,18 +769,7 @@ add_action('rest_api_init', function () {
             'methods'             => 'PATCH',
             'callback'            => 'cdcf_rest_my_articles_update',
             'permission_callback' => 'cdcf_my_articles_permission',
-            'args'                => [
-                'id'         => $article_id,
-                'version'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
-                'title'      => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
-                'content'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'wp_kses_post', 'validate_callback' => 'rest_validate_request_arg'],
-                'excerpt'    => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_textarea_field', 'validate_callback' => 'rest_validate_request_arg'],
-                'cover_id'   => ['required' => true, 'type' => 'integer', 'minimum' => 0, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
-                'action'     => ['type' => 'string', 'default' => 'save', 'enum' => CDCF_MY_ARTICLE_ACTIONS, 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
-                'publish_at' => ['type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
-                'translate'  => ['type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean', 'validate_callback' => 'rest_validate_request_arg'],
-                'lossless'   => ['type' => 'boolean', 'default' => false, 'sanitize_callback' => 'rest_sanitize_boolean', 'validate_callback' => 'rest_validate_request_arg'],
-            ],
+            'args'                => $article_save,
         ],
         [
             'methods'             => 'DELETE',
@@ -782,6 +784,64 @@ add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/my-articles/(?P<id>\d+)/images', [
         'methods'             => 'POST',
         'callback'            => 'cdcf_rest_my_articles_image',
+        'permission_callback' => 'cdcf_my_articles_permission',
+        'args'                => [
+            'id'  => $article_id,
+            'alt' => ['type' => 'string', 'default' => '', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+        ],
+    ]);
+    // The same for events, which bring their details along.
+    register_rest_route('cdcf/v1', '/my-events', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_my_events_list',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => [
+                'page'  => ['type' => 'integer', 'default' => 1, 'minimum' => 1, 'sanitize_callback' => 'absint', 'validate_callback' => 'rest_validate_request_arg'],
+                'scope' => ['type' => 'string', 'default' => 'mine', 'enum' => ['mine', 'all'], 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg'],
+            ],
+        ],
+        [
+            'methods'             => 'POST',
+            'callback'            => 'cdcf_rest_my_events_create',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => ['lang' => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg']],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/my-events/options', [
+        'methods'             => 'GET',
+        'callback'            => 'cdcf_rest_my_events_options',
+        'permission_callback' => 'cdcf_my_articles_permission',
+        'args'                => ['lang' => ['type' => 'string', 'default' => 'en', 'sanitize_callback' => 'sanitize_key', 'validate_callback' => 'rest_validate_request_arg']],
+    ]);
+    register_rest_route('cdcf/v1', '/my-events/(?P<id>\d+)', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'cdcf_rest_my_events_get',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => ['id' => $article_id],
+        ],
+        [
+            'methods'             => 'PATCH',
+            'callback'            => 'cdcf_rest_my_events_update',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => $article_save + [
+                'details' => ['required' => true, 'type' => 'object', 'sanitize_callback' => 'cdcf_sanitize_event_details', 'validate_callback' => 'rest_validate_request_arg'],
+            ],
+        ],
+        [
+            'methods'             => 'DELETE',
+            'callback'            => 'cdcf_rest_my_events_delete',
+            'permission_callback' => 'cdcf_my_articles_permission',
+            'args'                => [
+                'id'      => $article_id,
+                'version' => ['required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'validate_callback' => 'rest_validate_request_arg'],
+            ],
+        ],
+    ]);
+    register_rest_route('cdcf/v1', '/my-events/(?P<id>\d+)/images', [
+        'methods'             => 'POST',
+        'callback'            => 'cdcf_rest_my_events_image',
         'permission_callback' => 'cdcf_my_articles_permission',
         'args'                => [
             'id'  => $article_id,
@@ -918,6 +978,7 @@ add_action('transition_post_status', 'cdcf_new_article_on_publish', 20, 3);
 add_action('transition_post_status', 'cdcf_schedule_publish_job', 20, 3);
 add_action('transition_post_status', 'cdcf_translate_on_publish', 30, 3);
 add_action('transition_post_status', 'cdcf_remember_public_article', 10, 3);
+add_filter('wp_unique_post_slug', 'cdcf_event_slug', 10, 5);
 add_filter('wp_insert_post_empty_content', 'cdcf_allow_empty_draft', 10, 2);
 
 add_action('cdcf_review_event_recorded', 'cdcf_review_email_members_on_event', 10, 6);

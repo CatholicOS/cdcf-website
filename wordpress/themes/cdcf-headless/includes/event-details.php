@@ -54,13 +54,26 @@ function cdcf_event_versions(int $id): array {
     return array_filter($group, static fn (int $version): bool => !in_array(get_post_status($version), [false, 'trash'], true));
 }
 
+/**
+ * The posts an event is linked to, each by its English version, which the
+ * website's choices are named by too; any version leads to all.
+ *
+ * @return list<int>
+ */
+function cdcf_event_link_ids(mixed $value): array {
+    $ids = array_filter(array_map('absint', (array) $value));
+    return array_values(array_unique(array_map(
+        static fn (int $id): int => (int) (function_exists('pll_get_post') ? pll_get_post($id, 'en') : 0) ?: $id,
+        $ids
+    )));
+}
+
 /** A detail as requests have it: text, a price, an id or a list of ids. */
 function cdcf_event_detail_value(string $name, mixed $value): string|float|int|array {
-    $ids = static fn (): array => array_values(array_unique(array_filter(array_map('absint', (array) $value))));
     return match ($name) {
         'price'      => (float) $value,
-        'organizers' => $ids(),
-        'series'     => $ids()[0] ?? 0,
+        'organizers' => cdcf_event_link_ids($value),
+        'series'     => cdcf_event_link_ids($value)[0] ?? 0,
         default      => is_scalar($value) && (string) $value !== '' ? (string) $value : (CDCF_EVENT_DEFAULTS[$name] ?? ''),
     };
 }

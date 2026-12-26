@@ -181,6 +181,14 @@ if (!class_exists('WP_Query')) {
     class WP_Query {
         public bool $main_query = true;
         public array $vars = [];
+        /** @var callable|null Answers the posts for the arguments of a new query. */
+        public static $next = null;
+        public array $posts = [];
+        public int $max_num_pages = 1;
+
+        public function __construct(array $args = []) {
+            $this->posts = $args !== [] && self::$next ? (self::$next)($args) : [];
+        }
 
         public function is_main_query(): bool {
             return $this->main_query;
@@ -267,6 +275,7 @@ require_once __DIR__ . '/../includes/handlers/create-user.php';
 require_once __DIR__ . '/../includes/handlers/author-team-member.php';
 require_once __DIR__ . '/../includes/handlers/my-team-member.php';
 require_once __DIR__ . '/../includes/handlers/my-articles.php';
+require_once __DIR__ . '/../includes/handlers/my-events.php';
 require_once __DIR__ . '/../includes/review/schema.php';
 require_once __DIR__ . '/../includes/review/membership.php';
 require_once __DIR__ . '/../includes/review/referral.php';

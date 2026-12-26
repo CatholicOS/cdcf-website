@@ -1,0 +1,481 @@
+<?php
+
+declare(strict_types=1);
+
+use Brain\Monkey;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\TestCase;
+
+/** Tests for includes/handlers/my-events.php and what it shares with my-articles.php. */
+final class MyEventsTest extends TestCase
+{
+    private FakeWpdb $wpdb;
+    /** @var array<int, WP_Post> */
+    private array $posts = [];
+    /** @var array<string, mixed> */
+    private array $meta = [];
+    /** @var array<int, array<string, mixed>> */
+    private array $fields = [];
+    /** @var array<int, int> */
+    private array $covers = [];
+    /** @var array<string, int> The translation group. */
+    private array $group = [];
+    /** @var list<string> Capabilities the caller lacks, `edit_post:10` for one post. */
+    private array $denied = [];
+    /** @var list<int> */
+    private array $translated = [];
+    /** Versions whose fields cannot be written. @var list<int> */
+    private array $broken = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Monkey\setUp();
+        $GLOBALS['wpdb'] = $this->wpdb = new FakeWpdb();
+        $this->wpdb->grantLocks = true;
+        $this->posts = $this->meta = $this->fields = $this->covers = $this->translated = $this->broken = [];
+        $this->denied = ['edit_others_posts'];
+        $this->group  = ['it' => 5];
+        Functions\when('__')->returnArg(1);
+        Functions\when('absint')->alias(static fn($v): int => abs((int) $v));
+        Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
+        Functions\when('get_current_user_id')->justReturn(7);
+        Functions\when('current_user_can')->alias(
+            fn(string $cap, ...$args) => !in_array($cap, $this->denied, true) && !in_array($cap . ':' . ($args[0] ?? ''), $this->denied, true)
+        );
+        Functions\when('get_post')->alias(fn(int $id) => $this->posts[$id] ?? null);
+        Functions\when('get_post_type')->alias(fn(int $id) => $this->posts[$id]->post_type ?? false);
+        Functions\when('get_post_status')->alias(fn(int $id) => $this->posts[$id]->post_status ?? false);
+        Functions\when('get_post_meta')->alias(fn($id, $key) => $this->meta["$id:$key"] ?? '');
+        Functions\when('add_post_meta')->alias(function ($id, $key, $value): bool {
+            $this->meta["$id:$key"] ??= $value;
+            return true;
+        });
+        Functions\when('update_post_meta')->alias(function ($id, $key, $value): bool {
+            $this->meta["$id:$key"] = $value;
+            return true;
+        });
+        Functions\when('delete_post_meta')->alias(function ($id, $key): bool {
+            unset($this->meta["$id:$key"]);
+            return true;
+        });
+        Functions\when('get_field')->alias(fn(string $name, int $id) => $this->fields[$id][$name] ?? null);
+        Functions\when('update_field')->alias(function (string $key, $value, int $id): bool {
+            if (!in_array($id, $this->broken, true)) {
+                $this->fields[$id][(string) preg_replace('/^field_event_/', '', $key)] = $value;
+            }
+            return true;
+        });
+        Functions\when('get_post_thumbnail_id')->alias(fn($id) => $this->covers[$id] ?? 0);
+        Functions\when('set_post_thumbnail')->alias(function ($id, $cover): bool {
+            $this->covers[$id] = $cover;
+            return true;
+        });
+        Functions\when('delete_post_thumbnail')->alias(function ($id): bool {
+            unset($this->covers[$id]);
+            return true;
+        });
+        Functions\when('wp_attachment_is_image')->justReturn(true);
+        Functions\when('wp_get_attachment_image_url')->alias(static fn(int $id) => "https://cms.example.org/$id.jpg");
+        Functions\when('wp_json_encode')->alias('json_encode');
+        foreach (['wp_strip_all_tags', 'sanitize_text_field', 'sanitize_textarea_field'] as $strip) {
+            Functions\when($strip)->alias('strip_tags');
+        }
+        Functions\when('wp_slash')->returnArg(1);
+        Functions\when('clean_post_cache')->justReturn(null);
+        Functions\when('get_post_modified_time')->justReturn('2026-12-25T00:00:00+00:00');
+        Functions\when('get_edit_post_link')->justReturn('https://cms.example.org/edit');
+        Functions\when('get_permalink')->justReturn('https://www.example.org/events/x');
+        Functions\when('get_the_title')->alias(fn(int $id) => $this->posts[$id]->post_title ?? '');
+        Functions\when('get_the_author_meta')->alias(static fn(string $f, int $id) => "User $id");
+        Functions\when('rest_ensure_response')->returnArg(1);
+        Functions\when('get_date_from_gmt')->returnArg(1);
+        Functions\when('wp_update_post')->alias(function (array $data): int {
+            foreach (array_diff_key($data, ['post_date' => 1, 'edit_date' => 1]) as $key => $value) {
+                $this->posts[$data['ID']]->$key = $value;
+            }
+            return $data['ID'];
+        });
+        Functions\when('cdcf_translate_all_caller_denied')->justReturn(null);
+        Functions\when('cdcf_enqueue_all_translations')->alias(function (int $id): array {
+            $this->translated[] = $id;
+            return ['source_lang' => 'it', 'queued' => ['en', 'de'], 'errors' => []];
+        });
+        Functions\when('pll_languages_list')->justReturn(['it', 'en', 'de']);
+        Functions\when('pll_set_post_language')->justReturn(true);
+        Functions\when('pll_get_post_translations')->alias(fn(int $id) => in_array($id, $this->group, true) ? $this->group : []);
+        Functions\when('pll_get_post_language')->alias(fn(int $id) => array_search($id, $this->group, true) ?: 'en');
+        Functions\when('pll_get_post')->alias(fn(int $id, string $lang) => match (true) {
+            in_array($id, $this->group, true) => $this->group[$lang] ?? 0,
+            // Image 90 has an English version, 91.
+            $id === 90 && $lang === 'en' => 91,
+            default => 0,
+        });
+        Functions\when('redis_queue')->justReturn((object) ['queue_manager' => new class {
+            public function enqueue(): int
+            {
+                return 1;
+            }
+        }]);
+    }
+
+    protected function tearDown(): void
+    {
+        unset($GLOBALS['wpdb']);
+        Monkey\tearDown();
+        parent::tearDown();
+    }
+
+    private const COMPLETE = [
+        'event_start' => '2027-05-03 18:30:00', 'event_timezone' => 'Europe/Rome', 'event_attendance' => 'in_person',
+        'event_country' => 'IT', 'event_price' => '0', 'event_price_currency' => 'EUR',
+        'event_venue_name' => 'Sala', 'event_city' => 'Roma',
+    ];
+
+    private function event(array $over = [], array $fields = self::COMPLETE): WP_Post
+    {
+        $post = new WP_Post();
+        $all  = $over + [
+            'ID' => 5, 'post_type' => 'event', 'post_title' => 'T', 'post_content' => '<p>x</p>', 'post_excerpt' => 'e',
+            'post_status' => 'draft', 'post_author' => 7,
+        ];
+        foreach ($all as $key => $value) {
+            $post->$key = $value;
+        }
+        $this->posts[$post->ID]  = $post;
+        $this->fields[$post->ID] = $fields;
+        $this->meta["{$post->ID}:" . CDCF_WEB_EDITOR_META] = cdcf_article_hash($post->post_content);
+        return $post;
+    }
+
+    /** The Italian event 5, public, with its English (10) and German (60) versions. */
+    private function translatedEvent(): void
+    {
+        $this->group = ['it' => 5, 'en' => 10, 'de' => 60];
+        $this->event(['post_status' => 'publish']);
+        foreach ([10 => 'Rome', 60 => 'Rom'] as $id => $city) {
+            $this->event(
+                ['ID' => $id, 'post_status' => 'publish'],
+                ['event_city' => $city, 'translated_from' => 'it'] + self::COMPLETE
+            );
+        }
+    }
+
+    private function request(array $params): WP_REST_Request
+    {
+        $r = new WP_REST_Request();
+        foreach ($params as $key => $value) {
+            $r->set_param($key, $value);
+        }
+        return $r;
+    }
+
+    private function read(int $id = 5): mixed
+    {
+        return cdcf_rest_my_events_get($this->request(['id' => $id]));
+    }
+
+    private function save(array $over = [], array $details = []): mixed
+    {
+        return cdcf_rest_my_events_update($this->request($over + [
+            'id' => 5, 'version' => cdcf_article_version($this->posts[5]), 'title' => 'T', 'content' => '<p>x</p>',
+            'excerpt' => 'e', 'cover_id' => $this->covers[5] ?? 0, 'action' => 'save', 'publish_at' => '',
+            'translate' => false, 'lossless' => true, 'details' => $details,
+        ]));
+    }
+
+    private function refusal(mixed $answer): array
+    {
+        $this->assertInstanceOf(WP_Error::class, $answer);
+        return [$answer->get_error_code(), $answer->get_error_data()['status']];
+    }
+
+    // ─── Who ───────────────────────────────────────────────────────────
+
+    public function test_an_author_opens_their_own_event_and_an_editor_every_one(): void
+    {
+        $this->event(['post_author' => 8]);
+        $this->assertSame(['article_not_found', 404], $this->refusal($this->read()));
+        $this->assertSame(['article_not_found', 404], $this->refusal($this->save()));
+
+        $this->denied = [];
+        $event = $this->read();
+        $this->assertSame(['User 8', 7, false], [$event['author_name'], $event['author'], $event['locked']]);
+        $this->assertSame('T', $this->save()['title']);
+        $this->assertSame(8, $this->posts[5]->post_author);
+    }
+
+    public function test_events_and_articles_are_not_mixed_up(): void
+    {
+        $this->event();
+        $this->assertSame(['article_not_found', 404], $this->refusal(cdcf_rest_my_articles_get($this->request(['id' => 5]))));
+        $this->event(['post_type' => 'post']);
+        $this->assertSame(['article_not_found', 404], $this->refusal($this->read()));
+    }
+
+    public function test_only_the_original_opens(): void
+    {
+        $this->translatedEvent();
+        $this->assertSame(['not_the_original', 409], $this->refusal($this->read(10)));
+        $this->assertSame('it', $this->read()['lang']);
+    }
+
+    public function test_an_event_with_a_version_of_someone_else_is_locked(): void
+    {
+        $this->translatedEvent();
+        $this->denied[] = 'edit_post:60';
+        $before = $this->fields;
+
+        $this->assertTrue($this->read()['locked']);
+        $this->assertSame(['event_locked', 403], $this->refusal($this->save([], ['start' => '2027-06-01 10:00:00'])));
+        $this->assertSame($before, $this->fields);
+    }
+
+    // ─── Saving ────────────────────────────────────────────────────────
+
+    public function test_a_draft_may_be_incomplete_and_a_public_event_not(): void
+    {
+        $this->event([], []);
+        $this->assertSame('', $this->save()['details']['start']);
+
+        $refused = $this->save(['action' => 'publish'], ['city' => 'Roma']);
+        $this->assertSame(['event_incomplete', 400], $this->refusal($refused));
+        $this->assertSame('start', $refused->get_error_data()['field']);
+        $this->assertSame('', $this->fields[5]['event_city']);
+        $this->assertSame('draft', $this->posts[5]->post_status);
+    }
+
+    public function test_details_reach_every_version_before_the_event_changes(): void
+    {
+        $this->translatedEvent();
+        $seen = null;
+        Functions\when('wp_update_post')->alias(function (array $data) use (&$seen): int {
+            $seen ??= array_column($this->fields, 'event_start');
+            return $data['ID'];
+        });
+
+        $saved = $this->save([], ['start' => '2027-06-01 10:00:00', 'price' => 12.5]);
+
+        $this->assertSame(array_fill(0, 3, '2027-06-01 10:00:00'), $seen);
+        $this->assertSame(['2027-06-01 10:00:00', 12.5], [$saved['details']['start'], $saved['details']['price']]);
+        $this->assertSame(['Rome', 'Rom'], [$this->fields[10]['event_city'], $this->fields[60]['event_city']]);
+        $this->assertSame([], $this->translated);
+    }
+
+    public function test_a_failed_save_puts_everything_back(): void
+    {
+        $this->translatedEvent();
+        $this->covers = [5 => 90, 10 => 91, 60 => 90];
+        $before = cdcf_event_details(5);
+        Functions\when('wp_update_post')->justReturn(new WP_Error('db', 'Down'));
+
+        $refused = $this->save(['cover_id' => 95], ['start' => '2027-06-01 10:00:00']);
+
+        $this->assertSame(['article_not_saved', 500], $this->refusal($refused));
+        $this->assertSame($before, cdcf_event_details(5));
+        $this->assertSame([5 => 90, 10 => 91, 60 => 90], $this->covers);
+    }
+
+    public function test_says_when_a_version_could_not_be_written(): void
+    {
+        $this->translatedEvent();
+        $this->broken = [60];
+
+        $this->assertSame(['event_copies_failed', 500], $this->refusal($this->save(['title' => 'New'], ['price' => 5.0])));
+        $this->assertSame('T', $this->posts[5]->post_title);
+        // As before in the others, so that the same save can be tried again.
+        $this->assertSame(0.0, cdcf_event_details(5)['price']);
+    }
+
+    public function test_a_change_made_on_the_english_event_is_not_overwritten(): void
+    {
+        $this->translatedEvent();
+        $version = $this->read()['version'];
+        $this->fields[10]['event_start'] = '2027-07-01 10:00:00';
+
+        $this->assertSame(['article_changed', 409], $this->refusal($this->save(['version' => $version])));
+        $this->assertSame('2027-07-01 10:00:00', $this->read()['details']['start']);
+    }
+
+    public function test_a_cover_is_the_same_in_every_version(): void
+    {
+        $this->translatedEvent();
+        $this->covers = [5 => 80, 10 => 81, 60 => 80];
+
+        $this->save(['cover_id' => 90]);
+        $this->assertSame([5 => 90, 10 => 91, 60 => 90], $this->covers);
+
+        $this->covers[10] = 99;
+        $this->save();
+        $this->assertSame(99, $this->covers[10], 'an unchanged cover is not copied again');
+
+        $this->save(['cover_id' => 0]);
+        $this->assertSame([], $this->covers);
+    }
+
+    public function test_an_emptied_summary_is_emptied_in_every_version(): void
+    {
+        $this->translatedEvent();
+
+        $this->save(['title' => 'New']);
+        $this->assertSame('e', $this->posts[10]->post_excerpt);
+        $this->save(['title' => 'New', 'excerpt' => '']);
+        $this->assertSame(['', ''], [$this->posts[10]->post_excerpt, $this->posts[60]->post_excerpt]);
+    }
+
+    /** @return array<string, array{array<string, mixed>, array<string, mixed>, string, bool}> */
+    public static function textChanges(): array
+    {
+        return [
+            'the text, while translating' => [['content' => '<p>new</p>'], [], 'processing', true],
+            'the text, while waiting'     => [['title' => 'New'], [], 'enqueued', true],
+            'the city'                    => [[], ['city' => 'Milano'], 'processing', true],
+            'only the date'               => [[], ['start' => '2027-06-01 10:00:00'], 'processing', false],
+            'the text, all translated'    => [['content' => '<p>new</p>'], [], 'completed', false],
+        ];
+    }
+
+    #[DataProvider('textChanges')]
+    public function test_text_changed_during_a_translation_is_translated_again(array $text, array $details, string $status, bool $again): void
+    {
+        $this->translatedEvent();
+        $this->meta['60:' . CDCF_TRANSLATION_STATUS_META_KEY] = $status;
+        $this->meta['60:_cdcf_translation_since'] = (string) time();
+
+        $saved = $this->save($text, $details);
+
+        $this->assertSame($again, $saved['requeued']);
+        $this->assertSame($again ? [5] : [], $this->translated);
+    }
+
+    // ─── From first draft to the trash ─────────────────────────────────
+
+    public function test_an_event_begins_as_a_draft_never_public(): void
+    {
+        Functions\when('wp_insert_post')->alias(function (array $data): int {
+            $this->event(['ID' => 5, 'post_type' => $data['post_type'], 'post_content' => '']);
+            return 5;
+        });
+
+        $this->assertSame(['id' => 5], cdcf_rest_my_events_create($this->request(['lang' => 'it']))->get_data());
+
+        $this->assertSame('event', $this->posts[5]->post_type);
+        $this->assertTrue($this->read()['deletable']);
+        cdcf_remember_public_article('publish', 'draft', $this->posts[5]);
+        $this->assertFalse($this->read()['deletable']);
+    }
+
+    public function test_a_draft_goes_to_the_trash_and_a_public_event_does_not(): void
+    {
+        $trashed = [];
+        Functions\when('wp_trash_post')->alias(function (int $id) use (&$trashed): bool {
+            $trashed[] = $id;
+            return true;
+        });
+        $delete = function (): mixed {
+            $this->wpdb->results = [1, '5'];
+            return cdcf_rest_my_events_delete($this->request(['id' => 5, 'version' => cdcf_article_version($this->posts[5])]));
+        };
+        $this->event();
+        $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '1';
+        $this->assertSame(['article_not_deletable', 409], $this->refusal($delete()));
+
+        $this->meta['5:' . CDCF_ARTICLE_WAS_PUBLIC_META] = '0';
+        $this->assertSame(['deleted' => true], $delete());
+        $this->assertSame([5], $trashed);
+    }
+
+    #[TestWith(['series', 'event', 'series-event'])]
+    #[TestWith(['series', 'post', 'series'])]
+    #[TestWith(['serie', 'event', 'serie'])]
+    public function test_no_event_takes_the_address_of_the_series_pages(string $slug, string $type, string $expected): void
+    {
+        Functions\when('wp_unique_post_slug')->returnArg(1);
+
+        $this->assertSame($expected, cdcf_event_slug($slug, 5, 'publish', $type, 0));
+    }
+
+    // ─── The list, and what can be chosen ──────────────────────────────
+
+    /** @param array<string, mixed> $query Receives what was asked. */
+    private function stubQuery(array $posts, array &$query): void
+    {
+        WP_Query::$next = static function (array $args) use ($posts, &$query): array {
+            $query = $args;
+            return $posts;
+        };
+    }
+
+    public function test_lists_the_caller_s_events_and_everyone_s_for_editors(): void
+    {
+        $this->event();
+        $query = [];
+        $this->stubQuery([$this->posts[5]], $query);
+        $list = fn(string $scope) => cdcf_rest_my_events_list($this->request(['page' => 1, 'scope' => $scope]));
+
+        $mine = $list('mine');
+        $this->assertSame(['event', 7, ''], [$query['post_type'], $query['author'], $query['lang']]);
+        $this->assertFalse($mine['can']['all']);
+        $this->assertSame(['2027-05-03 18:30:00', 'Europe/Rome', 'User 7'], [
+            $mine['events'][0]['start'], $mine['events'][0]['timezone'], $mine['events'][0]['author_name'],
+        ]);
+        $this->assertSame(['event_forbidden', 403], $this->refusal($list('all')));
+
+        $this->denied = [];
+        $this->assertTrue($list('all')['can']['all']);
+        $this->assertArrayNotHasKey('author', $query);
+    }
+
+    public function test_an_unmarked_translation_is_not_listed(): void
+    {
+        $this->translatedEvent();
+        foreach ([10, 60] as $id) {
+            unset($this->fields[$id]['translated_from']);
+        }
+        $query = [];
+        $this->stubQuery([$this->posts[5], $this->posts[10], $this->posts[60]], $query);
+
+        $list = cdcf_rest_my_events_list($this->request(['page' => 1, 'scope' => 'mine']));
+
+        $this->assertSame([10], array_column($list['events'], 'id'));
+    }
+
+    public function test_offers_each_series_and_organizer_once_in_the_reader_s_language(): void
+    {
+        $titles = [70 => 'Hackathons', 71 => 'Hackathon (it)', 72 => 'Partner', 73 => 'Solo italiano'];
+        foreach ($titles as $id => $title) {
+            $this->event(['ID' => $id, 'post_title' => $title, 'post_status' => 'publish']);
+        }
+        Functions\when('pll_get_post_translations')->alias(static fn(int $id) => match ($id) {
+            70, 71 => ['en' => 70, 'it' => 71],
+            72 => ['en' => 72],
+            73 => ['it' => 73],
+            default => [],
+        });
+        Functions\when('get_posts')->alias(static fn(array $args) => $args['post_type'] === ['event_series'] ? [70, 71] : [72, 73]);
+
+        $options = cdcf_rest_my_events_options($this->request(['lang' => 'it']));
+
+        $this->assertSame([['id' => 70, 'title' => 'Hackathon (it)']], $options['series']);
+        $this->assertSame([['id' => 72, 'title' => 'Partner'], ['id' => 73, 'title' => 'Solo italiano']], $options['organizers']);
+        $this->assertContains(['id' => 'Europe/Rome', 'title' => 'Europe/Rome (Italy)'], $options['timezones']);
+        $this->assertContains('IT', $options['countries']);
+        $this->assertContains('EUR', $options['currencies']);
+    }
+
+    /** One no longer published is not offered, so the event names it itself. */
+    public function test_an_event_names_what_it_is_linked_to(): void
+    {
+        $this->event([], ['event_series' => ['70'], 'event_organizers' => ['72']] + self::COMPLETE);
+        $this->event(['ID' => 70, 'post_title' => 'Old series', 'post_status' => 'draft', 'post_type' => 'event_series']);
+        $this->event(['ID' => 72, 'post_title' => 'Partner &amp; Co', 'post_status' => 'publish', 'post_type' => 'partner']);
+
+        $this->assertSame(
+            [['id' => 70, 'title' => 'Old series'], ['id' => 72, 'title' => 'Partner & Co']],
+            $this->read()['linked']
+        );
+        $this->assertSame([70, [72]], [$this->save()['details']['series'], $this->save()['details']['organizers']]);
+    }
+}
