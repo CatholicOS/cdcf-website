@@ -62,6 +62,34 @@ describe('NoticeItem', () => {
     )
   })
 
+  it.each([
+    [
+      'comment_waiting',
+      'Rita',
+      'Rita commented on "Liturgy". The comment waits for your approval.',
+    ],
+    ['comment_posted', 'Rita', 'Rita commented on your article "Liturgy"'],
+    ['comment_reply', '', 'Someone answered your comment on "Liturgy"'],
+    [
+      'comment_approved',
+      'Rita',
+      'Your comment on "Liturgy" was approved and is now public',
+    ],
+  ])('tells of a comment (%s)', (kind, name, sentence) => {
+    const link = 'https://example.org/blog/a#comment-5'
+    const c = mount(
+      <NoticeItem
+        now={now}
+        notice={failed({
+          kind,
+          data: { comment: 5, title: 'Liturgy', link, name },
+        })}
+      />
+    )
+    expect(c.textContent).toContain(sentence)
+    expect(c.querySelector('a')?.getAttribute('href')).toBe(link)
+  })
+
   it('says which language a translation failed into, by name', () => {
     const c = mount(<NoticeItem notice={failed()} now={now} />)
     expect(c.textContent).toContain(

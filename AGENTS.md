@@ -541,7 +541,7 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
 - Create comments with `wp_insert_comment()` only. Every other way is refused
   (`includes/comments/lockdown.php`, `403 comments_on_website`): the form, REST
   and GraphQL mutations, XML-RPC, pingbacks and replies on wp-admin's Comments
-  screen. WordPress's own comment lists are for users with `moderate_comments`,
+  screen. A comment's text is changed by moderators in wp-admin only. WordPress's own comment lists are for users with `moderate_comments`,
   and there are no comment feeds.
 - Decisions on wp-admin's Comments screen have the same effects, as notices hang
   on `transition_comment_status` (`includes/comments/notices.php`). A decision
@@ -551,6 +551,20 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
   clean-up after deleted accounts run on `cdcf_daily`, which the queue worker's
   daily request fires (`/update-disposable-domains`), and on visits to wp-admin.
 - An article behind a password has no comments.
+- The article page renders `components/comments/Comments.tsx`, which loads the
+  conversation in the browser (`/api/article-comments/{id}`), so the page itself
+  is the same for everyone. A preview has none. The text is shown as
+  typed, never as HTML; its links are `ugc nofollow`.
+- A text not posted yet is kept in the browser tab per account
+  (`lib/comment-drafts.ts`), so that the next person to sign in does not find it.
+- Every change names the account whose view it was made from (`X-CDCF-Account`,
+  `asAccount()`). `signedIn()` refuses it with `409 account_changed` when another
+  account has signed in since, or it would be done in that one's name.
+- In the browser, changes are made one after the other and loading waits for them
+  (`useConversation.ts`), so that the form in which a change was made is still
+  there when its answer comes. A request is given up after 30 seconds.
+- A notice links to `#comment-{id}`, which `useCommentTarget.ts` brings into
+  view, also on the page that is already open.
 
 ### Translation activity
 

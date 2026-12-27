@@ -1,3 +1,4 @@
+import { deadline } from '@/lib/deadline'
 import { fingerprint } from '@/lib/user-fingerprint'
 
 export type PushState = 'unsupported' | 'disabled' | 'denied' | 'off' | 'on'
@@ -233,14 +234,6 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 
 /** How long a request made while holding the push lock may take. */
 export const LOCKED_REQUEST_TIMEOUT_MS = 10_000
-
-/** A signal that aborts after `ms`; an abort rejects the fetch. */
-function deadline(ms: number): AbortSignal {
-  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms)
-  const controller = new AbortController()
-  setTimeout(() => controller.abort(), ms)
-  return controller.signal
-}
 
 async function save(sub: PushSubscription, lang: string): Promise<boolean> {
   const json = sub.toJSON()
