@@ -34,7 +34,7 @@ const replyId = (id: number) => `answer-comment-${id}`
  */
 export default function Comments({ postId }: { postId: number }) {
   const t = useTranslations('Comments')
-  const { data, failed, load, change: ask } = useConversation(postId)
+  const { data, failed, load, change: ask, forget } = useConversation(postId)
   /** The comment chosen to be answered; 0 while none is. */
   const [chosen, setReplyTo] = useState(0)
   const [posting, setPosting] = useState(false)
@@ -96,6 +96,7 @@ export default function Comments({ postId }: { postId: number }) {
 
   /** Nothing was done; what the other account wrote is kept for it. */
   const accountChanged = async () => {
+    forget()
     setReplyTo(0)
     setMessage(t('errors.account_changed'))
     await load()

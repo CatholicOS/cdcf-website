@@ -4,6 +4,8 @@
  * (server) and the components (client).
  */
 export const COMMENT_MAX = 5000
+/** How long the browser waits for an answer about comments. */
+export const COMMENT_TIMEOUT_MS = 30_000
 
 export interface ArticleComment {
   id: number

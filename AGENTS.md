@@ -562,7 +562,7 @@ Design: `docs/superpowers/specs/2026-12-26-article-comments-design.md`.
   account has signed in since, or it would be done in that one's name.
 - In the browser, changes are made one after the other and loading waits for them
   (`useConversation.ts`), so that the form in which a change was made is still
-  there when its answer comes.
+  there when its answer comes. A request is given up after 30 seconds.
 - A notice links to `#comment-{id}`, which `useCommentTarget.ts` brings into
   view, also on the page that is already open.
 

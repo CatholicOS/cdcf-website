@@ -2,7 +2,8 @@
 
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { asAccount } from '@/lib/comments'
+import { asAccount, COMMENT_TIMEOUT_MS } from '@/lib/comments'
+import { deadline } from '@/lib/deadline'
 import { jsonInit, reviewFetch } from '@/lib/review-client'
 import {
   CommentError,
@@ -33,7 +34,10 @@ export function NameForm({
     setError(null)
     const result = await reviewFetch(
       '/api/me/public-name',
-      asAccount(account, jsonInit('PUT', { name }))
+      asAccount(account, {
+        ...jsonInit('PUT', { name }),
+        signal: deadline(COMMENT_TIMEOUT_MS),
+      })
     )
     busy.current = false
     // Named meanwhile, as in another tab: that will do.

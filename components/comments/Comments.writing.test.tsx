@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const signIn = vi.hoisted(() => vi.fn())
 vi.mock('next-auth/react', () => ({ signIn }))
@@ -374,6 +374,83 @@ describe('while a comment is sent', () => {
   })
 })
 
+describe('when the server does not answer', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  /** Requests from now on, each ended by its own deadline. */
+  const deadlines = () => {
+    const all: AbortController[] = []
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      const controller = new AbortController()
+      all.push(controller)
+      return controller.signal
+    })
+    return async () => {
+      act(() => all.at(-1)?.abort())
+      await settle()
+    }
+  }
+  const silent = () =>
+    server.mockImplementationOnce(
+      (_, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(new Error('late'))
+          )
+        )
+    )
+
+  it('gives up on a comment, and does what was asked after it', async () => {
+    says(talk([comment({ id: 1, mine: true })]))
+    const root = await show()
+    const giveUp = deadlines()
+    silent()
+    await write(root, 'Hello')
+    await press(root, 'Delete')
+    await press(root, 'Delete')
+    expect(requests()).toHaveLength(2)
+    answers.length = 0
+    says(talk())
+    await giveUp()
+    expect(requests()[2]?.[0]).toBe('DELETE')
+    expect(root.querySelector('#comment-1')).toBeNull()
+    expect(area(root)?.value).toBe('Hello')
+    expect(area(root)?.readOnly).toBe(false)
+  })
+
+  it('gives up on loading, and offers to try again', async () => {
+    const giveUp = deadlines()
+    silent()
+    const root = await show()
+    await giveUp()
+    says(talk())
+    await press(root, 'Try again')
+    expect(area(root)).not.toBeNull()
+  })
+
+  it('gives up on a name, which can then be sent again', async () => {
+    says(talk([], { name_needed: true }))
+    const root = await show()
+    typeInto(root.querySelector('input'), 'Rita')
+    const giveUp = deadlines()
+    silent()
+    await press(root, 'Save name')
+    await giveUp()
+    expect(root.querySelector('[role="alert"]')).not.toBeNull()
+    await press(root, 'Save name')
+    expect(requests().filter(([method]) => method === 'PUT')).toHaveLength(2)
+  })
+
+  it('takes an answer that cannot be read for a failure', async () => {
+    says(talk())
+    const root = await show()
+    server.mockImplementationOnce(async () => new Response('{"comm'))
+    await write(root, 'Hello')
+    expect(area(root)?.value).toBe('Hello')
+    expect(root.querySelector('[role="alert"]')).not.toBeNull()
+  })
+})
+
 describe('when another account has signed in meanwhile', () => {
   const changed = 'You are now signed in with another account'
   const asAccount = () =>
@@ -396,6 +473,26 @@ describe('when another account has signed in meanwhile', () => {
     expect(area(root)?.value).toBe('')
     expect(Object.values(sessionStorage)).toEqual(['Mine'])
   })
+
+  it.each([
+    ['Approve', { waiting: true }, moderator],
+    ['Save name', {}, { name_needed: true }],
+  ])(
+    'no longer shows what the other one saw (%s)',
+    async (button, over, more) => {
+      says(talk([comment({ id: 1, ...over })], more))
+      says({ error: 'account_changed' }, 409)
+      says({ error: 'odd' }, 502)
+      const root = await show()
+      const name = root.querySelector('input')
+      if (name) typeInto(name, 'Rita')
+      await press(root, button)
+      expect(root.querySelector('#comment-1')).toBeNull()
+      expect(area(root)).toBeNull()
+      expect(status(root)).toContain(changed)
+      expect(root.querySelector('[role="alert"]')).not.toBeNull()
+    }
+  )
 
   it('gives nobody the name', async () => {
     says(talk([], { name_needed: true }))

@@ -1,8 +1,28 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
-import type { Conversation } from '@/lib/comments'
+import { COMMENT_TIMEOUT_MS, type Conversation } from '@/lib/comments'
+import { deadline } from '@/lib/deadline'
 import { reviewFetch, type ReviewResult } from '@/lib/review-client'
+
+/**
+ * One request for the conversation. It is given up after a while, as others
+ * wait for it. An answer that cannot be read is a failure.
+ */
+async function request(
+  url: string,
+  init?: RequestInit
+): Promise<ReviewResult<Conversation>> {
+  const result = await reviewFetch<Conversation | null>(url, {
+    ...init,
+    signal: deadline(COMMENT_TIMEOUT_MS),
+  })
+  if (!result.ok) return result
+  const { data } = result
+  return data
+    ? { ok: true, data }
+    : { ok: false, status: 0, errorKey: 'generic' }
+}
 
 /**
  * The conversation on an article, loaded and changed through /api. Every
@@ -31,7 +51,7 @@ export function useConversation(postId: number) {
     do {
       before = changes.current
       await lastChange.current
-      result = await reviewFetch(`/api/article-comments/${postId}`)
+      result = await request(`/api/article-comments/${postId}`)
       // It may lack a change asked for meanwhile.
     } while (before !== changes.current)
     if (number < loaded.current) return
@@ -46,7 +66,7 @@ export function useConversation(postId: number) {
     (url: string, init: RequestInit): Promise<ReviewResult<Conversation>> => {
       const number = ++changes.current
       const make = async () => {
-        const result = await reviewFetch<Conversation>(url, init)
+        const result = await request(url, init)
         const last = number === changes.current
         if (result.ok) unshown.current = !last
         if (result.ok && last) {
@@ -62,5 +82,8 @@ export function useConversation(postId: number) {
     [load]
   )
 
-  return { data, failed, load, change }
+  /** Show it no more, as it was another account's. */
+  const forget = useCallback(() => setData(null), [])
+
+  return { data, failed, load, change, forget }
 }
