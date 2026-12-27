@@ -9,12 +9,15 @@ import {
   area,
   comment,
   follow,
+  held,
   press,
   pressEscape,
   requests,
   says,
   server,
   show,
+  signedOut,
+  status,
   talk,
   unmount,
   write,
@@ -122,6 +125,27 @@ describe('when the browser has little room left', () => {
     expect(area(root)?.value).toBe('Both')
   })
 
+  it('forgets it although another account signs in while it is sent', async () => {
+    let root = await comeBack('My answer')
+    const sent = held()
+    await press(root, 'Post')
+    answers.length = 0
+    says(talk([], { account: 'ann' }))
+    await follow('#comment-7')
+    // The form being sent is not replaced.
+    expect(area(root)?.value).toBe('New one\n\nMy answer')
+    await sent(talk([comment({ id: 8 })], { added: 8 }), 201)
+    // Now Ann's, who has posted nothing.
+    expect(area(root)?.value).toBe('')
+    expect(status(root)).toBe('')
+    expect(sessionStorage.length).toBe(0)
+    unmount()
+    answers.length = 0
+    says(talk())
+    root = await show()
+    expect(area(root)?.value).toBe('')
+  })
+
   it('nor once it was changed and posted', async () => {
     let root = await comeBack('My answer')
     await write(root, 'New one, and my answer, and more')
@@ -143,6 +167,26 @@ describe('an answer whose comment goes while a new one is written', () => {
     await follow('#comment-7')
     expect(root.querySelector('#comment-1')).toBeNull()
     await write(root, 'Yes indeed')
+    unmount()
+    root = await show()
+    expect(area(root)?.value).toBe('Yes')
+  })
+
+  it('is kept although the reader is signed out for a moment', async () => {
+    says(talk([comment({ id: 1 })]))
+    let root = await show()
+    await press(root, 'Reply')
+    typeInto(area(root), 'Yes')
+    pressEscape()
+    const sent = held()
+    await write(root, 'Hello')
+    answers.length = 0
+    says(talk([comment({ id: 1 })], signedOut))
+    await follow('#comment-7')
+    answers.length = 0
+    says(talk())
+    await follow('#comment-9')
+    await sent(talk([comment({ id: 8 })], { added: 8 }), 201)
     unmount()
     root = await show()
     expect(area(root)?.value).toBe('Yes')
