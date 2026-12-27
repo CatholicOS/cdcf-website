@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
-import { gatherDrafts, readDraft, writeDraft } from '@/lib/comment-drafts'
+import {
+  dropDrafts,
+  gatherDrafts,
+  readDraft,
+  writeDraft,
+} from '@/lib/comment-drafts'
 import { type ArticleComment, asAccount, threadsOf } from '@/lib/comments'
 import { jsonInit } from '@/lib/review-client'
 import { CommentActions, type CommentChange } from './CommentActions'
@@ -54,11 +59,12 @@ export default function Comments({ postId }: { postId: number }) {
   }, [focus])
   // A visitor isn't shown what waits for approval.
   const visitor = data?.account === ''
-  const onGone = useCallback(
-    () => setMessage(visitor ? t('notPublic') : t('gone')),
+  const onArrival = useCallback(
+    (found: boolean) =>
+      setMessage(found ? '' : visitor ? t('notPublic') : t('gone')),
     [t, visitor]
   )
-  useCommentTarget(data !== null && !failed, load, onGone)
+  useCommentTarget(data !== null && !failed, load, onArrival)
 
   const account = data?.account ?? ''
   const drafts = { account, post: postId }
@@ -92,7 +98,7 @@ export default function Comments({ postId }: { postId: number }) {
     )
     setPosting(false)
     if (result.ok) {
-      writeDraft(drafts, replyTo, '')
+      dropDrafts(drafts, replyTo, answerable, text)
       const added = result.data.comments.find((c) => c.id === result.data.added)
       setMessage(added?.waiting ? t('sentForApproval') : t('published'))
       setFocus(`comment-${result.data.added}`)

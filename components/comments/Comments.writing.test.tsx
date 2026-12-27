@@ -431,4 +431,27 @@ describe('when the browser has little room left', () => {
     root = await show()
     expect(area(root)?.value).toBe('New one\n\nMy answer')
   })
+  it('forgets such an answer once it has been posted', async () => {
+    says(talk([comment({ id: 1 }), comment({ id: 2, name: 'Ann' })]))
+    let root = await show()
+    typeInto(area(root), 'New one')
+    await press(root, 'Reply')
+    typeInto(area(root), 'My answer')
+    click(root.querySelector('[aria-label="Reply to Ann"]'))
+    typeInto(area(root), 'one')
+    unmount()
+    leave(0)
+    const now = [comment({ id: 2, name: 'Ann' })]
+    answers.length = 0
+    says(talk(now))
+    root = await show()
+    await press(root, 'Post')
+    expect(requests().at(-1)?.[2].text).toBe('New one\n\nMy answer')
+    unmount()
+    root = await show()
+    expect(area(root)?.value).toBe('')
+    // The answer to a comment that is still there was not part of it.
+    await press(root, 'Reply')
+    expect(area(root)?.value).toBe('one')
+  })
 })

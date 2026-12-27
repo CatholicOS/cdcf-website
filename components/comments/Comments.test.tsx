@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const signIn = vi.hoisted(() => vi.fn())
 vi.mock('next-auth/react', () => ({ signIn }))
 
-import { buttonByText } from '@/components/testing/renderDom'
+import { buttonByText, click } from '@/components/testing/renderDom'
 import {
   answers,
   comment,
@@ -16,6 +16,7 @@ import {
   requests,
   says,
   server,
+  settle,
   show,
   signedOut,
   status,
@@ -292,6 +293,36 @@ describe('arriving from a notice', () => {
       expect(scrolled()).toEqual([])
     }
   )
+
+  it('waits for the comment followed while the first load was under way', async () => {
+    const first = held()
+    const root = await show()
+    const second = held()
+    await follow('#comment-2')
+    await first(talk([comment({ id: 1 })]))
+    expect(status(root)).toBe('')
+    await second(talk([comment({ id: 1 }), comment({ id: 2 })]))
+    expect(status(root)).toBe('')
+    expect(scrolled()).toEqual(['comment-2'])
+  })
+
+  it('looks again when the same notice is followed again', async () => {
+    window.location.hash = '#comment-2'
+    await settle()
+    says(talk([comment({ id: 1 })]))
+    says(talk([comment({ id: 1 }), comment({ id: 2 })]))
+    const root = await show()
+    expect(status(root)).toBe('This comment is no longer there.')
+    const notice = document.createElement('a')
+    notice.href = window.location.href
+    notice.append(document.createElement('span'))
+    document.body.append(notice)
+    click(notice.firstElementChild)
+    await settle()
+    notice.remove()
+    expect(scrolled()).toEqual(['comment-2'])
+    expect(status(root)).toBe('')
+  })
 
   it('does not light up a comment that the reader has left', async () => {
     says(talk([comment({ id: 1 })]))

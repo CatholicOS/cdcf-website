@@ -15,38 +15,53 @@ const named = () => /^#(comment-\d+)$/.exec(window.location.hash)?.[1] ?? null
 export function useCommentTarget(
   ready: boolean,
   load: () => Promise<void>,
-  onGone: () => void
+  onArrival: (found: boolean) => void
 ) {
   /** A new object each time the address changes on this page. */
   const [followed, setFollowed] = useState<{ id: string | null } | null>(null)
   const done = useRef<{ id: string | null } | null>(undefined)
   const turns = useRef(0)
+  /** Whether an address is being followed that is not yet in `followed`. */
+  const pending = useRef(false)
   const stop = useRef<() => void>(undefined)
 
   // On arrival, and after the render that shows what was loaded since.
   useEffect(() => {
-    if (!ready || done.current === followed) return
+    if (!ready || pending.current || done.current === followed) return
     done.current = followed
     const id = followed ? followed.id : named()
     stop.current?.()
     if (!id) return
     const target = document.getElementById(id)
-    if (!target) return onGone()
+    onArrival(target !== null)
+    if (!target) return
     target.focus({ preventScroll: true })
     stop.current = scrollAndFlash(target)
-  }, [ready, followed, onGone])
+  }, [ready, followed, onArrival])
 
   useEffect(() => {
     const follow = async () => {
       const turn = ++turns.current
+      pending.current = true
       const id = named()
       if (id && !document.getElementById(id)) await load()
       // Meanwhile the reader may have gone on.
-      if (turn === turns.current) setFollowed({ id })
+      if (turn !== turns.current) return
+      pending.current = false
+      setFollowed({ id })
     }
     const onHashChange = () => void follow()
+    // The browser says nothing when a notice is followed that is open already.
+    const onClick = (event: MouseEvent) => {
+      const link = (event.target as Element).closest('a')
+      if (link?.href === window.location.href && named()) void follow()
+    }
     window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+    document.addEventListener('click', onClick)
+    return () => {
+      window.removeEventListener('hashchange', onHashChange)
+      document.removeEventListener('click', onClick)
+    }
   }, [load])
 
   useEffect(() => () => stop.current?.(), [])

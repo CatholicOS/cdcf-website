@@ -36,28 +36,45 @@ export function writeDraft(
   }
 }
 
+/** The answers kept whose comments can't be answered any more. */
+function orphansOf(owner: DraftOwner, answerable: number[]): number[] {
+  const start = prefix(owner)
+  try {
+    return Object.keys(sessionStorage)
+      .filter((key) => key.startsWith(start))
+      .map((key) => Number(key.slice(start.length)))
+      .filter((id) => id > 0 && !answerable.includes(id))
+      .sort((a, b) => a - b)
+  } catch {
+    return []
+  }
+}
+
 /**
  * The text for a new comment, and after it those of answers to comments that
  * can't be answered any more, which are kept with it from now on. Where there is
  * no room for that, they stay where they are.
  */
 export function gatherDrafts(owner: DraftOwner, answerable: number[]): string {
-  const start = prefix(owner)
-  let orphans: number[] = []
-  try {
-    orphans = Object.keys(sessionStorage)
-      .filter((key) => key.startsWith(start))
-      .map((key) => Number(key.slice(start.length)))
-      .filter((id) => id > 0 && !answerable.includes(id))
-  } catch {
-    /* nothing is kept then */
-  }
+  const orphans = orphansOf(owner, answerable)
   if (orphans.length === 0) return readDraft(owner, 0)
-  const text = [0, ...orphans.sort((a, b) => a - b)]
+  const text = [0, ...orphans]
     .map((id) => readDraft(owner, id))
     .filter(Boolean)
     .join('\n\n')
   if (writeDraft(owner, 0, text))
     for (const id of orphans) writeDraft(owner, id, '')
   return text
+}
+
+/** After posting: the text, and answers posted with it, are no longer kept. */
+export function dropDrafts(
+  owner: DraftOwner,
+  replyTo: number,
+  answerable: number[],
+  posted: string
+) {
+  writeDraft(owner, replyTo, '')
+  for (const id of orphansOf(owner, answerable))
+    if (posted.includes(readDraft(owner, id))) writeDraft(owner, id, '')
 }

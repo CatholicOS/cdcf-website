@@ -104,12 +104,14 @@ export const write = async (root: ParentNode, text: string) => {
   await press(root, 'Post')
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   answers.length = 0
   server.mockClear()
   vi.stubGlobal('fetch', server)
   sessionStorage.clear()
   window.location.hash = ''
+  // The browser tells of it a little later.
+  await settle()
   Element.prototype.scrollIntoView = vi.fn()
 })
 afterEach(() => {
