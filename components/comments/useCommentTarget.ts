@@ -3,6 +3,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { scrollAndFlash } from '@/lib/scroll-flash'
 
+/** Whether a click opens the link in another tab or window, or saves it. */
+const opensElsewhere = (event: MouseEvent, link: HTMLAnchorElement) =>
+  event.ctrlKey ||
+  event.metaKey ||
+  event.shiftKey ||
+  event.altKey ||
+  !['', '_self'].includes(link.target)
+
 const named = () => /^#(comment-\d+)$/.exec(window.location.hash)?.[1] ?? null
 
 /**
@@ -54,7 +62,9 @@ export function useCommentTarget(
     // The browser says nothing when a notice is followed that is open already.
     const onClick = (event: MouseEvent) => {
       const link = (event.target as Element).closest('a')
-      if (link?.href === window.location.href && named()) void follow()
+      if (link?.href !== window.location.href || !named()) return
+      // `defaultPrevented` says nothing: the website's own links always set it.
+      if (!opensElsewhere(event, link)) void follow()
     }
     window.addEventListener('hashchange', onHashChange)
     document.addEventListener('click', onClick)

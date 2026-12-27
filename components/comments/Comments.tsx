@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 import {
-  dropDrafts,
+  type Gathered,
   gatherDrafts,
+  keepNew,
   readDraft,
   writeDraft,
 } from '@/lib/comment-drafts'
@@ -68,6 +69,18 @@ export default function Comments({ postId }: { postId: number }) {
 
   const account = data?.account ?? ''
   const drafts = { account, post: postId }
+  /** The answers in the form for a new comment that are also kept apart. */
+  const gathered = useRef<Gathered>(new Map())
+  const startText = () => {
+    if (replyTo) return readDraft(drafts, replyTo)
+    const start = gatherDrafts(drafts, answerable)
+    gathered.current = start.gathered
+    return start.text
+  }
+  const keep = (text: string) => {
+    if (replyTo) writeDraft(drafts, replyTo, text)
+    else keepNew(drafts, text, gathered.current)
+  }
   const send = (url: string, init: RequestInit) =>
     run(url, asAccount(account, init))
   const answer = (id: number) => {
@@ -98,7 +111,7 @@ export default function Comments({ postId }: { postId: number }) {
     )
     setPosting(false)
     if (result.ok) {
-      dropDrafts(drafts, replyTo, answerable, text)
+      keep('')
       const added = result.data.comments.find((c) => c.id === result.data.added)
       setMessage(added?.waiting ? t('sentForApproval') : t('published'))
       setFocus(`comment-${result.data.added}`)
@@ -160,12 +173,8 @@ export default function Comments({ postId }: { postId: number }) {
     ) : (
       <CommentForm
         key={`${account}-${replyTo}`}
-        startText={() =>
-          replyTo
-            ? readDraft(drafts, replyTo)
-            : gatherDrafts(drafts, answerable)
-        }
-        onKeep={(text) => writeDraft(drafts, replyTo, text)}
+        startText={startText}
+        onKeep={keep}
         textId={textId(replyTo)}
         label={label}
         hint={data?.can.moderate ? undefined : t('hint')}

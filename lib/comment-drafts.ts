@@ -50,31 +50,36 @@ function orphansOf(owner: DraftOwner, answerable: number[]): number[] {
   }
 }
 
+/** Answers whose text is in the form for a new comment, by comment answered. */
+export type Gathered = Map<number, string>
+
+/**
+ * Keep the text of the form for a new comment, or none once it is posted. The
+ * answers gathered in it are then no longer kept by themselves, unless they
+ * were written anew.
+ */
+export function keepNew(owner: DraftOwner, text: string, gathered: Gathered) {
+  if (!writeDraft(owner, 0, text)) return
+  for (const [id, answer] of gathered)
+    if (readDraft(owner, id) === answer) writeDraft(owner, id, '')
+  gathered.clear()
+}
+
 /**
  * The text for a new comment, and after it those of answers to comments that
  * can't be answered any more, which are kept with it from now on. Where there is
- * no room for that, they stay where they are.
+ * no room for that, they stay where they are, and in `gathered`.
  */
-export function gatherDrafts(owner: DraftOwner, answerable: number[]): string {
-  const orphans = orphansOf(owner, answerable)
-  if (orphans.length === 0) return readDraft(owner, 0)
-  const text = [0, ...orphans]
-    .map((id) => readDraft(owner, id))
-    .filter(Boolean)
-    .join('\n\n')
-  if (writeDraft(owner, 0, text))
-    for (const id of orphans) writeDraft(owner, id, '')
-  return text
-}
-
-/** After posting: the text, and answers posted with it, are no longer kept. */
-export function dropDrafts(
+export function gatherDrafts(
   owner: DraftOwner,
-  replyTo: number,
-  answerable: number[],
-  posted: string
-) {
-  writeDraft(owner, replyTo, '')
-  for (const id of orphansOf(owner, answerable))
-    if (posted.includes(readDraft(owner, id))) writeDraft(owner, id, '')
+  answerable: number[]
+): { text: string; gathered: Gathered } {
+  const gathered: Gathered = new Map(
+    orphansOf(owner, answerable).map((id) => [id, readDraft(owner, id)])
+  )
+  const own = readDraft(owner, 0)
+  if (gathered.size === 0) return { text: own, gathered }
+  const text = [own, ...gathered.values()].filter(Boolean).join('\n\n')
+  keepNew(owner, text, gathered)
+  return { text, gathered }
 }

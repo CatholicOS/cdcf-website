@@ -324,6 +324,56 @@ describe('arriving from a notice', () => {
     expect(status(root)).toBe('')
   })
 
+  /** Click a link to the address that is open already. */
+  const clickNotice = async (
+    how: MouseEventInit,
+    set: (link: HTMLAnchorElement) => void = () => {}
+  ) => {
+    const link = document.createElement('a')
+    link.href = window.location.href
+    set(link)
+    document.body.append(link)
+    const event = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      ...how,
+    })
+    act(() => void link.dispatchEvent(event))
+    await settle()
+    link.remove()
+  }
+
+  it.each<[string, MouseEventInit, string]>([
+    ['Ctrl', { ctrlKey: true }, ''],
+    ['Cmd', { metaKey: true }, ''],
+    ['Shift', { shiftKey: true }, ''],
+    ['Alt', { altKey: true }, ''],
+    ['a target', {}, '_blank'],
+  ])('stays when a notice opens elsewhere (%s)', async (_, how, target) => {
+    window.location.hash = '#comment-1'
+    await settle()
+    says(talk([comment({ id: 1 })]))
+    await show()
+    expect(scrolled()).toEqual(['comment-1'])
+    await clickNotice(how, (link) => {
+      link.target = target
+      // Nothing is to be opened here.
+      link.addEventListener('click', (event) => event.preventDefault())
+    })
+    expect(scrolled()).toEqual(['comment-1'])
+  })
+
+  it("goes there again by the website's own links, which stop the browser", async () => {
+    window.location.hash = '#comment-1'
+    await settle()
+    says(talk([comment({ id: 1 })]))
+    await show()
+    await clickNotice({}, (link) =>
+      link.addEventListener('click', (event) => event.preventDefault())
+    )
+    expect(scrolled()).toEqual(['comment-1', 'comment-1'])
+  })
+
   it('does not light up a comment that the reader has left', async () => {
     says(talk([comment({ id: 1 })]))
     const root = await show()
