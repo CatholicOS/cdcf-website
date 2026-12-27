@@ -2,9 +2,7 @@
 
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { asAccount, COMMENT_TIMEOUT_MS } from '@/lib/comments'
-import { deadline } from '@/lib/deadline'
-import { jsonInit, reviewFetch } from '@/lib/review-client'
+import type { ReviewResult } from '@/lib/review-client'
 import {
   CommentError,
   type CommentErrorKey,
@@ -13,11 +11,11 @@ import {
 
 /** For an account still named by its email address: the name to show instead. */
 export function NameForm({
-  account,
+  onSave,
   onSaved,
   onAccountChanged,
 }: {
-  account: string
+  onSave: (name: string) => Promise<ReviewResult<unknown>>
   onSaved: () => void
   onAccountChanged: () => void
 }) {
@@ -32,13 +30,7 @@ export function NameForm({
     if (busy.current) return
     busy.current = true
     setError(null)
-    const result = await reviewFetch(
-      '/api/me/public-name',
-      asAccount(account, {
-        ...jsonInit('PUT', { name }),
-        signal: deadline(COMMENT_TIMEOUT_MS),
-      })
-    )
+    const result = await onSave(name)
     busy.current = false
     // Named meanwhile, as in another tab: that will do.
     if (result.ok || result.code === 'name_already_set') onSaved()

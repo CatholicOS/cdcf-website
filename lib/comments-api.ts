@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import type { Session } from 'next-auth'
 import { getAccessToken } from '@/lib/auth-utils'
 import type { CommentAction, Conversation } from '@/lib/comments'
-import { wpRequest } from '@/lib/review-api'
+import { ReviewApiError, wpRequest } from '@/lib/review-api'
 
 /**
  * The token's own name for the account, which stays when its email address
@@ -39,7 +39,10 @@ async function conversation(
   path: string,
   options: Parameters<typeof wpRequest>[2]
 ): Promise<Conversation> {
-  const answer = await wpRequest<Conversation>(session, path, options)
+  const answer = await wpRequest<Conversation | null>(session, path, options)
+  // As when the body could not be read: whether it was done is not known.
+  if (!Array.isArray(answer?.comments))
+    throw new ReviewApiError('No conversation in the answer', 502)
   return { ...answer, account: accountOf(session) }
 }
 

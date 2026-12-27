@@ -78,6 +78,22 @@ describe('when the server does not answer', () => {
     expect(area(root)).not.toBeNull()
   })
 
+  it('shows what was decided although the name was refused after it', async () => {
+    const more = { ...moderator, name_needed: true }
+    says(talk([comment({ id: 1, waiting: true })], more))
+    const root = await show()
+    const decided = held()
+    await press(root, 'Approve')
+    answers.length = 0
+    says({ error: 'invalid_name' }, 400)
+    says(talk([comment({ id: 1 })], more))
+    typeInto(root.querySelector('input'), 'R')
+    await press(root, 'Save name')
+    await decided(talk([comment({ id: 1 })], more))
+    expect(buttonByText(root, 'Approve')).toBeUndefined()
+    expect(root.querySelector('[role="alert"]')).not.toBeNull()
+  })
+
   it('gives up on a name, which can then be sent again', async () => {
     says(talk([], { name_needed: true }))
     const root = await show()
@@ -93,6 +109,7 @@ describe('when the server does not answer', () => {
 
   it.each([
     ['cannot be read', () => new Response('{"comm')],
+    ['holds no comments', () => Response.json({ account: 'rita' })],
     ['is an error', () => Response.json({ error: 'odd' }, { status: 502 })],
   ])(
     'shows whether the comment arrived when the answer %s',
@@ -165,10 +182,30 @@ describe('when another account has signed in meanwhile', () => {
     await press(root, 'Save name')
     const again = held()
     await refused({ error: 'account_changed' }, 409)
+    answers.length = 0
+    says(talk([comment({ id: 2 })], { account: 'ann' }))
     await early(talk([comment({ id: 1 })]))
     expect(root.querySelector('#comment-1')).toBeNull()
-    await again(talk([comment({ id: 2 })], { account: 'ann' }))
-    expect(root.querySelector('#comment-2')).not.toBeNull()
+    await again({ error: 'odd' }, 502)
+    expect(root.querySelector('#comment-1')).toBeNull()
+  })
+
+  it('is not undone by a decision made before', async () => {
+    const more = { ...moderator, name_needed: true }
+    says(talk([comment({ id: 1, waiting: true }), comment({ id: 2 })], more))
+    const root = await show()
+    const decided = held()
+    await press(root, 'Approve')
+    answers.length = 0
+    says({ error: 'account_changed' }, 409)
+    says({ error: 'odd' }, 502)
+    typeInto(root.querySelector('input'), 'Rita')
+    await press(root, 'Save name')
+    await decided(talk([comment({ id: 1 }), comment({ id: 2 })], more))
+    const methods = requests().map(([method]) => method)
+    expect(methods.slice(0, 4)).toEqual(['GET', 'POST', 'PUT', 'GET'])
+    expect(root.querySelector('#comment-2')).toBeNull()
+    expect(status(root)).toContain(changed)
   })
 
   it('gives nobody the name', async () => {

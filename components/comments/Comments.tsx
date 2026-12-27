@@ -35,7 +35,14 @@ const replyId = (id: number) => `answer-comment-${id}`
  */
 export default function Comments({ postId }: { postId: number }) {
   const t = useTranslations('Comments')
-  const { data, failed, load, change: ask, forget } = useConversation(postId)
+  const {
+    data,
+    failed,
+    load,
+    change: ask,
+    saveName,
+    forget,
+  } = useConversation(postId)
   /** The comment chosen to be answered; 0 while none is. */
   const [chosen, setReplyTo] = useState(0)
   const [posting, setPosting] = useState(false)
@@ -168,7 +175,9 @@ export default function Comments({ postId }: { postId: number }) {
     data?.name_needed ? (
       <NameForm
         key={account}
-        account={account}
+        onSave={(name) =>
+          saveName(asAccount(account, jsonInit('PUT', { name })))
+        }
         onSaved={() => void nameSaved()}
         onAccountChanged={() => void accountChanged()}
       />

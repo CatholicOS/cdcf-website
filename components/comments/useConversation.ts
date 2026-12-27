@@ -19,7 +19,7 @@ async function request(
   })
   if (!result.ok) return result
   const { data } = result
-  return data
+  return Array.isArray(data?.comments)
     ? { ok: true, data }
     : { ok: false, status: 0, errorKey: 'generic' }
 }
@@ -62,34 +62,51 @@ export function useConversation(postId: number) {
     setData(result.data)
   }, [postId])
 
-  const change = useCallback(
-    (url: string, init: RequestInit): Promise<ReviewResult<Conversation>> => {
+  /** Make a change once those asked for before have been answered. */
+  const inTurn = useCallback(
+    <T>(make: (last: () => boolean) => Promise<T>): Promise<T> => {
       const number = ++changes.current
-      const make = async () => {
-        const result = await request(url, init)
-        const last = number === changes.current
-        if (result.ok) unshown.current = !last
-        if (result.ok && last) {
-          setData(result.data)
-          setFailed(false)
-        } else if (last && unshown.current) void load()
+      const last = () => number === changes.current
+      const made = lastChange.current.then(async () => {
+        const result = await make(last)
+        if (last() && unshown.current) void load()
         return result
-      }
-      const made = lastChange.current.then(make)
+      })
       lastChange.current = made
       return made
     },
     [load]
   )
 
-  /**
-   * Show it no more, as it was another account's, nor what is being loaded
-   * now; only a later load shows it again.
-   */
-  const forget = useCallback(() => {
-    loaded.current = loads.current + 1
-    setData(null)
-  }, [])
+  const change = useCallback(
+    (url: string, init: RequestInit) =>
+      inTurn(async (last) => {
+        const result = await request(url, init)
+        if (!result.ok) return result
+        unshown.current = !last()
+        if (last()) {
+          setData(result.data)
+          setFailed(false)
+        }
+        return result
+      }),
+    [inTurn]
+  )
 
-  return { data, failed, load, change, forget }
+  /** Its answer is no conversation: that is to be loaded afterwards. */
+  const saveName = useCallback(
+    (init: RequestInit) =>
+      inTurn(() =>
+        reviewFetch<unknown>('/api/me/public-name', {
+          ...init,
+          signal: deadline(COMMENT_TIMEOUT_MS),
+        })
+      ),
+    [inTurn]
+  )
+
+  /** Show it no more, as it was another account's. */
+  const forget = useCallback(() => setData(null), [])
+
+  return { data, failed, load, change, saveName, forget }
 }

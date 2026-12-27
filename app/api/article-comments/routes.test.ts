@@ -191,3 +191,14 @@ describe('writing', () => {
     expect((await response.json()).error).toBe('too_fast')
   })
 })
+
+describe('an answer of WordPress without a conversation', () => {
+  it.each([
+    ['unreadable', () => new Response('{"comm')],
+    ['empty', () => Response.json({})],
+  ])('is an error, not one (%s)', async (_, body) => {
+    wp.mockImplementation(async () => body())
+    expect((await GET(request(), at('5'))).status).toBe(502)
+    expect((await POST(request({ text: 'Hi' }), at('5'))).status).toBe(502)
+  })
+})
