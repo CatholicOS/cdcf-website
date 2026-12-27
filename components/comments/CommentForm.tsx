@@ -7,6 +7,7 @@ import {
   CommentError,
   type CommentErrorKey,
   commentErrorKey,
+  unconfirmed,
 } from './CommentError'
 
 export type PostResult =
@@ -60,6 +61,7 @@ export function CommentForm({
     const result = await onPost(text)
     busy.current = false
     if (result.ok) setText('')
+    else if (unconfirmed(result.status)) setError('unconfirmed')
     else setError(commentErrorKey(result.status, result.code))
   }
 

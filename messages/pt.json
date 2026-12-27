@@ -791,6 +791,7 @@
     },
     "errors": {
       "generic": "Não funcionou. Tente novamente.",
+      "unconfirmed": "Não podemos confirmar que o comentário chegou. Antes de o enviar novamente, verifique se já aparece.",
       "expired": "A sua sessão expirou. O que escreveu foi guardado.",
       "empty_comment": "Escreva primeiro alguma coisa.",
       "comment_too_long": "O comentário é demasiado longo: no máximo {max} caracteres.",

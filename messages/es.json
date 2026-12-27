@@ -791,6 +791,7 @@
     },
     "errors": {
       "generic": "No ha funcionado. Inténtalo de nuevo.",
+      "unconfirmed": "No podemos confirmar que el comentario haya llegado. Antes de enviarlo de nuevo, comprueba si ya aparece.",
       "expired": "Tu sesión ha caducado. Lo que has escrito se conserva.",
       "empty_comment": "Escribe algo primero.",
       "comment_too_long": "El comentario es demasiado largo: como máximo {max} caracteres.",

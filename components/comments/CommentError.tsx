@@ -14,7 +14,11 @@ const KNOWN = [
   'already_decided',
   'invalid_name',
 ] as const
-export type CommentErrorKey = (typeof KNOWN)[number] | 'expired' | 'generic'
+export type CommentErrorKey =
+  (typeof KNOWN)[number] | 'expired' | 'unconfirmed' | 'generic'
+
+/** Whether the request may have been carried out all the same. */
+export const unconfirmed = (status: number) => status === 0 || status >= 500
 
 export function commentErrorKey(
   status: number,

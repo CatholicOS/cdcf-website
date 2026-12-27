@@ -791,6 +791,7 @@
     },
     "errors": {
       "generic": "Das hat nicht geklappt. Versuchen Sie es erneut.",
+      "unconfirmed": "Wir können nicht bestätigen, dass Ihr Kommentar angekommen ist. Prüfen Sie, ob er schon da ist, bevor Sie ihn erneut senden.",
       "expired": "Ihre Sitzung ist abgelaufen. Ihr Text bleibt erhalten.",
       "empty_comment": "Schreiben Sie zuerst etwas.",
       "comment_too_long": "Der Kommentar ist zu lang: höchstens {max} Zeichen.",

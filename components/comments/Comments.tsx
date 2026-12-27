@@ -17,6 +17,7 @@ import {
   CommentError,
   type CommentErrorKey,
   commentErrorKey,
+  unconfirmed,
 } from './CommentError'
 import { CommentForm, type PostResult } from './CommentForm'
 import { CommentItem } from './CommentItem'
@@ -127,7 +128,7 @@ export default function Comments({ postId }: { postId: number }) {
       // The form gives way to what is now the case; its text is kept.
       if (result.code !== 'name_needed') setMessage(t(`errors.${result.code}`))
       await load()
-    }
+    } else if (unconfirmed(result.status)) void load()
     return result
   }
 

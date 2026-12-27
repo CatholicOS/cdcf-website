@@ -82,8 +82,14 @@ export function useConversation(postId: number) {
     [load]
   )
 
-  /** Show it no more, as it was another account's. */
-  const forget = useCallback(() => setData(null), [])
+  /**
+   * Show it no more, as it was another account's, nor what is being loaded
+   * now; only a later load shows it again.
+   */
+  const forget = useCallback(() => {
+    loaded.current = loads.current + 1
+    setData(null)
+  }, [])
 
   return { data, failed, load, change, forget }
 }

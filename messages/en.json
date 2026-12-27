@@ -791,6 +791,7 @@
     },
     "errors": {
       "generic": "That did not work. Try again.",
+      "unconfirmed": "We could not confirm that your comment arrived. Check whether it is there before sending it again.",
       "expired": "Your session has expired. What you wrote is kept.",
       "empty_comment": "Write something first.",
       "comment_too_long": "The comment is too long: at most {max} characters.",

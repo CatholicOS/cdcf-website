@@ -791,6 +791,7 @@
     },
     "errors": {
       "generic": "Cela n’a pas fonctionné. Réessayez.",
+      "unconfirmed": "Nous ne pouvons pas confirmer que votre commentaire est arrivé. Avant de l’envoyer à nouveau, vérifiez s’il est déjà là.",
       "expired": "Votre session a expiré. Votre texte est conservé.",
       "empty_comment": "Écrivez d’abord quelque chose.",
       "comment_too_long": "Le commentaire est trop long : {max} caractères au maximum.",
