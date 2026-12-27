@@ -34,7 +34,7 @@ const replyId = (id: number) => `answer-comment-${id}`
  */
 export default function Comments({ postId }: { postId: number }) {
   const t = useTranslations('Comments')
-  const { data, failed, load, run } = useConversation(postId)
+  const { data, failed, load, change: ask } = useConversation(postId)
   /** The comment chosen to be answered; 0 while none is. */
   const [chosen, setReplyTo] = useState(0)
   const [posting, setPosting] = useState(false)
@@ -44,12 +44,8 @@ export default function Comments({ postId }: { postId: number }) {
     .filter((c) => !c.deleted && !c.waiting)
     .map((c) => c.id)
   const replyTo = posting || answerable.includes(chosen) ? chosen : 0
-  /** What is said, and to whom if to one account only. */
-  const [said, setSaid] = useState({ text: '', to: '' })
-  const setMessage = useCallback(
-    (text: string, to = '') => setSaid({ text, to }),
-    []
-  )
+  const account = data?.account ?? ''
+  const [message, setMessage] = useState('')
   const [problem, setProblem] = useState<{
     id: number
     error: CommentErrorKey
@@ -68,12 +64,10 @@ export default function Comments({ postId }: { postId: number }) {
   const onArrival = useCallback(
     (found: boolean) =>
       setMessage(found ? '' : visitor ? t('notPublic') : t('gone')),
-    [t, visitor, setMessage]
+    [t, visitor]
   )
   useCommentTarget(data !== null && !failed, load, onArrival)
 
-  const account = data?.account ?? ''
-  const message = said.to && account && said.to !== account ? '' : said.text
   const drafts = { account, post: postId }
   /** The answers in the form for a new comment that are also kept apart. */
   const gathered = useRef<Gathered>(new Map())
@@ -88,7 +82,7 @@ export default function Comments({ postId }: { postId: number }) {
     else keepNew(drafts, text, gathered.current)
   }
   const send = (url: string, init: RequestInit) =>
-    run(url, asAccount(account, init))
+    ask(url, asAccount(account, init))
   const answer = (id: number) => {
     setMessage('')
     setReplyTo(id)
@@ -119,10 +113,7 @@ export default function Comments({ postId }: { postId: number }) {
     if (result.ok) {
       keep('')
       const added = result.data.comments.find((c) => c.id === result.data.added)
-      setMessage(
-        added?.waiting ? t('sentForApproval') : t('published'),
-        account
-      )
+      setMessage(added?.waiting ? t('sentForApproval') : t('published'))
       setFocus(`comment-${result.data.added}`)
       setReplyTo(0)
     } else if (result.code === 'account_changed') {
@@ -150,7 +141,7 @@ export default function Comments({ postId }: { postId: number }) {
             jsonInit('POST', { action: what })
           )
     if (result.ok) {
-      setMessage(t(`done.${what}`), account)
+      setMessage(t(`done.${what}`))
     } else if (result.code === 'account_changed') {
       return accountChanged()
     } else {

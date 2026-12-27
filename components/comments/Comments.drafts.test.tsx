@@ -137,7 +137,7 @@ describe('when the browser has little room left', () => {
     await sent(talk([comment({ id: 8 })], { added: 8 }), 201)
     // Now Ann's, who has posted nothing.
     expect(area(root)?.value).toBe('')
-    expect(status(root)).toBe('')
+    expect(status(root)).toBe('This comment is no longer there.')
     expect(sessionStorage.length).toBe(0)
     unmount()
     answers.length = 0

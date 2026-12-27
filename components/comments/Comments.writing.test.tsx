@@ -139,21 +139,6 @@ describe('writing', () => {
     expect(document.activeElement?.id).toBe('comment-8')
   })
 
-  it('shows a comment although an older conversation comes last', async () => {
-    says(talk())
-    const root = await show()
-    const sent = held()
-    await write(root, 'Hello')
-    const loaded = held()
-    await follow('#comment-7')
-    const both = talk([comment({ id: 8 })])
-    answers.length = 0
-    says(both)
-    await sent({ ...both, added: 8 })
-    await loaded(talk())
-    expect(root.querySelector('#comment-8')).not.toBeNull()
-  })
-
   it('works when nothing can be stored', async () => {
     vi.stubGlobal('sessionStorage', {
       getItem: () => {
@@ -313,24 +298,77 @@ describe('while a comment is sent', () => {
     answers.length = 0
     says(talk())
     await follow('#comment-7')
-    expect(root.querySelector('#comment-1')).toBeNull()
     await sent(talk([comment({ id: 8 })], { added: 8 }))
+    expect(root.querySelector('#comment-1')).toBeNull()
     expect(area(root)?.value).toBe('')
     expect(sessionStorage.length).toBe(0)
   })
 
-  it('forgets that loading failed when it has been made good', async () => {
+  it('stays at its comment, although it was being loaded again before', async () => {
     says(talk())
     const root = await show()
+    const early = held()
+    await follow('#comment-7')
     const sent = held()
     await write(root, 'Hello')
-    const loaded = held()
+    const both = talk([comment({ id: 8 })])
+    await sent({ ...both, added: 8 }, 201)
+    expect(document.activeElement?.id).toBe('comment-8')
+    const again = held()
+    await early(talk())
+    expect(root.querySelector('#comment-8')).not.toBeNull()
+    await again(both)
+    expect(document.activeElement?.id).toBe('comment-8')
+  })
+
+  it('goes to a comment followed meanwhile, also when another one signed in', async () => {
+    says(talk([comment({ id: 1 })]))
+    const root = await show()
+    await press(root, 'Reply')
+    const sent = held()
+    await write(root, 'Mine')
+    answers.length = 0
+    says(talk([comment({ id: 7 })], { account: 'ann' }))
+    await follow('#comment-7')
+    expect(status(root)).toBe('')
+    expect(root.querySelector('#comment-1 textarea')).not.toBeNull()
+    await sent({ error: 'odd' }, 500)
+    expect(status(root)).toBe('')
+    expect(document.activeElement?.id).toBe('comment-7')
+    expect(Object.values(sessionStorage)).toEqual(['Mine'])
+  })
+
+  it('is followed by what was decided before and after', async () => {
+    says(talk([comment({ id: 1, mine: true })]))
+    const root = await show()
+    await press(root, 'Delete')
+    const deleted = held()
+    await press(root, 'Delete')
+    await press(root, 'Reply')
+    await write(root, 'Mine')
+    // One after the other, and the form stays until its own turn is over.
+    expect(requests()).toHaveLength(2)
+    const sent = held()
+    await deleted(talk())
+    expect(requests()).toHaveLength(3)
+    expect(root.querySelector('#comment-1 textarea')).not.toBeNull()
+    answers.length = 0
+    says(talk())
+    await sent({ error: 'odd' }, 500)
+    expect(root.querySelector('#comment-1')).toBeNull()
+    expect(area(root)?.value).toBe('Mine')
+  })
+
+  it('tries again when loading failed meanwhile', async () => {
+    says(talk())
+    const root = await show()
+    const early = held()
     await follow('#comment-7')
     const both = talk([comment({ id: 8 })])
     answers.length = 0
-    says(both)
-    await sent({ ...both, added: 8 })
-    await loaded({ error: 'x' }, 502)
+    says({ ...both, added: 8 })
+    await write(root, 'Hello')
+    await early({ error: 'x' }, 502)
     expect(root.querySelector('#comment-8')).not.toBeNull()
     expect(root.querySelector('[role="alert"]')).toBeNull()
   })
