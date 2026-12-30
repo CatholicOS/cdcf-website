@@ -57,7 +57,7 @@ final class WriteRightsTest extends TestCase
         return [
             'relationship'       => ['cdcf_may_update_relationship', ['post_id' => 10], ['edit_post:10']],
             'project status'     => ['cdcf_may_update_project_status', ['post_id' => 10], ['edit_post:10', 'edit_post:11']],
-            'linked posts'       => ['cdcf_may_link_translations', ['translations' => ['en' => 10, 'it' => 12]], ['edit_post:10', 'edit_post:12']],
+            'linked posts'       => ['cdcf_may_link_translations', ['translations' => ['en' => 10, 'it' => 12]], ['edit_post:10', 'edit_post:11', 'edit_post:12']],
             'linked terms'       => ['cdcf_may_link_term_translations', ['taxonomy' => 'post_tag', 'translations' => ['en' => 3, 'it' => 4]], ['edit_term:3', 'edit_term:4']],
             'bio alone'          => ['cdcf_may_create_team_member', ['council' => ''], ['publish_team_member']],
             'bio in a council'   => ['cdcf_may_create_team_member', $member, ['publish_team_member', ...$page]],

@@ -61,12 +61,20 @@ function cdcf_may_update_project_status(WP_REST_Request $request): bool {
 
 /**
  * Linking a bio to a council member's would pass for being that member, whose
- * rights follow all language versions of the bio.
+ * rights follow all language versions of the bio. The versions a post was linked
+ * with until now count too, as they are detached from it.
  */
 function cdcf_may_link_translations(WP_REST_Request $request): bool {
+    if (!current_user_can('edit_posts')) {
+        return false;
+    }
     $translations = $request['translations'];
-    return current_user_can('edit_posts')
-        && (!is_array($translations) || cdcf_may_edit_posts($translations));
+    foreach (is_array($translations) ? $translations : [] as $id) {
+        if (!cdcf_may_edit_posts(cdcf_post_versions((int) $id))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 function cdcf_may_link_term_translations(WP_REST_Request $request): bool {

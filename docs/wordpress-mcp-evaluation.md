@@ -106,8 +106,9 @@ abilities, then (if the adapter is installed) serves them at
 | `cdcf/create-post`                       | `wp_insert_post` (blog post draft)                         | `edit_posts`                |
 | `cdcf/create-user`                       | POST `/cdcf/v1/create-user` (allowlisted low-priv roles)   | `cdcf_create_limited_users` |
 
-The capability is the ability's own gate; abilities that change or link existing
-items also need the right over those items (§7).
+The capability is the ability's own gate; abilities that change existing items also
+need the right over those items (§7). For a relationship field that is the item
+holding the field, not the items it lists.
 
 Each ability declares a JSON input schema and a capability gate; the adapter
 exposes only abilities flagged `meta.mcp.public => true`. The plugin degrades
