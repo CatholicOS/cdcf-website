@@ -36,6 +36,40 @@ describe('SubmissionCard date line', () => {
     expect(t).not.toContain('Submitted')
   })
 
+  it('shows the translation into the reader’s language, and the original', () => {
+    const r = renderDom(
+      <SubmissionCard
+        project={{
+          ...project('submission'),
+          title: 'Progetto',
+          content: 'Testo',
+          language: 'it',
+          translations: { en: { title: 'Project', content: 'Text' } },
+        }}
+      />
+    )
+    unmount = r.unmount
+    expect(r.container.querySelector('h1')?.textContent).toBe('Project')
+    const details = r.container.querySelector('details')
+    expect(details?.querySelector('summary')?.textContent).toBe(
+      'Translated automatically from Italian. Show the original'
+    )
+    expect(details?.querySelector('[lang=it]')?.textContent).toBe(
+      'ProgettoTesto'
+    )
+  })
+
+  it('shows the original alone when there is no translation to show', () => {
+    const r = renderDom(
+      <SubmissionCard
+        project={{ ...project('submission'), language: 'it', translations: {} }}
+      />
+    )
+    unmount = r.unmount
+    expect(r.container.querySelector('h1')?.textContent).toBe('Foo')
+    expect(r.container.querySelector('details')).toBeNull()
+  })
+
   it('says Submitted for a submission', () => {
     expect(text('submission')).toContain('Submitted March 4, 2026')
   })

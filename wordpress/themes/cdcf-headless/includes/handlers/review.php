@@ -261,6 +261,7 @@ function cdcf_rest_review_get_project(WP_REST_Request $request) {
         'id'             => $pid,
         'title'          => (string) $post->post_title,
         'content'        => (string) $post->post_content,
+        'translations'   => (object) cdcf_review_translations($post),
         'post_type'      => (string) $post->post_type,
         'post_status'    => (string) $post->post_status,
         'stage'          => $stage,

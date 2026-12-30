@@ -98,3 +98,19 @@ describe.each(routes)('POST /api/$path', (route) => {
     )
   })
 })
+
+it.each(['submit-project', 'refer-community-project'])(
+  '%s says that the notice about translation was shown only when it was',
+  async (path) => {
+    const { POST } =
+      await routes[routes.findIndex((r) => r.path === path)].load()
+    await POST(post(path, '203.0.113.9'))
+    const shown = { ...JSON.parse(body), translation_notice: true }
+    await POST(post(path, '203.0.113.9', JSON.stringify(shown)))
+
+    const sent = fetchMock.mock.calls.map(
+      ([, init]) => JSON.parse(init.body).translation_notice
+    )
+    expect(sent).toEqual([false, true])
+  }
+)

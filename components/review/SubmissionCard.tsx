@@ -1,4 +1,4 @@
-import { useFormatter, useTranslations } from 'next-intl'
+import { useFormatter, useLocale, useTranslations } from 'next-intl'
 import type { ReviewProject } from '@/lib/review-types'
 import { parseWpGmt, safeHttpUrl } from '@/lib/review-ui'
 
@@ -21,7 +21,10 @@ function SubmittedLink({ url, className }: { url: string; className: string }) {
 export function SubmissionCard({ project }: { project: ReviewProject }) {
   const t = useTranslations('Review')
   const format = useFormatter()
+  const locale = useLocale()
   const { fields, submitter } = project
+  const translation =
+    locale === project.language ? undefined : project.translations?.[locale]
   return (
     <section className="cdcf-card space-y-4">
       <div className="space-y-1">
@@ -30,7 +33,9 @@ export function SubmissionCard({ project }: { project: ReviewProject }) {
             ? t('referralBadge')
             : t('submission.heading')}
         </p>
-        <h1 className="cdcf-heading text-3xl">{project.title}</h1>
+        <h1 className="cdcf-heading text-3xl">
+          {translation?.title ?? project.title}
+        </h1>
         <p className="text-xs text-gray-500">
           {t(project.kind === 'referral' ? 'referredOn' : 'submittedOn', {
             date: format.dateTime(parseWpGmt(project.submitted_at), {
@@ -41,7 +46,22 @@ export function SubmissionCard({ project }: { project: ReviewProject }) {
         </p>
       </div>
       {/* Public submission text: shown as plain text, never as HTML. */}
-      <p className="whitespace-pre-line text-gray-800">{project.content}</p>
+      <p className="whitespace-pre-line text-gray-800">
+        {translation?.content ?? project.content}
+      </p>
+      {translation && (
+        <details className="rounded-md bg-gray-50 p-3 text-sm">
+          <summary className="cursor-pointer text-gray-600">
+            {t('submission.translated', { language: project.language })}
+          </summary>
+          <div lang={project.language} className="mt-3 space-y-2">
+            <p className="font-medium">{project.title}</p>
+            <p className="whitespace-pre-line text-gray-800">
+              {project.content}
+            </p>
+          </div>
+        </details>
+      )}
       <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
         {fields.category && (
           <div>

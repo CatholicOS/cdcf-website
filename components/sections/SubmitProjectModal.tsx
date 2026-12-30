@@ -135,6 +135,8 @@ export default function SubmitProjectModal({
           repo_urls: formData.repoUrls,
           tags: formData.tags,
           verification_code: verificationCode,
+          // This form shows the notice about translation.
+          translation_notice: true,
           elapsed_ms: Date.now() - openedAtRef.current,
         }),
       })
@@ -552,6 +554,7 @@ export default function SubmitProjectModal({
                     defaultValue={formData.fields.description}
                     placeholder={t('fieldDescriptionPlaceholder')}
                     className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-cdcf-gold focus:ring-1 focus:ring-cdcf-gold focus:outline-none"
+                    notice={tc('submissionTranslationNotice')}
                   />
                 </div>
 

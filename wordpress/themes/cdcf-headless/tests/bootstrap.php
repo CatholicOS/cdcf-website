@@ -299,6 +299,7 @@ require_once __DIR__ . '/../includes/review/member-email-strings.php';
 require_once __DIR__ . '/../includes/review/member-emails.php';
 require_once __DIR__ . '/../includes/review/decision.php';
 require_once __DIR__ . '/../includes/review/attachments.php';
+require_once __DIR__ . '/../includes/review/translation.php';
 require_once __DIR__ . '/../includes/handlers/review.php';
 require_once __DIR__ . '/../includes/activity/notifications.php';
 require_once __DIR__ . '/../includes/account-deletion.php';
@@ -382,6 +383,7 @@ require_once __DIR__ . '/stubs/PhpMailerSmtpStub.php';
 require_once __DIR__ . '/stubs/CommentConnectionResolver.php';
 require_once __DIR__ . '/../includes/job-attempts.php';
 require_once __DIR__ . '/../includes/review/email-job.php';
+require_once __DIR__ . '/../includes/review/translation-job.php';
 require_once __DIR__ . '/../includes/notices/notice-job.php';
 require_once __DIR__ . '/../includes/scheduled-publish-job.php';
 
