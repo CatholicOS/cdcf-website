@@ -13,7 +13,8 @@ if (defined('ABSPATH') === false) {
 }
 
 /**
- * Permission callback for both GET and POST /cdcf/v1/relationship.
+ * Permission callback for GET /cdcf/v1/relationship. Writing needs the right
+ * to edit the post: cdcf_may_update_relationship().
  */
 function cdcf_relationship_permission_check(): bool {
     return current_user_can('edit_posts');

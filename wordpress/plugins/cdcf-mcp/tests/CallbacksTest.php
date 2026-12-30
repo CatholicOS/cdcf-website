@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -18,6 +19,7 @@ final class CallbacksTest extends TestCase
     {
         parent::setUp();
         Monkey\setUp();
+        Functions\when('current_user_can')->justReturn(true);
     }
 
     protected function tearDown(): void
@@ -608,6 +610,58 @@ final class CallbacksTest extends TestCase
         $this->assertSame('Casey', $params['display_name']);
         $this->assertArrayNotHasKey('first_name', $params);
         $this->assertSame(88, $out['user_id']);
+    }
+
+    // ─── rights over the items changed ────────────────────────────
+
+    /** @return array<string, array{callable-string, array, string}> */
+    public static function changes(): array
+    {
+        return [
+            'bio'                => ['cdcf_mcp_cb_update_member_bio', ['post_id' => 10, 'content' => 'x', 'member_title' => 'x'], 'edit_post:10'],
+            'bio, retranslated'  => ['cdcf_mcp_cb_update_member_bio', ['post_id' => 10, 'content' => 'x', 'retranslate' => true], 'edit_post:11'],
+            'project text'       => ['cdcf_mcp_cb_update_project_description', ['post_id' => 10, 'content' => 'x'], 'edit_post:10'],
+            'project addresses'  => ['cdcf_mcp_cb_set_project_repos', ['project_id' => 10, 'project_url' => 'x'], 'edit_post:11'],
+            'featured image'     => ['cdcf_mcp_cb_set_featured_image', ['post_id' => 10, 'attachment_id' => 9], 'edit_post:10'],
+            'trash'              => ['cdcf_mcp_cb_delete_member', ['post_id' => 10], 'delete_post:10'],
+            'delete for good'    => ['cdcf_mcp_cb_delete_member', ['post_id' => 10, 'force' => true], 'delete_post:11'],
+        ];
+    }
+
+    /**
+     * Each ability is open to anyone who may write posts, so the callback
+     * itself must refuse, before it changes anything, an item or a language
+     * version of it that the caller may not change.
+     */
+    #[DataProvider('changes')]
+    public function test_an_item_the_caller_may_not_change_is_left_alone(string $callback, array $input, string $missing): void
+    {
+        $type = str_contains($callback, 'project') ? 'project' : 'team_member';
+        Functions\when('absint')->alias(static fn($v) => abs((int) $v));
+        Functions\when('is_wp_error')->alias(static fn($t) => $t instanceof WP_Error);
+        Functions\when('wp_kses_post')->returnArg();
+        Functions\when('sanitize_text_field')->returnArg();
+        Functions\when('esc_url_raw')->returnArg();
+        Functions\when('get_post')->justReturn((object) ['post_type' => $type]);
+        Functions\when('get_post_type')->justReturn('attachment');
+        Functions\when('pll_get_post_translations')->justReturn(['en' => 10, 'it' => 11]);
+        Functions\when('current_user_can')->alias(
+            static fn(string $cap, ...$args): bool => implode(':', [$cap, ...$args]) !== $missing
+        );
+        $changed = [];
+        foreach (['wp_update_post', 'update_field', 'set_post_thumbnail', 'wp_trash_post', 'wp_delete_post', 'cdcf_enqueue_translation'] as $write) {
+            Functions\when($write)->alias(function () use ($write, &$changed) {
+                $changed[] = $write;
+                return 1;
+            });
+        }
+
+        $out = $callback($input);
+
+        $this->assertSame([], $changed);
+        $this->assertInstanceOf(WP_Error::class, $out);
+        $this->assertSame('rest_forbidden', $out->get_error_code());
+        $this->assertSame(403, $out->get_error_data()['status']);
     }
 
     // ─── helpers ──────────────────────────────────────────────────

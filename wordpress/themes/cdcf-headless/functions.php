@@ -353,6 +353,7 @@ add_action('acf/init', 'cdcf_register_acf_rest_meta', 20);
 // Handler bodies live in includes/handlers/relationship.php so they
 // can be unit-tested in isolation (Brain Monkey + Mockery).
 
+require_once __DIR__ . '/includes/write-rights.php';
 require_once __DIR__ . '/includes/handlers/relationship.php';
 
 add_action('rest_api_init', function () {
@@ -369,7 +370,7 @@ add_action('rest_api_init', function () {
         [
             'methods'             => 'POST',
             'callback'            => 'cdcf_rest_update_relationship',
-            'permission_callback' => 'cdcf_relationship_permission_check',
+            'permission_callback' => 'cdcf_may_update_relationship',
             'args' => [
                 'post_id' => ['required' => true, 'type' => 'integer', 'sanitize_callback' => 'absint'],
                 'field'   => ['required' => true, 'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
@@ -390,9 +391,7 @@ add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/link-translations', [
         'methods'             => 'POST',
         'callback'            => 'cdcf_rest_link_translations',
-        'permission_callback' => function () {
-            return current_user_can('edit_posts');
-        },
+        'permission_callback' => 'cdcf_may_link_translations',
         'args' => [
             'translations' => [
                 'required'          => true,
@@ -417,9 +416,7 @@ add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/link-term-translations', [
         'methods'             => 'POST',
         'callback'            => 'cdcf_rest_link_term_translations',
-        'permission_callback' => function () {
-            return current_user_can('edit_posts');
-        },
+        'permission_callback' => 'cdcf_may_link_term_translations',
         'args' => [
             'taxonomy'     => [
                 'required'          => true,
@@ -449,9 +446,7 @@ add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/project-status', [
         'methods'             => 'POST',
         'callback'            => 'cdcf_rest_update_project_status',
-        'permission_callback' => function () {
-            return current_user_can('edit_posts');
-        },
+        'permission_callback' => 'cdcf_may_update_project_status',
         'args' => [
             'post_id' => ['required' => true, 'type' => 'integer', 'sanitize_callback' => 'absint'],
             'status'  => ['required' => true, 'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
@@ -478,9 +473,7 @@ add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/team-member', [
         'methods'             => 'POST',
         'callback'            => 'cdcf_rest_create_team_member',
-        'permission_callback' => function () {
-            return current_user_can('edit_posts');
-        },
+        'permission_callback' => 'cdcf_may_create_team_member',
         'args' => [
             'title'              => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
             'content'            => ['required' => true,  'type' => 'string'],
@@ -627,9 +620,7 @@ add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/community-channel', [
         'methods'             => 'POST',
         'callback'            => 'cdcf_rest_create_community_channel',
-        'permission_callback' => function () {
-            return current_user_can('edit_posts');
-        },
+        'permission_callback' => fn(): bool => cdcf_may_create_on_page('community_channel'),
         'args' => [
             'title'               => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
             'channel_description' => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_textarea_field'],
@@ -656,9 +647,7 @@ add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/local-group', [
         'methods'             => 'POST',
         'callback'            => 'cdcf_rest_create_local_group',
-        'permission_callback' => function () {
-            return current_user_can('edit_posts');
-        },
+        'permission_callback' => fn(): bool => cdcf_may_create_on_page('local_group'),
         'args' => [
             'title'             => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
             'group_description' => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_textarea_field'],
@@ -686,9 +675,7 @@ add_action('rest_api_init', function () {
     register_rest_route('cdcf/v1', '/academic-collaboration', [
         'methods'             => 'POST',
         'callback'            => 'cdcf_rest_create_academic_collaboration',
-        'permission_callback' => function () {
-            return current_user_can('edit_posts');
-        },
+        'permission_callback' => fn(): bool => cdcf_may_create_on_page('acad_collab'),
         'args' => [
             'title'              => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_text_field'],
             'collab_description' => ['required' => true,  'type' => 'string',  'sanitize_callback' => 'sanitize_textarea_field'],
