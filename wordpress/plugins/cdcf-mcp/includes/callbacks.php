@@ -172,6 +172,30 @@ function cdcf_mcp_cb_create_local_group(array $input) {
 }
 
 /**
+ * The refusal for a caller who may not `$capability` (edit_post, delete_post)
+ * each of these posts, or null. An ability's own gate only says that somebody
+ * may write posts of their own, so callbacks that change existing items
+ * themselves ask this before they change anything. Those that dispatch to a
+ * REST route leave it to the route.
+ */
+function cdcf_mcp_denied(string $capability, array $ids): ?WP_Error {
+    foreach ($ids as $id) {
+        if (!current_user_can($capability, (int) $id)) {
+            return new WP_Error('rest_forbidden', "You are not allowed to change post {$id}.", ['status' => 403]);
+        }
+    }
+    return null;
+}
+
+/** The post and all its language versions, in Polylang's order. */
+function cdcf_mcp_versions(int $post_id): array {
+    $ids = function_exists('pll_get_post_translations')
+        ? array_map('intval', array_values(pll_get_post_translations($post_id)))
+        : [];
+    return in_array($post_id, $ids, true) ? $ids : [...$ids, $post_id];
+}
+
+/**
  * Shared content updater for member bios / project descriptions.
  * Optionally re-enqueues translations of the edited source post.
  */
@@ -179,6 +203,12 @@ function cdcf_mcp_update_content(int $post_id, string $expected_type, array $inp
     $post = get_post($post_id);
     if (!$post || $post->post_type !== $expected_type) {
         return new WP_Error('invalid_post', "No {$expected_type} post found for id {$post_id}.", ['status' => 404]);
+    }
+
+    // Translating again replaces the text of the other versions.
+    $denied = cdcf_mcp_denied('edit_post', empty($input['retranslate']) ? [$post_id] : cdcf_mcp_versions($post_id));
+    if ($denied !== null) {
+        return $denied;
     }
 
     $update = ['ID' => $post_id];
@@ -249,17 +279,14 @@ function cdcf_mcp_cb_delete_member(array $input) {
 
     $force = !empty($input['force']);
 
-    $ids = [$post_id];
-    if (function_exists('pll_get_post_translations')) {
-        $ids = array_values(pll_get_post_translations($post_id));
-        if (!in_array($post_id, $ids, true)) {
-            $ids[] = $post_id;
-        }
+    $ids    = cdcf_mcp_versions($post_id);
+    $denied = cdcf_mcp_denied('delete_post', $ids);
+    if ($denied !== null) {
+        return $denied;
     }
 
     $deleted = [];
     foreach ($ids as $id) {
-        $id = (int) $id;
         $ok = $force ? wp_delete_post($id, true) : wp_trash_post($id);
         if ($ok) {
             $deleted[] = $id;
@@ -345,21 +372,19 @@ function cdcf_mcp_cb_set_project_repos(array $input) {
         return new WP_Error('invalid_input', 'Provide project_repo_url and/or project_url.', ['status' => 400]);
     }
 
-    $post_ids = [$project_id];
-    if (function_exists('pll_get_post_translations')) {
-        $post_ids = array_values(pll_get_post_translations($project_id));
-        if (!in_array($project_id, $post_ids, true)) {
-            $post_ids[] = $project_id;
-        }
+    $post_ids = cdcf_mcp_versions($project_id);
+    $denied   = cdcf_mcp_denied('edit_post', $post_ids);
+    if ($denied !== null) {
+        return $denied;
     }
 
     foreach ($post_ids as $pid) {
         foreach ($fields as $name => $val) {
-            update_field($name, $val, (int) $pid);
+            update_field($name, $val, $pid);
         }
     }
 
-    return ['success' => true, 'project_id' => $project_id, 'updated_posts' => array_map('intval', $post_ids), 'fields' => $fields];
+    return ['success' => true, 'project_id' => $project_id, 'updated_posts' => $post_ids, 'fields' => $fields];
 }
 
 /**
@@ -371,6 +396,10 @@ function cdcf_mcp_cb_set_featured_image(array $input) {
     $attachment_id = absint($input['attachment_id'] ?? 0);
     if (!get_post($post_id)) {
         return new WP_Error('invalid_post', "No post found for id {$post_id}.", ['status' => 404]);
+    }
+    $denied = cdcf_mcp_denied('edit_post', [$post_id]);
+    if ($denied !== null) {
+        return $denied;
     }
     if (!$attachment_id || get_post_type($attachment_id) !== 'attachment') {
         return new WP_Error('invalid_attachment', "id {$attachment_id} is not an attachment.", ['status' => 400]);

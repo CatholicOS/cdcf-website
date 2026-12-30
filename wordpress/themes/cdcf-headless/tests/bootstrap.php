@@ -261,6 +261,7 @@ require_once __DIR__ . '/../includes/translation-status.php';
 require_once __DIR__ . '/../includes/translation-origin.php';
 require_once __DIR__ . '/../includes/translation.php';
 require_once __DIR__ . '/../includes/frontend-permalinks.php';
+require_once __DIR__ . '/../includes/write-rights.php';
 require_once __DIR__ . '/../includes/handlers/relationship.php';
 require_once __DIR__ . '/../includes/handlers/team-member.php';
 require_once __DIR__ . '/../includes/handlers/community-channel.php';

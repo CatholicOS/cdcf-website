@@ -106,6 +106,10 @@ abilities, then (if the adapter is installed) serves them at
 | `cdcf/create-post`                       | `wp_insert_post` (blog post draft)                         | `edit_posts`                |
 | `cdcf/create-user`                       | POST `/cdcf/v1/create-user` (allowlisted low-priv roles)   | `cdcf_create_limited_users` |
 
+The capability is the ability's own gate; abilities that change existing items also
+need the right over those items (§7). For a relationship field that is the item
+holding the field, not the items it lists.
+
 Each ability declares a JSON input schema and a capability gate; the adapter
 exposes only abilities flagged `meta.mcp.public => true`. The plugin degrades
 gracefully — abilities still register without the adapter installed; the MCP
@@ -206,9 +210,13 @@ Risks and how they're handled:
    bump. This is the residual risk accepted in choosing to ship.
 3. **Privilege model — per-user, no shared bot.** The agent authenticates as a
    real WP user and inherits that user's capabilities, so each person connecting
-   with their own Application Password is naturally scoped by their role (an
-   Author can only create/edit their own posts; council/page abilities are
-   denied). **Operating rule: do not connect as an administrator** — an admin
+   with their own Application Password is scoped by their role (an Author can
+   only create/edit their own posts; council/page abilities are denied). The
+   ability's gate alone does not do that: it only asks for `edit_posts` or
+   `delete_posts`. The callbacks that change existing items check `edit_post` /
+   `delete_post` for every item and language version they touch
+   (`cdcf_mcp_denied()`), and the `cdcf/v1` routes the others dispatch to check
+   the same (`includes/write-rights.php` in the theme). **Operating rule: do not connect as an administrator** — an admin
    app password grants the agent full REST reach regardless of the ability list.
    A dedicated minimal-role bot user is only warranted for unattended automation
    (not the current use case).
