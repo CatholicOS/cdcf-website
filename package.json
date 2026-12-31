@@ -59,7 +59,7 @@
     "postcss": "^8.5.32",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.3",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vitest": "^5.0.0"
   },
   "overrides": {
