@@ -30,8 +30,9 @@ function cdcf_delete_account_data(int $user_id): void {
 /**
  * Remove the rows of accounts that no longer exist, once a day: those of
  * accounts deleted before this existed, those a deletion could not remove, and
- * those a request under way wrote after it. On `admin_init`, after the tables
- * are created; a failure is tried again on the next visit.
+ * those a request under way wrote after it. Their comments stay, without the
+ * account. On `cdcf_daily` and on `admin_init`, after the tables are created; a
+ * failure is tried again on the next visit.
  */
 function cdcf_remove_account_orphans(): void {
     if ((int) get_option(CDCF_ORPHANS_REMOVED_OPTION) > time() - DAY_IN_SECONDS) {
@@ -46,7 +47,7 @@ function cdcf_remove_account_orphans(): void {
             $done = false;
         }
     }
-    if ($done) {
+    if (cdcf_anonymise_orphaned_comments() && $done) {
         update_option(CDCF_ORPHANS_REMOVED_OPTION, time());
     }
 }

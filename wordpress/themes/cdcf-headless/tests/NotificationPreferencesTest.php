@@ -16,6 +16,7 @@ final class NotificationPreferencesTest extends TestCase
     private bool $member = true;
     private string $role = 'owner';
     private bool $writesHold = true;
+    private bool $writer = true;
     private FakeWpdb $wpdb;
 
     protected function setUp(): void
@@ -44,6 +45,8 @@ final class NotificationPreferencesTest extends TestCase
         Functions\when('get_current_user_id')->justReturn(5);
         Functions\when('rest_ensure_response')->returnArg(1);
         Functions\when('sanitize_key')->alias(static fn($k) => preg_replace('/[^a-z0-9_\-]/', '', strtolower((string) $k)));
+        Functions\when('user_can')->alias(fn($user, string $cap): bool => $cap === 'edit_posts' && $this->writer);
+        Functions\when('count_user_posts')->justReturn('0');
         Functions\when('cdcf_review_can')->alias(fn() => $this->member);
         Functions\when('cdcf_activity_role')->alias(fn() => $this->role);
     }
@@ -69,9 +72,9 @@ final class NotificationPreferencesTest extends TestCase
 
     public function test_defaults_are_the_design_s(): void
     {
-        $emailed = ['decisions', 'answers', 'replies_to_me'];
+        $emailed = ['comments_waiting', 'comment_replies', 'decisions', 'answers', 'replies_to_me'];
         $expected = [];
-        foreach ([...self::REVIEW_KINDS, 'articles', 'translations'] as $kind) {
+        foreach (['comments_waiting', 'comments', 'comment_replies', ...self::REVIEW_KINDS, 'articles', 'translations'] as $kind) {
             $expected[$kind] = ['push' => true, 'email' => in_array($kind, $emailed, true)];
         }
         $this->assertSame($expected, cdcf_notification_defaults());
@@ -85,6 +88,8 @@ final class NotificationPreferencesTest extends TestCase
             'submitter_answered' => 'answers', 'discussion_posted' => 'discussion', 'reply_posted' => 'discussion',
             'review_posted' => 'reviews', 'review_edited' => 'reviews', 'vote_changed' => 'reviews',
             'attachment_added' => 'attachments', 'question_sent' => 'attachments',
+            'comment_waiting' => 'comments_waiting', 'comment_posted' => 'comments',
+            'comment_reply' => 'comment_replies', 'comment_approved' => 'comment_replies',
             'new_article' => 'articles', 'translation_complete' => 'translations', 'translation_failed' => 'translations',
         ];
         foreach ($map as $type => $kind) {
@@ -157,7 +162,7 @@ final class NotificationPreferencesTest extends TestCase
         $this->put(['reviews' => ['push' => false, 'email' => false]]);
         $this->member = false;
 
-        $this->assertSame(['articles', 'translations'], array_keys(cdcf_notification_settings(5)));
+        $this->assertSame(['comments_waiting', 'comments', 'comment_replies', 'articles', 'translations'], array_keys(cdcf_notification_settings(5)));
         $this->put(['reviews' => ['push' => true, 'email' => true], 'articles' => ['push' => false, 'email' => false]]);
 
         $this->assertSame(['reviews' => ['push' => false], 'articles' => ['push' => false]], $this->stored());
@@ -168,7 +173,16 @@ final class NotificationPreferencesTest extends TestCase
         $this->member = false;
         $this->role = 'none';
 
-        $this->assertSame(['articles'], array_keys(cdcf_notification_settings(5)));
+        $this->assertSame(['comments_waiting', 'comments', 'comment_replies', 'articles'], array_keys(cdcf_notification_settings(5)));
+    }
+
+    public function test_a_reader_is_offered_answers_but_no_comments_to_moderate(): void
+    {
+        $this->member = false;
+        $this->role = 'none';
+        $this->writer = false;
+
+        $this->assertSame(['comment_replies', 'articles'], array_keys(cdcf_notification_settings(5)));
     }
 
     public function test_a_write_that_does_not_hold_is_a_500(): void
@@ -215,5 +229,16 @@ final class NotificationPreferencesTest extends TestCase
             ['settings' => cdcf_notification_defaults()],
             cdcf_rest_notification_settings_get(new WP_REST_Request())
         );
+    }
+
+    /** Their articles' comments still reach them, so they must be able to say no. */
+    public function test_an_author_who_may_no_longer_write_keeps_the_choice(): void
+    {
+        $this->writer = $this->member = false;
+        $this->role = 'none';
+        foreach ([0 => ['comment_replies', 'articles'], 2 => ['comments_waiting', 'comments', 'comment_replies', 'articles']] as $articles => $kinds) {
+            Functions\when('count_user_posts')->justReturn((string) $articles);
+            $this->assertSame($kinds, cdcf_notification_visible_kinds(5));
+        }
     }
 }

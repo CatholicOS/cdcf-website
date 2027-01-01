@@ -242,12 +242,27 @@ final class NoticeEmailsTest extends TestCase
         $this->assertFalse($smtp->connect('mail.example.org', 465, 300));
     }
 
+    public function test_a_comment_notice_is_sent_only_while_it_is_true(): void
+    {
+        $this->prefs = [];
+        // Approved meanwhile, or the reader is no longer a moderator.
+        foreach ([['0', true, 'sent'], ['1', true, 'skipped'], ['0', false, 'skipped']] as [$approved, $moderates, $outcome]) {
+            Functions\when('user_can')->justReturn($moderates);
+            Functions\when('get_post')->justReturn(null);
+            Functions\when('get_comment')->justReturn(new WP_Comment(['comment_approved' => $approved]));
+            $this->row(['kind' => 'comment_waiting'], ['comment' => 5]);
+            $this->assertSame($outcome, cdcf_notice_deliver_email(3, 11));
+        }
+        $this->assertCount(1, $this->mails);
+        $this->assertStringContainsString('"Hello"', $this->mails[0]['body']);
+    }
+
     public function test_every_language_has_every_kind(): void
     {
         $all = cdcf_notice_email_strings();
         $this->assertSame(cdcf_reader_languages(), array_keys($all));
         foreach ($all as $lang => $kinds) {
-            $this->assertSame(['new_article', 'translation_complete', 'translation_failed'], array_keys($kinds), $lang);
+            $this->assertSame(['new_article', 'translation_complete', 'translation_failed', ...CDCF_COMMENT_NOTICES], array_keys($kinds), $lang);
             foreach ($kinds as $t) {
                 $this->assertStringContainsString('{title}', $t['subject']);
                 $this->assertStringContainsString('{link}', $t['body']);

@@ -15,6 +15,7 @@ final class FakeWpdb
     public string $postmeta = 'wp_postmeta';
     public string $posts = 'wp_posts';
     public string $users = 'wp_users';
+    public string $comments = 'wp_comments';
     public string $usermeta = 'wp_usermeta';
     public int $insert_id = 0;
     public string $last_error = '';
@@ -34,6 +35,8 @@ final class FakeWpdb
     public bool $grantLocks = false;
     /** @var list<string> */
     public array $locks = [];
+    /** @var ?callable(string): (int|false|null) Carries out a statement; null leaves it to $results. */
+    public $onQuery = null;
     /** Whether errors were suppressed when insert() ran. */
     public ?bool $insertSuppressed = null;
     private bool $suppress = false;
@@ -95,6 +98,10 @@ final class FakeWpdb
         $this->queries[] = $sql;
         if ($this->lockAnswer($sql) !== null) {
             return 1;
+        }
+        $done = $this->onQuery ? ($this->onQuery)($sql) : null;
+        if ($done !== null) {
+            return $done;
         }
         if ($this->failInsert && str_starts_with($sql, 'INSERT')) {
             $this->last_error = 'Duplicate entry';

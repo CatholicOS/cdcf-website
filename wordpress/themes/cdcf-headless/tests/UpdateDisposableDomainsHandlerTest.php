@@ -56,6 +56,14 @@ final class UpdateDisposableDomainsHandlerTest extends TestCase
         return new WP_REST_Request();
     }
 
+    public function test_the_daily_clean_up_runs_even_when_the_list_cannot_be_read(): void
+    {
+        Monkey\Actions\expectDone('cdcf_daily')->once();
+        Functions\when('wp_remote_get')->justReturn(new WP_Error('http', 'x'));
+        Functions\when('is_wp_error')->alias(static fn($v): bool => $v instanceof WP_Error);
+        $this->assertSame(502, cdcf_rest_update_disposable_domains($this->makeRequest())->get_status());
+    }
+
     // ─── Upstream HTTP failures ───────────────────────────────────
 
     public function test_returns_502_when_wp_remote_get_returns_wp_error(): void
