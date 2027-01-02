@@ -31,7 +31,7 @@
     "@tiptap/starter-kit": "^3.35.3",
     "clsx": "^2.1.1",
     "highlight.js": "11.13.0",
-    "next": "^16.5.2",
+    "next": "^16.5.3",
     "next-auth": "5.0.0-beta.32",
     "next-intl": "^4.17.3",
     "parse5": "8.1.1",
